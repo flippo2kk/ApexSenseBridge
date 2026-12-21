@@ -68,6 +68,7 @@ internal static class TrayLearningTests
             TestDualBridgeSettingsAndArguments();
             TestDualBridgeLocalization();
             TestBugReportTargetsFork();
+            TestUpdateRateLimitFallback();
             TestDockColorTools();
             TestControllerCalibrations();
             TestLiveTuningResolution();
@@ -1626,6 +1627,21 @@ internal static class TrayLearningTests
         Assert(xaml.Contains("x:Name=\"BtnSendAnonymous\"") &&
                xaml.Contains("Visibility=\"Collapsed\""),
             "The upstream anonymous relay button must stay hidden from users.");
+    }
+
+    private static void TestUpdateRateLimitFallback()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var code = File.ReadAllText(
+            Path.Combine(root, "ApexSenseBridgeTray", "Services", "UpdateCheckerService.cs"), Encoding.UTF8);
+        Assert(code.Contains("releases/latest") &&
+               code.Contains("releases/expanded_assets/") &&
+               code.Contains("TryFetchLatestFromApiAsync") &&
+               code.Contains("TryFetchLatestFromGitHubWebAsync") &&
+               code.Contains("ExtractTagFromReleaseUri") &&
+               code.Contains("ApplyAssetsFromReleasePageAsync") &&
+               code.Contains("if (!checkSucceeded)"),
+            "Update checks must fall back from the rate-limited GitHub API to the public release pages.");
     }
 
     private static void TestGameExecutableSettings()

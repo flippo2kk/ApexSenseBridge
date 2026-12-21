@@ -1,4 +1,4 @@
-# ApexSenseBridge Extended 1.2.1
+# ApexSenseBridge Extended 1.2.2
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -8,7 +8,7 @@ APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptic
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
-**ApexSenseBridge Extended 1.2.1** is a maintenance release of this fork by
+**ApexSenseBridge Extended 1.2.2** is a maintenance release of this fork by
 [flippo2kk](https://github.com/flippo2kk/ApexSenseBridge-Extended), built on the upstream
 ApexSenseBridge 1.2.0 by ReynArts. It adds the **APEX 5 / APEX 6 touchpad on the sticks**,
 multi-select activation buttons, touchpad clicks and conflict-free stick input to
@@ -16,8 +16,8 @@ the fork features from the preview builds: dual bridge, DualSense audio routing,
 Trigger Effect Editor, charging-dock presets and in-bridge gamepad diagnostics.
 The familiar PlayStation-blue theme is unchanged; only the word **Extended** in
 the app header gets a brighter PlayStation-blue gradient. Updates are checked
-against this fork's GitHub releases. See [What's new in 1.2.1](#whats-new-in-121) and
-[What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120).
+against this fork's GitHub releases. See [What's new in 1.2.2](#whats-new-in-122),
+[What's new in 1.2.1](#whats-new-in-121) and [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120).
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
 Zenless Zone Zero edition), **lets the APEX 6 Pro vibrate up to 200 %** behind a
@@ -46,7 +46,7 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge Extended 1.2.1](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
+[Download ApexSenseBridge Extended 1.2.2](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
@@ -62,6 +62,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.2](#whats-new-in-122)
 - [What's new in 1.2.1](#whats-new-in-121)
 - [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120)
 - [What's new in 1.2.0](#whats-new-in-120)
@@ -84,6 +85,32 @@ content instead of being folded down. See
 - [Reporting a problem](#reporting-a-problem)
 - [Building from source](#building-from-source)
 - [License and notices](#license--third-party-notices)
+
+---
+
+## What's New in 1.2.2
+
+**1.2.2** fixes the **«Не удалось проверить обновления в данный момент.
+Проверьте подключение к Интернету»** error that could appear in 1.2.0 and 1.2.1.
+
+- **Cause:** GitHub's unauthenticated API allows only 60 requests per hour per IP
+  address. When that quota was exhausted, GitHub returned HTTP 403 and the Tray
+  treated it as a missing internet connection. This was confirmed during the
+  report: the API reported `remaining=0`.
+- **Fix:** the update checker still tries the GitHub API first. If it fails,
+  times out or is rate-limited, it reads GitHub's public **`releases/latest`**
+  redirect (to get the latest stable tag) and **`releases/expanded_assets/<tag>`**
+  (to find release assets). These pages have no 60-requests-per-hour quota. The
+  update prompt works again and its “Yes” button opens the release page.
+- The fallback also detects `ApexSenseBridge-Update.zip` / `ApexSenseBridge-Setup.exe`
+  if a future release provides them; this fork still ships a portable ZIP, so the
+  update goes through the release page.
+- **1.2.0 and 1.2.1 do not contain the fallback:** during an exhausted quota they
+  still show that error. It clears when the hourly GitHub limit resets; or update
+  to 1.2.2 manually from the release page.
+- All changes from 1.2.1 remain: working “Apply to both triggers”, the Trigger
+  Effect Editor rename, БЕТА/«Два моста», moved stick-touchpad block, wrapped
+  tooltips, redesigned charging-dock editor and the GitHub bug-report check.
 
 ---
 
@@ -444,12 +471,12 @@ APEX Controller ──► ApexSenseBridge (C++20 Engine) ──► Virtual DualS
 
 ### Install ApexSenseBridge Extended (portable ZIP)
 
-ApexSenseBridge Extended 1.2.1 is distributed as a portable package. The
+ApexSenseBridge Extended 1.2.2 is distributed as a portable package. The
 upstream `ApexSenseBridge-Setup.exe` installer is not part of this fork's
 release assets.
 
 1. Download **`ApexSenseBridge-Portable.zip`**, `SHA256SUMS.txt` and
-   `RELEASE_NOTES_1.2.1.md` from the
+   `RELEASE_NOTES_1.2.2.md` from the
    [Latest Release](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest).
    Verify the ZIP hash (`Get-FileHash .\ApexSenseBridge-Portable.zip -Algorithm SHA256`)
    against `SHA256SUMS.txt`.
@@ -458,15 +485,19 @@ release assets.
    kernel drivers, then restart Windows.
 4. Launch `Start-ApexSenseBridge.cmd` or `ApexSenseBridgeTray.exe`.
 
-### Updating from 1.2.0
+### Updating from 1.2.0 / 1.2.1
 
-The **v1.2.0** release stays published. Its Tray checks the latest GitHub release
-and offers **1.2.1**; this fork ships portable ZIPs without a signed
-`ApexSenseBridge-Update.zip` or setup, so the update prompt opens the release
-page. Download `ApexSenseBridge-Portable.zip` and `SHA256SUMS.txt`, verify the
-hash, close the Tray and extract the new archive over your existing
+The **v1.2.0** and **v1.2.1** releases stay published. Their Tray checks the
+latest GitHub release and offers **1.2.2**; this fork ships portable ZIPs without
+a signed `ApexSenseBridge-Update.zip` or setup, so the update prompt opens the
+release page. Download `ApexSenseBridge-Portable.zip` and `SHA256SUMS.txt`, verify
+the hash, close the Tray and extract the new archive over your existing
 `ApexSenseBridge-Portable` folder (or into a new folder). Settings, profiles and
 logs in `%LOCALAPPDATA%\ApexSenseBridge` survive the update.
+
+If 1.2.0 or 1.2.1 shows the update-check error, the shared GitHub API quota is
+exhausted: retry after its hourly reset or download 1.2.2 manually — 1.2.2 no
+longer depends on that quota.
 
 Settings, logs, profiles and learned associations live in
 `%LOCALAPPDATA%\ApexSenseBridge` and survive an in-place portable update. File,

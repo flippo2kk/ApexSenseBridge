@@ -10,6 +10,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -35,6 +36,8 @@ namespace ApexSenseBridgeTray.Services
         // releases. The upstream ReynArts relay is intentionally not used.
         private const string GitHubApiLatestRelease = "https://api.github.com/repos/flippo2kk/ApexSenseBridge-Extended/releases/latest";
         private const string GitHubReleasesPage = "https://github.com/flippo2kk/ApexSenseBridge-Extended/releases";
+        private const string GitHubLatestReleasePage = "https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest";
+        private const string GitHubExpandedAssetsPage = "https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/expanded_assets/";
 
         private readonly TraySettings settings;
 
@@ -70,7 +73,7 @@ namespace ApexSenseBridgeTray.Services
             catch
             {
             }
-            return "1.2.1";
+            return "1.2.2";
         }
 
         public async Task<UpdateInfo> CheckForUpdatesAsync(bool silent)
@@ -80,6 +83,7 @@ namespace ApexSenseBridgeTray.Services
             info.HasUpdate = false;
             info.ReleaseUrl = GitHubReleasesPage;
 
+            bool checkSucceeded = false;
             try
             {
                 using (HttpClient client = new HttpClient())
@@ -87,77 +91,14 @@ namespace ApexSenseBridgeTray.Services
                     client.Timeout = TimeSpan.FromSeconds(10);
                     client.DefaultRequestHeaders.Add("User-Agent", "ApexSenseBridgeExtendedTray/1.0");
 
-                    HttpResponseMessage response = await RequestLatestAsync(client);
-                    if (!response.IsSuccessStatusCode)
+                    // The unauthenticated GitHub API allows only 60 requests per
+                    // hour per network (shared by every user behind the same IP).
+                    // When it fails or is rate-limited, read GitHub's public
+                    // release pages instead; they have no such quota.
+                    checkSucceeded = await TryFetchLatestFromApiAsync(client, info);
+                    if (!checkSucceeded)
                     {
-                        if (!silent)
-                        {
-                            MessageBox.Show(
-                                LocalizationManager.Get("Loc_UpdateCheckUnavailable"),
-                                LocalizationManager.Get("Loc_UpdateDialogTitle"),
-                                MessageBoxButton.OK,
-                                MessageBoxImage.Warning);
-                        }
-                        return info;
-                    }
-
-                    string json = await response.Content.ReadAsStringAsync();
-                    JavaScriptSerializer serializer = new JavaScriptSerializer();
-                    serializer.MaxJsonLength = int.MaxValue;
-                    Dictionary<string, object> dict = serializer.Deserialize<Dictionary<string, object>>(json);
-
-                    if (dict != null)
-                    {
-                        string tagName = dict.ContainsKey("tag_name") && dict["tag_name"] != null
-                            ? dict["tag_name"].ToString().TrimStart('v', 'V')
-                            : string.Empty;
-
-                        info.LatestVersion = tagName;
-
-                        if (dict.ContainsKey("html_url") && dict["html_url"] != null)
-                        {
-                            info.ReleaseUrl = dict["html_url"].ToString();
-                        }
-
-                        if (dict.ContainsKey("body") && dict["body"] != null)
-                        {
-                            info.ReleaseNotes = dict["body"].ToString();
-                        }
-
-                        if (dict.ContainsKey("assets") && dict["assets"] is ArrayList)
-                        {
-                            ArrayList assets = dict["assets"] as ArrayList;
-                            if (assets != null)
-                            {
-                                foreach (object rawAsset in assets)
-                                {
-                                    Dictionary<string, object> asset = rawAsset as Dictionary<string, object>;
-                                    if (asset != null && asset.ContainsKey("name") && asset["name"] != null)
-                                    {
-                                        string name = asset["name"].ToString();
-                                        string downloadUrl = asset.ContainsKey("browser_download_url") &&
-                                            asset["browser_download_url"] != null
-                                            ? asset["browser_download_url"].ToString()
-                                            : string.Empty;
-                                        if (string.IsNullOrEmpty(info.InstallerUrl) &&
-                                            ReleaseSecurity.IsExpectedSetupAsset(name, downloadUrl))
-                                        {
-                                            info.InstallerUrl = downloadUrl;
-                                        }
-                                        else if (string.IsNullOrEmpty(info.UpdatePackageUrl) &&
-                                            UpdatePackage.IsExpectedUpdateAsset(name, downloadUrl))
-                                        {
-                                            info.UpdatePackageUrl = downloadUrl;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (!string.IsNullOrEmpty(info.LatestVersion))
-                        {
-                            info.HasUpdate = IsNewerVersion(info.LatestVersion, info.CurrentVersion);
-                        }
+                        checkSucceeded = await TryFetchLatestFromGitHubWebAsync(client, info);
                     }
                 }
             }
@@ -174,6 +115,20 @@ namespace ApexSenseBridgeTray.Services
                 return info;
             }
 
+            if (!checkSucceeded)
+            {
+                if (!silent)
+                {
+                    MessageBox.Show(
+                        LocalizationManager.Get("Loc_UpdateCheckUnavailable"),
+                        LocalizationManager.Get("Loc_UpdateDialogTitle"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                return info;
+            }
+
+            info.HasUpdate = IsNewerVersion(info.LatestVersion, info.CurrentVersion);
             if (info.HasUpdate)
             {
                 Action<UpdateInfo> handler = UpdateAvailable;
@@ -208,6 +163,160 @@ namespace ApexSenseBridgeTray.Services
             }
 
             return info;
+        }
+
+        private async Task<bool> TryFetchLatestFromApiAsync(HttpClient client, UpdateInfo info)
+        {
+            try
+            {
+                using (HttpResponseMessage response = await RequestLatestAsync(client))
+                {
+                    if (!response.IsSuccessStatusCode) return false;
+                    string json = await response.Content.ReadAsStringAsync();
+                    return ApplyLatestReleaseJson(json, info);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool ApplyLatestReleaseJson(string json, UpdateInfo info)
+        {
+            try
+            {
+                JavaScriptSerializer serializer = new JavaScriptSerializer();
+                serializer.MaxJsonLength = int.MaxValue;
+                Dictionary<string, object> dict = serializer.Deserialize<Dictionary<string, object>>(json);
+                if (dict == null) return false;
+
+                string tagName = dict.ContainsKey("tag_name") && dict["tag_name"] != null
+                    ? dict["tag_name"].ToString().TrimStart('v', 'V')
+                    : string.Empty;
+                if (string.IsNullOrWhiteSpace(tagName)) return false;
+                info.LatestVersion = tagName;
+
+                if (dict.ContainsKey("html_url") && dict["html_url"] != null)
+                {
+                    info.ReleaseUrl = dict["html_url"].ToString();
+                }
+
+                if (dict.ContainsKey("body") && dict["body"] != null)
+                {
+                    info.ReleaseNotes = dict["body"].ToString();
+                }
+
+                if (dict.ContainsKey("assets") && dict["assets"] is ArrayList)
+                {
+                    ArrayList assets = dict["assets"] as ArrayList;
+                    if (assets != null)
+                    {
+                        foreach (object rawAsset in assets)
+                        {
+                            Dictionary<string, object> asset = rawAsset as Dictionary<string, object>;
+                            if (asset != null && asset.ContainsKey("name") && asset["name"] != null)
+                            {
+                                string name = asset["name"].ToString();
+                                string downloadUrl = asset.ContainsKey("browser_download_url") &&
+                                    asset["browser_download_url"] != null
+                                    ? asset["browser_download_url"].ToString()
+                                    : string.Empty;
+                                if (string.IsNullOrEmpty(info.InstallerUrl) &&
+                                    ReleaseSecurity.IsExpectedSetupAsset(name, downloadUrl))
+                                {
+                                    info.InstallerUrl = downloadUrl;
+                                }
+                                else if (string.IsNullOrEmpty(info.UpdatePackageUrl) &&
+                                    UpdatePackage.IsExpectedUpdateAsset(name, downloadUrl))
+                                {
+                                    info.UpdatePackageUrl = downloadUrl;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private async Task<bool> TryFetchLatestFromGitHubWebAsync(HttpClient client, UpdateInfo info)
+        {
+            try
+            {
+                using (HttpResponseMessage response = await client.GetAsync(GitHubLatestReleasePage))
+                {
+                    if (!response.IsSuccessStatusCode || response.RequestMessage == null) return false;
+                    Uri finalUri = response.RequestMessage.RequestUri;
+                    string tagName = ExtractTagFromReleaseUri(finalUri);
+                    if (string.IsNullOrWhiteSpace(tagName)) return false;
+                    info.LatestVersion = tagName;
+                    info.ReleaseUrl = finalUri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+                }
+                await ApplyAssetsFromReleasePageAsync(client, info);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string ExtractTagFromReleaseUri(Uri uri)
+        {
+            if (uri == null) return null;
+            string path = uri.AbsolutePath ?? string.Empty;
+            const string marker = "/releases/tag/";
+            int start = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (start < 0) return null;
+            string tag = Uri.UnescapeDataString(path.Substring(start + marker.Length).Trim('/'));
+            if (tag.Length == 0 || tag.IndexOf('/') >= 0) return null;
+            tag = tag.TrimStart('v', 'V');
+            return tag.Length > 0 && char.IsDigit(tag[0]) ? tag : null;
+        }
+
+        private async Task ApplyAssetsFromReleasePageAsync(HttpClient client, UpdateInfo info)
+        {
+            if (string.IsNullOrWhiteSpace(info.LatestVersion)) return;
+            try
+            {
+                string pageUrl = GitHubExpandedAssetsPage + Uri.EscapeDataString(info.LatestVersion);
+                using (HttpResponseMessage response = await client.GetAsync(pageUrl))
+                {
+                    if (!response.IsSuccessStatusCode) return;
+                    string html = await response.Content.ReadAsStringAsync();
+                    foreach (Match match in Regex.Matches(html,
+                        "href\\s*=\\s*[\"']([^\"']*/releases/download/[^\"']+)[\"']",
+                        RegexOptions.IgnoreCase))
+                    {
+                        string href = WebUtility.HtmlDecode(match.Groups[1].Value);
+                        if (href.StartsWith("/")) href = "https://github.com" + href;
+                        Uri assetUri;
+                        if (!Uri.TryCreate(href, UriKind.Absolute, out assetUri)) continue;
+                        string downloadUrl = assetUri.GetLeftPart(UriPartial.Path);
+                        string name = Uri.UnescapeDataString(
+                            assetUri.Segments[assetUri.Segments.Length - 1].Trim('/'));
+                        if (string.IsNullOrEmpty(info.InstallerUrl) &&
+                            ReleaseSecurity.IsExpectedSetupAsset(name, downloadUrl))
+                        {
+                            info.InstallerUrl = downloadUrl;
+                        }
+                        else if (string.IsNullOrEmpty(info.UpdatePackageUrl) &&
+                                 UpdatePackage.IsExpectedUpdateAsset(name, downloadUrl))
+                        {
+                            info.UpdatePackageUrl = downloadUrl;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
         }
 
         public void DownloadOrOpenRelease(UpdateInfo info)

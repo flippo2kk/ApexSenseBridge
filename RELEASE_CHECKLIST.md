@@ -4,7 +4,7 @@ Use this checklist for every public installer release. Driver lifecycle tests
 must run in disposable Windows virtual machines with a snapshot and a recovery
 input path; do not test USB filter removal on a development workstation.
 
-## Self-signed release (until the SignPath production certificate is imported: 1.1.0 and 1.2.1)
+## Self-signed release (until the SignPath production certificate is imported: 1.1.0–1.2.2)
 
 - Run the "Release ApexSenseBridge Extended" workflow manually from `dev` with the tag
   (for example `v1.2.0`). Manual runs always use the self-signed
