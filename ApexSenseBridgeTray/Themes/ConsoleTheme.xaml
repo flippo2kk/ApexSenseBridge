@@ -24,6 +24,8 @@
     <SolidColorBrush x:Key="BadgeActiveFg" Color="#34D399"/>
     <SolidColorBrush x:Key="BadgeStandbyBg" Color="#1F5B8CFF"/>
     <SolidColorBrush x:Key="BadgeStandbyFg" Color="#8DB7FF"/>
+    <SolidColorBrush x:Key="BadgeWaitingBg" Color="#26F5C542"/>
+    <SolidColorBrush x:Key="BadgeWaitingFg" Color="#F5C542"/>
     <SolidColorBrush x:Key="FeaturePillBg" Color="#1AFFFFFF"/>
     <SolidColorBrush x:Key="FeaturePillBorder" Color="#00000000"/>
     <SolidColorBrush x:Key="PlayStationBlue" Color="#1E6FE8"/>

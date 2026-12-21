@@ -57,6 +57,8 @@ namespace ApexSenseBridgeTray
         private bool updatingEffectSettings;
         private bool updatingTouchpadStickButtons;
         private bool preparedLaunchPending;
+        private bool dualBridgeImplicitManual;
+        private bool manualForcedStartPending;
         private bool viewInitialized;
         private Brush hintErrorBrush;
         private readonly System.Windows.Threading.DispatcherTimer statusTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -192,6 +194,7 @@ namespace ApexSenseBridgeTray
             if (!initialControllerStatus) monitorService?.ReportControllerStatus(status);
             initialControllerStatus = false;
             PostToUi(() => UpdateControllerStatus(status));
+            PostToUi(() => UpdateDashboardStatus());
         }
 
         private void OnLanguageChanged()
@@ -514,7 +517,7 @@ namespace ApexSenseBridgeTray
             var items = new FrameworkElement[]
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
-                TileSettingNotifications, TileSettingVersionStats, TileSettingLanguage, TileSettingDualBridge, TileSettingDualRumbleMirror,
+                TileSettingNotifications, TileSettingStartupCheck, TileSettingAutostart, TileSettingStartBridge, TileSettingVersionStats, TileSettingLanguage, TileSettingDualBridge, TileSettingDualRumbleMirror,
                 BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
@@ -1098,6 +1101,9 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingAdaptive) OnSettingAdaptiveToggled(null, null);
                 else if (item == TileSettingHaptic) OnSettingHapticToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
+                else if (item == TileSettingStartupCheck) OnSettingStartupCheckToggled(null, null);
+                else if (item == TileSettingAutostart) OnSettingAutostartToggled(null, null);
+                else if (item == TileSettingStartBridge) OnSettingStartBridgeToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
                 else if (item == TileSettingDualBridge) OnSettingDualBridgeToggled(null, null);
                 else if (item == TileSettingDualRumbleMirror) OnSettingDualRumbleMirrorToggled(null, null);
@@ -1424,6 +1430,8 @@ namespace ApexSenseBridgeTray
             if (controllerDetection == null) return;
             PersistDefaultControllerSelection();
             UpdateControllerStatus(lastControllerStatus);
+            UpdateDashboardStatus();
+            _ = TryStartForcedManualSessionWhenReadyAsync();
         }
 
         private void PersistDefaultControllerSelection()
@@ -1472,18 +1480,34 @@ namespace ApexSenseBridgeTray
             bool unknownExternal = !isActive && external == null && phase != "Starting" && phase != "Stopping" && sessionManager != null && sessionManager.HasExternalSession;
             if (unknownExternal) phase = "External";
             bool anyActive = isActive || external != null || unknownExternal;
+            if (manualForcedStartPending && !anyActive) phase = "Starting";
             bool interrupted = recovery != null && recovery.Pending && !recovery.Resuming && external == null;
             bool controllerLost = external != null ? external.ControllerLost : isActive && sessionManager.ControllerLost;
             bool waitingForController = !interrupted && EngineSessionManager.IsWaitingForController(phase, controllerLost);
-            bool activeStyle = anyActive && !waitingForController;
+            int connectedControllers = controllerDetection != null ? controllerDetection.CandidateCount : 0;
+            bool forcedManual = settings != null && string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
+            bool manualWaitingForControllers = forcedManual && !interrupted && !anyActive &&
+                sessionManager != null && !sessionManager.IsBusy && !manualForcedStartPending &&
+                (settings != null && settings.DualBridgeEnabled ? connectedControllers < 2 : connectedControllers < 1);
+            bool waitingForSecondController = settings != null && settings.DualBridgeEnabled && forcedManual && !interrupted &&
+                (waitingForController || manualWaitingForControllers);
+            bool waitingForSingleManual = settings != null && !settings.DualBridgeEnabled && forcedManual && !interrupted &&
+                (waitingForController || manualWaitingForControllers);
+            bool manualWaitingStyle = waitingForSecondController || waitingForSingleManual;
+            bool activeStyle = anyActive && phase == "Ready" && !waitingForController && !manualWaitingStyle;
             if (BadgeDashboardStatus != null)
             {
-                BadgeDashboardStatus.Background = (Brush)FindResource(activeStyle ? "BadgeActiveBg" : "BadgeStandbyBg");
+                BadgeDashboardStatus.Background = (Brush)FindResource(activeStyle ? "BadgeActiveBg"
+                    : manualWaitingStyle ? "BadgeWaitingBg" : "BadgeStandbyBg");
             }
             if (TxtDashboardStatus != null)
             {
-                TxtDashboardStatus.Text = LocalizationManager.Get(EngineSessionManager.SessionStatusKey(phase, controllerLost, interrupted));
-                TxtDashboardStatus.Foreground = (Brush)FindResource(activeStyle ? "BadgeActiveFg" : "BadgeStandbyFg");
+                string statusKey = waitingForSecondController ? "Loc_SessionWaitingSecondController"
+                    : waitingForSingleManual ? "Loc_SessionControllerLost"
+                    : EngineSessionManager.SessionStatusKey(phase, controllerLost, interrupted);
+                TxtDashboardStatus.Text = LocalizationManager.Get(statusKey);
+                TxtDashboardStatus.Foreground = (Brush)FindResource(activeStyle ? "BadgeActiveFg"
+                    : manualWaitingStyle ? "BadgeWaitingFg" : "BadgeStandbyFg");
             }
 
             if (external != null && TxtDashboardGameTitle != null)
@@ -1496,30 +1520,46 @@ namespace ApexSenseBridgeTray
                 string profile = external != null ? external.Profile : unknownExternal ? null : sessionManager != null ? sessionManager.ActiveProfile : null;
                 string selectedController = external != null ? external.Controller : unknownExternal ? null : sessionManager != null ? sessionManager.ActiveController : null;
                 string owner = external != null ? external.Owner : unknownExternal ? LocalizationManager.Get("Loc_ExternalOwner") : recovery != null && recovery.Pending ? recovery.Owner : (isActive || phase == "Starting") ? "Tray" : null;
-                string reason = external != null ? (external.Phase == SessionPhase.Ready ? null : external.Message) : unknownExternal ? null : sessionManager != null ? sessionManager.LastReason : null;
+                // Only real failures are shown in red. Start/stop progress and
+                // normal shutdown reasons ("Manual bridge disabled", engine
+                // phase messages) must not remain on the dashboard as errors.
+                string reason = null;
+                if (external != null)
+                {
+                    if (external.Phase == SessionPhase.Failed) reason = external.Message;
+                }
+                else if (!unknownExternal && sessionManager != null && phase == "Failed")
+                {
+                    reason = sessionManager.LastReason;
+                }
                 string profileText = string.IsNullOrWhiteSpace(profile) || profile == "none" ? null : profile;
                 string controllerText = string.IsNullOrWhiteSpace(selectedController) ? null : selectedController;
                 string ownerText = string.IsNullOrWhiteSpace(owner) ? null : owner;
                 // Full labelled details stay available in the tooltip; the home shows only compact chips.
                 string details = LocalizationManager.Format("Loc_SessionDetails", ownerText ?? "·", profileText ?? "·", controllerText ?? "·");
                 string readable = null;
-                if (!string.IsNullOrWhiteSpace(reason))
+                if (!string.IsNullOrWhiteSpace(reason) && !manualWaitingForControllers)
                 {
-                    readable = reason.StartsWith("Loc_") ? LocalizationManager.Get(reason) : reason;
+                    readable = SessionErrorMessage.Localize(reason);
                     var hidHideBusy = HidHideBusyMessage.TryLocalize(reason);
                     if (hidHideBusy != null)
                     {
                         details += "\n" + reason;
-                        readable = hidHideBusy;
                     }
                     else if (reason.StartsWith("Temporary APEX isolation failed:", StringComparison.Ordinal))
                     {
                         details += "\n" + reason;
-                        readable = LocalizationManager.Get("Loc_RefusedIsolation");
                     }
                 }
-                string waitingText = waitingForController && readable == null ? LocalizationManager.Get("Loc_SessionControllerLostHint") : null;
-                string hintText = readable ?? waitingText;
+                string waitingText = null;
+                if (waitingForSecondController)
+                    waitingText = LocalizationManager.Get("Loc_SessionWaitingSecondControllerHint");
+                else if (waitingForSingleManual)
+                    waitingText = LocalizationManager.Get(manualWaitingForControllers
+                        ? "Loc_SessionWaitingControllerHint" : "Loc_SessionControllerLostHint");
+                else if (waitingForController && readable == null)
+                    waitingText = LocalizationManager.Get("Loc_SessionControllerLostHint");
+                string hintText = waitingText ?? readable;
                 if (BtnRetryStart != null)
                     BtnRetryStart.Visibility = !isActive && external == null && sessionManager != null &&
                         (sessionManager.CanRetryHidHideBusy || (monitorService != null && monitorService.HasPausedAutomaticStart))
@@ -1537,10 +1577,13 @@ namespace ApexSenseBridgeTray
                     PnlSessionChips.ToolTip = details;
                 }
                 if (hintErrorBrush == null) hintErrorBrush = TxtDashboardHint.Foreground;
-                TxtDashboardHint.Foreground = waitingText != null ? (Brush)FindResource("TextSecondary") : hintErrorBrush;
+                TxtDashboardHint.Foreground = manualWaitingStyle
+                    ? (Brush)FindResource("BadgeWaitingFg")
+                    : waitingText != null ? (Brush)FindResource("TextSecondary") : hintErrorBrush;
                 TxtDashboardHint.Text = hintText ?? string.Empty;
                 TxtDashboardHint.Visibility = hintText != null ? Visibility.Visible : Visibility.Collapsed;
-                TxtDashboardHint.ToolTip = readable != null ? details + "\n" + LocalizationManager.Get("Loc_SessionReason") + " " + readable : waitingText;
+                TxtDashboardHint.ToolTip = manualWaitingStyle ? waitingText
+                    : readable != null ? details + "\n" + LocalizationManager.Get("Loc_SessionReason") + " " + readable : waitingText;
             }
 
             if (isActive && sessionManager != null)
@@ -1615,8 +1658,7 @@ namespace ApexSenseBridgeTray
             string error = null;
             BtnResumeSession.IsEnabled = false;
             bool success = await Task.Run(() => sessionManager.ResumeSession(settings, out error));
-            if (!success) MessageBox.Show(this, error != null && error.StartsWith("Loc_") ? LocalizationManager.Get(error) : error,
-                "ApexSenseBridge Extended", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (!success) ShowSessionError(error);
             UpdateDashboardStatus();
         }
 
@@ -1682,9 +1724,9 @@ namespace ApexSenseBridgeTray
         }
 
         // The dual-bridge home tile is both a mode switch and a quick manual
-        // session control. Turning it on starts (or restarts) a forced manual
-        // session so both controllers are bridged at once; turning it off stops
-        // a forced manual session and leaves automatic game sessions alone.
+        // session control. Turning it on waits for both controllers before
+        // starting the dual bridge, and remembers whether manual activation
+        // was already on so turning dual off keeps explicit forced activation.
         private async void ToggleDualBridge()
         {
             if (settings == null || dualBridgeTogglePending) return;
@@ -1696,6 +1738,7 @@ namespace ApexSenseBridgeTray
 
                 if (enable)
                 {
+                    bool manualWasForced = IsForcedManualStandard || IsManualBridgeSessionActive();
                     settings.DualBridgeEnabled = true;
                     settings.Save();
                     UpdateDualBridgeTile();
@@ -1706,9 +1749,8 @@ namespace ApexSenseBridgeTray
                         // Let an in-flight start/stop finish so the decision uses
                         // the settled session state.
                         await WaitForSessionIdleAsync();
-                        bool manualForced = string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
                         bool sessionActive = sessionManager.IsSessionActive;
-                        if (sessionActive && !manualForced)
+                        if (sessionActive && !manualWasForced)
                         {
                             // An automatic game session keeps its bridge; dual
                             // mode applies to the next session.
@@ -1717,20 +1759,26 @@ namespace ApexSenseBridgeTray
                         else
                         {
                             if (sessionActive)
+                            {
                                 await Task.Run(() => sessionManager.StopSession("Restarting manual bridge in dual mode"));
+                                await WaitForSessionIdleAsync();
+                            }
+                            // Remember whether manual activation was already on.
+                            // Turning dual off must keep an explicitly enabled
+                            // forced activation; if dual itself switched it on,
+                            // turning dual off switches it back off.
+                            dualBridgeImplicitManual = !manualWasForced;
                             settings.ForcedProfile = "standard";
                             settings.Save();
-                            string error = null;
-                            bool started = await Task.Run(() => sessionManager.StartSession(
-                                LocalizationManager.Get("Loc_ManualBridgeGameTitle"), "standard", settings, out error));
-                            if (!started)
-                            {
-                                settings.ForcedProfile = "none";
-                                settings.Save();
-                                MessageBox.Show(this,
-                                    error != null && error.StartsWith("Loc_") ? LocalizationManager.Get(error) : error,
-                                    "ApexSenseBridge Extended", MessageBoxButton.OK, MessageBoxImage.Warning);
-                            }
+                            UpdateManualBridgeTile();
+                            UpdateDashboardStatus();
+                            UpdateSettingsView();
+
+                            if (ConnectedControllerCount >= 2)
+                                await StartForcedManualSessionAsync(true);
+                            // With fewer than two controllers stay on the yellow
+                            // waiting badge; OnControllersChanged starts the dual
+                            // bridge as soon as the second controller appears.
                         }
                     }
                 }
@@ -1741,14 +1789,47 @@ namespace ApexSenseBridgeTray
                     UpdateDualBridgeTile();
                     UpdateSettingsView();
 
-                    bool manualForced = sessionManager != null &&
-                        string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
-                    if (manualForced)
+                    bool implicitManual = dualBridgeImplicitManual;
+                    dualBridgeImplicitManual = false;
+                    bool manualForced = IsForcedManualStandard || IsManualBridgeSessionActive();
+                    if (manualForced && !IsForcedManualStandard)
                     {
+                        settings.ForcedProfile = "standard";
+                        settings.Save();
+                    }
+                    if (manualForced && implicitManual)
+                    {
+                        // Dual toggle itself had enabled manual activation;
+                        // undo that hidden side effect so the physical gamepad
+                        // becomes visible to the PC again.
                         settings.ForcedProfile = "none";
                         settings.Save();
-                        if (sessionManager.IsSessionActive || sessionManager.IsBusy)
+                        if (sessionManager != null && (sessionManager.IsSessionActive || sessionManager.IsBusy))
+                        {
                             await Task.Run(() => sessionManager.StopSession("Dual bridge disabled"));
+                            await WaitForSessionIdleAsync();
+                        }
+                        monitorService?.ForceCheck();
+                    }
+                    else if (manualForced)
+                    {
+                        // Manual activation was explicitly enabled before (or
+                        // during) dual mode: keep it on and restart as a single
+                        // manual bridge.
+                        await WaitForSessionIdleAsync();
+                        if (sessionManager != null && (sessionManager.IsSessionActive || sessionManager.IsBusy))
+                        {
+                            await Task.Run(() => sessionManager.StopSession("Dual bridge disabled"));
+                            await WaitForSessionIdleAsync();
+                        }
+                        UpdateManualBridgeTile();
+                        UpdateDashboardStatus();
+                        UpdateSettingsView();
+                        if (ConnectedControllerCount >= 1)
+                            await StartForcedManualSessionAsync(true);
+                    }
+                    else
+                    {
                         monitorService?.ForceCheck();
                     }
                 }
@@ -1760,10 +1841,108 @@ namespace ApexSenseBridgeTray
             finally
             {
                 dualBridgeTogglePending = false;
+                UpdateManualBridgeTile();
                 UpdateDualBridgeTile();
                 UpdateDashboardStatus();
                 UpdateSettingsView();
             }
+        }
+
+        private int ConnectedControllerCount
+        {
+            get { return controllerDetection != null ? controllerDetection.CandidateCount : 0; }
+        }
+
+        private bool IsForcedManualStandard
+        {
+            get
+            {
+                return settings != null &&
+                       string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        private bool IsManualBridgeSessionActive()
+        {
+            return sessionManager != null && sessionManager.IsSessionActive &&
+                   string.Equals(sessionManager.ActiveGameTitle,
+                       LocalizationManager.Get("Loc_ManualBridgeGameTitle"), StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Shows a manual bridge start error in the application theme. Raw
+        /// engine messages are translated by SessionErrorMessage first.
+        /// </summary>
+        private void ShowSessionError(string error)
+        {
+            string message = SessionErrorMessage.Localize(error);
+            if (string.IsNullOrWhiteSpace(message))
+                message = LocalizationManager.Get("Loc_ErrBridgeStartFailed");
+            UpdateDialog.ShowWarning(
+                LocalizationManager.Get("Loc_AppName"),
+                message,
+                LocalizationManager.Get("Loc_SessionErrorTitle"));
+        }
+
+        private async Task<bool> StartForcedManualSessionAsync(bool showErrorDialog)
+        {
+            if (settings == null || sessionManager == null || manualForcedStartPending) return false;
+            if (!IsForcedManualStandard) return false;
+            if (sessionManager.IsSessionActive || sessionManager.IsBusy) return false;
+            int needed = settings.DualBridgeEnabled ? 2 : 1;
+            if (ConnectedControllerCount < needed) return false;
+            manualForcedStartPending = true;
+            UpdateDashboardStatus();
+            try
+            {
+                string error = null;
+                bool started = await Task.Run(() =>
+                {
+                    if (!IsForcedManualStandard)
+                    {
+                        error = "Loc_ErrStartCancelled";
+                        return false;
+                    }
+                    return sessionManager.StartSession(
+                        LocalizationManager.Get("Loc_ManualBridgeGameTitle"), "standard", settings, out error);
+                });
+                if (started && !IsForcedManualStandard)
+                {
+                    // The user switched forced activation off while the engine
+                    // was still starting. Never leave a ready bridge behind an
+                    // OFF toggle.
+                    await Task.Run(() => sessionManager.StopSession("Manual bridge disabled"));
+                    return false;
+                }
+                if (!started && showErrorDialog && IsForcedManualStandard)
+                    ShowSessionError(error ?? sessionManager.LastReason);
+                return started;
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[ManualStart] " + ex); } catch { }
+                if (showErrorDialog) ShowSessionError(ex.Message);
+                return false;
+            }
+            finally
+            {
+                manualForcedStartPending = false;
+                UpdateManualBridgeTile();
+                UpdateDualBridgeTile();
+                UpdateDashboardStatus();
+                UpdateSettingsView();
+            }
+        }
+
+        private async Task TryStartForcedManualSessionWhenReadyAsync()
+        {
+            if (settings == null || sessionManager == null || manualForcedStartPending ||
+                dualBridgeTogglePending || preparedLaunchPending) return;
+            if (!IsForcedManualStandard) return;
+            if (sessionManager.IsSessionActive || sessionManager.IsBusy) return;
+            int needed = settings.DualBridgeEnabled ? 2 : 1;
+            if (ConnectedControllerCount < needed) return;
+            await StartForcedManualSessionAsync(false);
         }
 
         private async Task WaitForSessionIdleAsync()
@@ -1774,18 +1953,14 @@ namespace ApexSenseBridgeTray
                 await Task.Delay(200);
         }
 
-        private void OnToggleManualBridgeClick(object sender, MouseButtonEventArgs e)
-        {
-            ToggleManualBridge();
-        }
-
         private async void OnPreparedLaunchClick(object sender, RoutedEventArgs e)
         {
             if (settings == null || sessionManager == null) return;
             if (preparedLaunchPending || sessionManager.IsBusy)
             {
-                MessageBox.Show(this, LocalizationManager.Get("Loc_PreparedLaunchBusy"),
-                    "ApexSenseBridge Extended", MessageBoxButton.OK, MessageBoxImage.Information);
+                UpdateDialog.ShowInfo(LocalizationManager.Get("Loc_AppName"),
+                    LocalizationManager.Get("Loc_PreparedLaunchBusy"),
+                    LocalizationManager.Get("Loc_SessionActionTitle"));
                 return;
             }
             bool replaceCurrent = sessionManager.IsSessionActive;
@@ -1837,8 +2012,7 @@ namespace ApexSenseBridgeTray
             if (!started)
             {
                 settings.ForcedProfile = "none";
-                MessageBox.Show(this, error, "ApexSenseBridge Extended",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowSessionError(error);
                 UpdateManualBridgeTile();
                 return;
             }
@@ -1862,50 +2036,64 @@ namespace ApexSenseBridgeTray
                 monitorService?.CancelPreparedLaunch();
                 sessionManager.StopSession("Prepared game launch failed");
                 settings.ForcedProfile = "none";
-                MessageBox.Show(this,
+                UpdateDialog.ShowWarning(LocalizationManager.Get("Loc_AppName"),
                     LocalizationManager.Format("Loc_PreparedLaunchError", ex.Message),
-                    "ApexSenseBridge Extended", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    LocalizationManager.Get("Loc_SessionErrorTitle"));
             }
             UpdateManualBridgeTile();
             UpdateDashboardStatus();
         }
 
-        private void ToggleManualBridge()
+        private async void OnToggleManualBridgeClick(object sender, MouseButtonEventArgs e)
+        {
+            await ToggleManualBridge();
+        }
+
+        private async Task ToggleManualBridge()
         {
             if (settings == null) return;
-            bool enable = settings.ForcedProfile != "standard";
+            bool manualSessionRunning = IsManualBridgeSessionActive();
+            bool enable = settings.ForcedProfile != "standard" && !manualSessionRunning;
             monitorService?.CancelPreparedLaunch();
 
             if (enable)
             {
                 if (sessionManager != null && sessionManager.AutomaticActivationBlocked)
                     sessionManager.StopSession("Fresh manual activation requested");
-                if (sessionManager != null && sessionManager.IsSessionActive)
+                if (sessionManager != null && (sessionManager.IsSessionActive || sessionManager.IsBusy))
                 {
-                    MessageBox.Show(this, LocalizationManager.Get("Loc_PreparedLaunchBusy"),
-                        "ApexSenseBridge Extended", MessageBoxButton.OK,
-                        MessageBoxImage.Information);
+                    UpdateDialog.ShowInfo(LocalizationManager.Get("Loc_AppName"),
+                        LocalizationManager.Get("Loc_PreparedLaunchBusy"),
+                        LocalizationManager.Get("Loc_SessionActionTitle"));
                     return;
                 }
                 settings.ForcedProfile = "standard";
                 settings.Save();
+                dualBridgeImplicitManual = false; // explicitly requested by the user
+                UpdateManualBridgeTile();
+                UpdateDashboardStatus();
+                UpdateSettingsView();
                 if (sessionManager != null && !sessionManager.IsSessionActive)
                 {
-                    string error;
-                    if (!sessionManager.StartSession(LocalizationManager.Get("Loc_ManualBridgeGameTitle"), "standard", settings, out error))
-                    {
-                        settings.ForcedProfile = "none";
-                        settings.Save();
-                        MessageBox.Show(error, "ApexSenseBridge Extended", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    }
+                    int needed = settings.DualBridgeEnabled ? 2 : 1;
+                    if (ConnectedControllerCount >= needed)
+                        await StartForcedManualSessionAsync(true);
+                    // Otherwise UpdateDashboardStatus shows the yellow waiting
+                    // state and OnControllersChanged starts the bridge as soon
+                    // as the required controllers are connected.
                 }
             }
             else
             {
+                dualBridgeImplicitManual = false;
                 settings.ForcedProfile = "none";
                 settings.Save();
-                if (sessionManager != null && sessionManager.IsSessionActive)
-                    sessionManager.StopSession("Manual bridge disabled");
+                if (sessionManager != null &&
+                    (sessionManager.IsSessionActive || sessionManager.IsBusy || manualForcedStartPending))
+                {
+                    await Task.Run(() => sessionManager.StopSession("Manual bridge disabled"));
+                    await WaitForSessionIdleAsync();
+                }
                 monitorService?.ForceCheck();
             }
 
@@ -3326,6 +3514,9 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingAdaptive, DotSettingAdaptive, settings.TriggerOnAdaptiveTriggers);
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
+            UpdateSettingToggle(BadgeSettingStartupCheck, DotSettingStartupCheck, settings.CheckUpdatesOnStartup);
+            UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, settings.LaunchAtStartup);
+            UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
             UpdateSettingToggle(BadgeSettingDualBridge, DotSettingDualBridge, settings.DualBridgeEnabled);
             UpdateSettingToggle(BadgeSettingDualRumbleMirror, DotSettingDualRumbleMirror, settings.DualRumbleMirrorEnabled);
@@ -3825,6 +4016,40 @@ namespace ApexSenseBridgeTray
             UpdateSettingsView();
         }
 
+        private void OnSettingStartupCheckToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.CheckUpdatesOnStartup = !settings.CheckUpdatesOnStartup;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingAutostartToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            bool wanted = !settings.LaunchAtStartup;
+            string error;
+            if (!StartupRegistrationService.TrySetEnabled(wanted, out error))
+            {
+                UpdateDialog.ShowWarning(
+                    LocalizationManager.Get("Loc_AutostartTitle"),
+                    LocalizationManager.Format("Loc_AutostartError", error ?? string.Empty),
+                    LocalizationManager.Get("Loc_SettingsSubtitle"));
+                return;
+            }
+            settings.LaunchAtStartup = wanted;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingStartBridgeToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.StartBridgeAtStartup = !settings.StartBridgeAtStartup;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
         private void OnSettingVersionStatsToggled(object sender, MouseButtonEventArgs e)
         {
             if (settings == null) return;
@@ -3836,11 +4061,10 @@ namespace ApexSenseBridgeTray
         private void OnSettingDualBridgeToggled(object sender, MouseButtonEventArgs e)
         {
             if (settings == null) return;
-            settings.DualBridgeEnabled = !settings.DualBridgeEnabled;
-            settings.Save();
-            UpdateSettingsView();
-            UpdateDualBridgeTile();
-            UpdateDashboardStatus();
+            // The settings row is the same dual-mode switch as the home tile:
+            // enabling waits for two controllers / starts the manual bridge,
+            // disabling keeps an explicitly enabled forced activation.
+            ToggleDualBridge();
         }
 
         private void OnSettingDualRumbleMirrorToggled(object sender, MouseButtonEventArgs e)

@@ -55,6 +55,7 @@
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Management" />
     <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml">
@@ -158,6 +159,8 @@
     <Compile Include="Services\DockProfileSyncService.cs" />
     <Compile Include="Services\DockPresetStore.cs" />
     <Compile Include="Services\DockColorTools.cs" />
+    <Compile Include="Services\StartupRegistrationService.cs" />
+    <Compile Include="Services\PortableUpdateService.cs" />
     <Compile Include="Services\DockAnimationImporter.cs" />
     <Compile Include="Services\DockPresetExchange.cs" />
     <Compile Include="Services\ExecutableLearningService.cs" />
@@ -213,6 +216,7 @@
     <Compile Include="Common\LanguageCatalog.cs" />
     <Compile Include="Common\LocalizationManager.cs" />
     <Compile Include="Common\HidHideBusyMessage.cs" />
+    <Compile Include="Common\SessionErrorMessage.cs" />
     <Compile Include="Common\VirtualKeyboardService.cs" />
     <Compile Include="Common\CoverCacheService.cs" />
     <Compile Include="Common\BoundedLruCache.cs" />
@@ -228,7 +232,21 @@
       <DependentUpon>LanguagePickerWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
-  </ItemGroup>
+      <Page Include="UpdateDialogWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="PortableUpdateWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Compile Include="UpdateDialogWindow.xaml.cs">
+      <DependentUpon>UpdateDialogWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="PortableUpdateWindow.xaml.cs">
+      <DependentUpon>PortableUpdateWindow.xaml</DependentUpon>
+    </Compile>
+</ItemGroup>
   <ItemGroup>
     <None Include="App.config" />
     <Page Include="ControllerPickerWindow.xaml">

@@ -2203,6 +2203,19 @@ bool recoverPendingImpl(detail::ApexRecoveryMode mode,
         report.visibilityRestored = false;
         return false;
     }
+    // A RunOnce restore-controller-visibility helper from an earlier login can
+    // run after the new Tray has already started a bridge (for example with
+    // "Start bridge" enabled). Never tear down isolation that is still owned
+    // by a live bridge process: that would clear the marker underneath the
+    // active session and break the next controller reconnect.
+    if (exists && mode == detail::ApexRecoveryMode::StaleSession &&
+        snapshot.ownerProcessId != 0 &&
+        processIsRunning(snapshot.ownerProcessId)) {
+        report.recovered = false;
+        report.visibilityRestored = false;
+        error = "Another ApexSenseBridge process owns the active controller isolation.";
+        return false;
+    }
     bool deferredNow = false;
     const bool recovered =
         !exists || recoverSnapshot(snapshot, mode, report, deferredNow, error);

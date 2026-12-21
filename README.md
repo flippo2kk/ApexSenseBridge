@@ -1,4 +1,4 @@
-# ApexSenseBridge Extended 1.2.2
+# ApexSenseBridge Extended 1.2.3
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -8,15 +8,19 @@ APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptic
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
-**ApexSenseBridge Extended 1.2.2** is a maintenance release of this fork by
+**ApexSenseBridge Extended 1.2.3** is the current feature release of this fork by
 [flippo2kk](https://github.com/flippo2kk/ApexSenseBridge-Extended), built on the upstream
-ApexSenseBridge 1.2.0 by ReynArts. It adds the **APEX 5 / APEX 6 touchpad on the sticks**,
-multi-select activation buttons, touchpad clicks and conflict-free stick input to
-the fork features from the preview builds: dual bridge, DualSense audio routing,
-Trigger Effect Editor, charging-dock presets and in-bridge gamepad diagnostics.
-The familiar PlayStation-blue theme is unchanged; only the word **Extended** in
-the app header gets a brighter PlayStation-blue gradient. Updates are checked
-against this fork's GitHub releases. See [What's new in 1.2.2](#whats-new-in-122),
+ApexSenseBridge 1.2.0 by ReynArts. It adds **automatic portable updates with a progress window and SHA-256 verification**,
+app-themed update and bridge-error dialogs, optional update checks at startup,
+Windows autostart and a **Start bridge** startup option, two-controller waiting in
+Dual bridge mode, and controller-reconnect fixes. It builds on the fork features
+from earlier releases: **APEX 5 / APEX 6 touchpad on the sticks**, multi-select
+activation buttons, touchpad clicks and conflict-free stick input, dual bridge,
+DualSense audio routing, Trigger Effect Editor, charging-dock presets and
+in-bridge gamepad diagnostics. The familiar PlayStation-blue theme is unchanged;
+only the word **Extended** in the app header gets a brighter PlayStation-blue
+gradient. Updates are checked against this fork's GitHub releases. See
+[What's new in 1.2.3](#whats-new-in-123), [What's new in 1.2.2](#whats-new-in-122),
 [What's new in 1.2.1](#whats-new-in-121) and [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120).
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
@@ -46,7 +50,7 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge Extended 1.2.2](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
+[Download ApexSenseBridge Extended 1.2.3](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
@@ -62,6 +66,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.3](#whats-new-in-123)
 - [What's new in 1.2.2](#whats-new-in-122)
 - [What's new in 1.2.1](#whats-new-in-121)
 - [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120)
@@ -85,6 +90,52 @@ content instead of being folded down. See
 - [Reporting a problem](#reporting-a-problem)
 - [Building from source](#building-from-source)
 - [License and notices](#license--third-party-notices)
+
+---
+
+## What's New in 1.2.3
+
+**1.2.3** is a feature release centered on updates, startup options and the
+dual-bridge / controller-reconnect experience. Full notes, hashes and test
+details are in [`RELEASE_NOTES_1.2.3.md`](RELEASE_NOTES_1.2.3.md).
+
+- **Automatic portable updates with progress.** When you accept an update, a
+  temporary helper copy of the Tray downloads `ApexSenseBridge-Portable.zip`,
+  verifies its SHA-256 against the release's `SHA256SUMS.txt`, validates and
+  extracts the archive, backs up replaced files, applies them with a dark
+  progress window in the app style and restarts the Tray. A checksum mismatch or
+  copy error cancels the update (with rollback); signed Update.zip / setup assets,
+  if a future release provides them, still take priority.
+- **App-themed update and error dialogs.** All update-check message boxes —
+  error, up-to-date, update available (Update now / Later), active session,
+  cancellation, download/install failures — use the dark `UpdateDialogWindow`
+  with the application logo. Manual bridge, prepared-launch and recovery errors
+  use the same themed dialog and are localized.
+- **Startup update check, autostart and Start bridge.** Settings → System adds
+  **Check for updates at startup** (on by default), **Start with Windows**
+  (per-user HKCU Run entry) and, below it, **Start bridge**: when the Tray starts
+  (including at Windows sign-in) it enables Force continuous activation and
+  starts the bridge. The Start bridge option defaults off.
+- **Dual bridge waits for the second controller.** With Dual bridge enabled and
+  fewer than two controllers connected, the dashboard shows a yellow **Waiting
+  for a 2nd controller** status and does not start a one-controller bridge or
+  hide the physical gamepad; the bridge starts automatically when the second
+  controller appears. Turning Dual bridge off preserves a forced activation that
+  was already enabled, while an activation that Dual bridge enabled implicitly is
+  turned back off. Disabling forced activation during startup now cancels the
+  start cleanly, and a stale manual session behind switched-off toggles can be
+  stopped from the Force tile.
+- **Localized error and status text.** Engine errors (APEX identity, missing
+  controller, several controllers, enumeration, reattach/isolation and recovery
+  failures) are translated. Normal start/stop reasons are no longer shown as red
+  errors; red text is reserved for real failures. Status colours now match the
+  state: green = ready, yellow = waiting, blue = starting/stopping.
+- **Controller reconnect fix.** Login-time `RunOnce restore-controller-visibility`
+  no longer clears the recovery marker of a live bridge that started via Start
+  bridge; reconnecting the gamepad during an active session no longer fails with
+  "controller recovery marker no longer belongs to this session".
+- **Hover-only descriptions.** The Dock profile, Gain and Recording device
+  descriptions moved from visible card text to tooltips.
 
 ---
 
@@ -471,12 +522,12 @@ APEX Controller ──► ApexSenseBridge (C++20 Engine) ──► Virtual DualS
 
 ### Install ApexSenseBridge Extended (portable ZIP)
 
-ApexSenseBridge Extended 1.2.2 is distributed as a portable package. The
+ApexSenseBridge Extended 1.2.3 is distributed as a portable package. The
 upstream `ApexSenseBridge-Setup.exe` installer is not part of this fork's
 release assets.
 
 1. Download **`ApexSenseBridge-Portable.zip`**, `SHA256SUMS.txt` and
-   `RELEASE_NOTES_1.2.2.md` from the
+   `RELEASE_NOTES_1.2.3.md` from the
    [Latest Release](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest).
    Verify the ZIP hash (`Get-FileHash .\ApexSenseBridge-Portable.zip -Algorithm SHA256`)
    against `SHA256SUMS.txt`.
@@ -485,19 +536,25 @@ release assets.
    kernel drivers, then restart Windows.
 4. Launch `Start-ApexSenseBridge.cmd` or `ApexSenseBridgeTray.exe`.
 
-### Updating from 1.2.0 / 1.2.1
+### Updating from 1.2.2 and earlier
 
-The **v1.2.0** and **v1.2.1** releases stay published. Their Tray checks the
-latest GitHub release and offers **1.2.2**; this fork ships portable ZIPs without
-a signed `ApexSenseBridge-Update.zip` or setup, so the update prompt opens the
+The **v1.2.0**, **v1.2.1** and **v1.2.2** releases stay published. Their Tray
+checks the latest GitHub release and offers **1.2.3**. Those official builds do
+not contain the new automatic portable updater, so the update prompt opens the
 release page. Download `ApexSenseBridge-Portable.zip` and `SHA256SUMS.txt`, verify
 the hash, close the Tray and extract the new archive over your existing
 `ApexSenseBridge-Portable` folder (or into a new folder). Settings, profiles and
 logs in `%LOCALAPPDATA%\ApexSenseBridge` survive the update.
 
+**From 1.2.3 onward updates are automatic.** After you confirm the prompt, the
+Tray downloads `ApexSenseBridge-Portable.zip`, verifies its SHA-256 against
+`SHA256SUMS.txt` from the same release, extracts and applies it with a progress
+window, and restarts the new version. If anything fails, the old files are kept
+or restored. This replaces manual ZIP replacement for future releases.
+
 If 1.2.0 or 1.2.1 shows the update-check error, the shared GitHub API quota is
-exhausted: retry after its hourly reset or download 1.2.2 manually — 1.2.2 no
-longer depends on that quota.
+exhausted: retry after its hourly reset or download 1.2.2 / 1.2.3 manually —
+1.2.2 no longer depends on that quota.
 
 Settings, logs, profiles and learned associations live in
 `%LOCALAPPDATA%\ApexSenseBridge` and survive an in-place portable update. File,
@@ -1203,7 +1260,7 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
 
 ## Security, Signing & Crash Recovery
 
-- **Authenticode Signed:** All executables (`ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `ApexSenseBridgeUpdater.exe`, `viiper.exe`, `libVIIPER.dll`, the uninstaller and the installer) are signed in official release packages. Until the certificate described in the [code signing policy](#code-signing-policy) is issued, that signature comes from a self-signed certificate, which Windows does not trust. Signing does not guarantee the absence of Windows SmartScreen prompts.
+- **Authenticode status:** the SignPath Foundation application described in the [code signing policy](#code-signing-policy) is pending. The current **1.2.3** portable release is distributed **without an Authenticode signature**. Verify the download against `SHA256SUMS.txt`; the automatic updater verifies the archive SHA-256 before applying it. A checksum protects integrity but does not replace a trusted publisher signature, and Windows may show SmartScreen prompts on first launch.
 - **Auto-Recovery Watchdog & RunOnce:** If a game crashes or power is lost, controller visibility and original APEX onboard profiles are automatically restored via an armed watchdog and HKCU RunOnce registry protection.
 - **Manual Visibility Restoration:** Should you ever need to manually unhide your controller, open the Control Panel or run:
   ```powershell
@@ -1214,11 +1271,11 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
 
 ## Code Signing Policy
 
-**Status: the application to the [SignPath Foundation](https://signpath.org) free certificate programme for open source projects is pending.** Until the certificate is issued, official releases are signed with a self-signed certificate, which Windows does not trust. Once it is issued, releases will carry this notice:
+**Status: the application to the [SignPath Foundation](https://signpath.org) free certificate programme for open source projects is pending.** Until the certificate is issued, the portable release binaries are distributed without an Authenticode signature — verify downloads against `SHA256SUMS.txt`. Once it is issued, releases will carry this notice:
 
 > Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-- **What is signed:** `ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `ApexSenseBridgeUpdater.exe`, `viiper.exe`, `libVIIPER.dll`, `ApexSenseBridge.Playnite.dll`, the installer's uninstaller and `ApexSenseBridge-Setup.exe`. The files inside `ApexSenseBridge-Update.zip` are the same signed files.
+- **What will be signed once the certificate is issued:** `ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `ApexSenseBridgeUpdater.exe`, `viiper.exe`, `libVIIPER.dll`, `ApexSenseBridge.Playnite.dll`, the installer's uninstaller and `ApexSenseBridge-Setup.exe`. The files inside `ApexSenseBridge-Update.zip` are the same signed files.
 - **What is not signed by this project:** the USBip (usbip-win2) and HidHide installers are bundled unmodified, with their own upstream signatures. `viiper.exe` and `libVIIPER.dll` are built from this repository's patched fork of VIIPER, whose source and patch are published with each release.
 - **How builds are verified:** binaries are built from this repository by the GitHub Actions workflow [`release.yml`](.github/workflows/release.yml) and sent to SignPath from that same run, so a signature means the file is the automated build of the tagged source. Build scripts and CI configuration are part of the source and go through the same review. The signed file lists are in [`signpath/`](signpath/).
 - **Manual approval:** every signing request of a release (payload, uninstaller, installer) must be approved by hand before anything is signed or published.
@@ -1242,10 +1299,10 @@ ApexSenseBridge Extended runs on your PC. The engine and the virtual DualSense t
 | The Tray starts, or you check for updates in Playnite | GitHub Releases API (`api.github.com/repos/flippo2kk/ApexSenseBridge-Extended`) | No name, account, hardware identifier, game list or controller input; no installation ID. The upstream ReynArts relay (`asb-reports.reynarts.workers.dev`) is **not** contacted. | Block GitHub; updates are the only feature affected |
 | The Tray refreshes the game catalogue | `raw.githubusercontent.com`, then `cdn.jsdelivr.net` (the `flippo2kk/ApexSenseBridge-Extended` branch) | A plain download of `supported_games.json`, with no identifier | Block it in your firewall; the catalogue bundled with the app keeps working |
 | You send a report from **Settings** > **Send a report** | A GitHub issue draft you open and submit yourself | The text you wrote and, if you ticked them, diagnostics and logs, shown in a preview first. The app does not upload the report; your browser submits it to GitHub only when you press **Submit new issue**. | Do not submit the issue |
-| You accept an update | The fork's GitHub Releases | Opens the release page or downloads the release asset you choose; supported installers/update packages are checked before running (Authenticode, product name, version, publisher and file hashes) | Decline the update |
+| You accept an update | The fork's GitHub Releases | Downloads `ApexSenseBridge-Portable.zip` and `SHA256SUMS.txt` for the release, verifies the archive SHA-256, then replaces the app files and restarts the Tray. Signed installers/update packages, if provided, are still checked before running (Authenticode, product name, version, publisher and file hashes). | Decline the update |
 
 - **No anonymous version statistics:** Extended does not contact the upstream ReynArts relay or send a statistics ID. The legacy **Anonymous version statistics** toggle is hidden and unused; for transparency it remains in old settings files only.
-- **Updates:** future Extended releases can provide `ApexSenseBridge-Update.zip` (applied through `ApexSenseBridgeUpdater.exe` after signature and hash checks) or an installer. When a release only provides the portable ZIP, the Tray opens the fork's release page and you update by extracting the new archive over the old folder.
+- **Updates:** from 1.2.3 the Tray automatically downloads the release's portable ZIP, verifies its SHA-256 against `SHA256SUMS.txt` and applies it with a progress window. Signed `ApexSenseBridge-Update.zip` (applied through `ApexSenseBridgeUpdater.exe` after Authenticode, product-name, version and hash checks) and signed installers remain supported and take priority if a release provides them. Earlier official builds open the release page for a manual update.
 - **Third-party components:** usbip-win2 and HidHide are local drivers and VIIPER is a local USB/IP server. ApexSenseBridge Extended uses them over loopback and does not configure them to contact any remote system. GitHub and jsDelivr apply their own privacy policies to the requests they receive.
 - **Local data:** settings, logs and learned game associations stay in `%LOCALAPPDATA%\ApexSenseBridge`. They leave your PC only inside a report you choose to submit yourself.
 

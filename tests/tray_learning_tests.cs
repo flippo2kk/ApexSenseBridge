@@ -66,9 +66,13 @@ internal static class TrayLearningTests
             TestTrayStartupOptions();
             TestSharedBridgeArguments();
             TestDualBridgeSettingsAndArguments();
+            TestDualBridgeWaitingAndErrorLocalization();
             TestDualBridgeLocalization();
             TestBugReportTargetsFork();
             TestUpdateRateLimitFallback();
+            TestStartupAndAutoUpdateWiring();
+            TestStartBridgeAtStartupAndStatusPolish();
+            TestReattachRecoveryLocalizationAndOwnerGuard();
             TestDockColorTools();
             TestControllerCalibrations();
             TestLiveTuningResolution();
@@ -1521,6 +1525,48 @@ internal static class TrayLearningTests
             "The experimental dual-by-default settings did not get the dual startup allowance.");
     }
 
+    private static void TestDualBridgeWaitingAndErrorLocalization()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var xaml = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        var localizer = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Common", "SessionErrorMessage.cs"), Encoding.UTF8);
+        var manager = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "EngineSessionManager.cs"), Encoding.UTF8);
+        var app = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        var ru = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages", "ru.json"), Encoding.UTF8);
+        Assert(window.Contains("manualWaitingForControllers") &&
+               window.Contains("Loc_SessionWaitingSecondController") &&
+               window.Contains("ConnectedControllerCount >= 2") &&
+               window.Contains("StartForcedManualSessionAsync") &&
+               window.Contains("TryStartForcedManualSessionWhenReadyAsync") &&
+               window.Contains("dualBridgeImplicitManual = !manualWasForced") &&
+               window.Contains("if (manualForced && implicitManual)") &&
+               window.Contains("else if (manualForced)") &&
+               window.Contains("SessionErrorMessage.Localize(reason)") &&
+               window.Contains("SessionErrorMessage.Localize(error)"),
+            "Dual bridge waiting, automatic start or explicit manual retention is not wired.");
+        Assert(xaml.Contains("ToolTip=\"{DynamicResource Loc_DockProfileSyncHint}\"") &&
+               xaml.Contains("ToolTip=\"{DynamicResource Loc_SpeakerAudioRoutingHint}\"") &&
+               xaml.Contains("ToolTip=\"{DynamicResource Loc_MicrophoneRoutingHint}\"") &&
+               !xaml.Contains("Text=\"{DynamicResource Loc_DockProfileSyncHint}\"") &&
+               !xaml.Contains("Text=\"{DynamicResource Loc_SpeakerAudioRoutingHint}\"") &&
+               !xaml.Contains("Text=\"{DynamicResource Loc_MicrophoneRoutingHint}\""),
+            "Dock profile / audio gain / recording device descriptions must be hover-only tooltips.");
+        Assert(localizer.Contains("Loc_ErrNoApexHid") &&
+               localizer.Contains("Loc_ErrNoApexDualBridge") &&
+               localizer.Contains("Loc_ErrSeveralApexControllers") &&
+               manager.Contains("Loc_ErrEngineUnexpectedExit") &&
+               manager.Contains("Loc_ErrExternalSessionActive") &&
+               manager.Contains("Loc_ErrEngineMissing") &&
+               manager.Contains("Loc_ErrStopNotConfirmed") &&
+               !manager.Contains("Le moteur s'est arrêté") &&
+               app.Contains("SessionErrorMessage.Localize(err)") &&
+               ru.Contains("Ожидание 2 контроллера") &&
+               ru.Contains("Не найден контроллер APEX 4/5/6 для двух мостов") &&
+               ru.Contains("Не удалось определить APEX"),
+            "Raw engine errors and red dashboard labels are not fully localized.");
+    }
+
     private static void TestDualBridgeLocalization()
     {
         var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
@@ -1642,6 +1688,115 @@ internal static class TrayLearningTests
                code.Contains("ApplyAssetsFromReleasePageAsync") &&
                code.Contains("if (!checkSucceeded)"),
             "Update checks must fall back from the rate-limited GitHub API to the public release pages.");
+    }
+
+    private static void TestStartupAndAutoUpdateWiring()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var settings = new TraySettings();
+        Assert(settings.CheckUpdatesOnStartup && !settings.LaunchAtStartup,
+            "Startup update check must default on and autostart must default off.");
+        var xaml = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var app = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        Assert(xaml.Contains("x:Name=\"TileSettingStartupCheck\"") &&
+               xaml.Contains("x:Name=\"TileSettingAutostart\"") &&
+               window.Contains("OnSettingStartupCheckToggled") &&
+               window.Contains("OnSettingAutostartToggled") &&
+               window.Contains("StartupRegistrationService.TrySetEnabled") &&
+               app.Contains("StartupRegistrationService.Reconcile(settings.LaunchAtStartup)") &&
+               app.Contains("if (settings.CheckUpdatesOnStartup)") &&
+               app.Contains("PromptForUpdateAsync(startupUpdate)"),
+            "Startup update check / autostart settings are not wired into the Tray.");
+        var checker = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "UpdateCheckerService.cs"), Encoding.UTF8);
+        var portable = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "PortableUpdateService.cs"), Encoding.UTF8);
+        var helper = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "PortableUpdateWindow.xaml.cs"), Encoding.UTF8);
+        Assert(checker.Contains("TryApplyPortableUpdateAsync") &&
+               checker.Contains("PortableZipUrl") && checker.Contains("ChecksumUrl") &&
+               portable.Contains("SHA256SUMS.txt") && portable.Contains("ComputeSha256") &&
+               portable.Contains("ApexSenseBridge-Portable.zip") && portable.Contains("ApplyPayload") &&
+               portable.Contains("Loc_PortableUpdateDownloading") &&
+               helper.Contains("PortableUpdateService.ExecuteAsync") &&
+               portable.Contains("HelperArgument"),
+            "The automatic portable update flow is incomplete.");
+        var appSource = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        Assert(appSource.Contains("PortableUpdateService.HelperArgument") &&
+               appSource.Contains("PortableUpdateHelper.Run(e.Args[1])"),
+            "The Tray does not enter the update helper mode.");
+    }
+
+    private static void TestStartBridgeAtStartupAndStatusPolish()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var settings = new TraySettings();
+        Assert(!settings.StartBridgeAtStartup, "Start bridge at startup must default off.");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        Assert(serializer.Deserialize<TraySettings>("{\"StartBridgeAtStartup\":true}").StartBridgeAtStartup,
+            "The durable Start bridge setting was not deserialized.");
+
+        var xaml = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var app = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        var detection = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "ControllerDetectionService.cs"), Encoding.UTF8);
+        Assert(xaml.Contains("x:Name=\"TileSettingStartBridge\"") &&
+               xaml.Contains("x:Name=\"BadgeSettingStartBridge\"") &&
+               xaml.Contains("Loc_StartBridgeAtStartupHint") &&
+               window.Contains("OnSettingStartBridgeToggled") &&
+               window.Contains("StartBridgeAtStartup = !settings.StartBridgeAtStartup") &&
+               window.Contains("UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup)") &&
+               app.Contains("bool startBridgeOnLaunch = startupOptions.ForceAlwaysOn || settings.StartBridgeAtStartup") &&
+               app.Contains("StartForcedAlwaysOnSession(startupOptions.ForceAlwaysOn)") &&
+               app.Contains("ControllerDetectionService.ReadConnectedControllerCount()") &&
+               app.Contains("int needed = settings.DualBridgeEnabled ? 2 : 1") &&
+               detection.Contains("internal static int ReadConnectedControllerCount()"),
+            "The Start bridge at Windows startup setting is not fully wired.");
+
+        Assert(window.Contains("if (external.Phase == SessionPhase.Failed) reason = external.Message;") &&
+               window.Contains("!unknownExternal && sessionManager != null && phase == \"Failed\"") &&
+               window.Contains("bool activeStyle = anyActive && phase == \"Ready\"") &&
+               !window.Contains("external.Phase == SessionPhase.Ready ? null : external.Message"),
+            "Start/stop progress reasons can still be shown as red dashboard errors.");
+        Assert(window.Contains("IsManualBridgeSessionActive()") &&
+               window.Contains("if (started && !IsForcedManualStandard)") &&
+               window.Contains("sessionManager.IsBusy || manualForcedStartPending") &&
+               window.Contains("if (manualForced && !IsForcedManualStandard)"),
+            "Disabling forced activation during startup or a stale manual session is not handled.");
+        var localizer = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Common", "SessionErrorMessage.cs"), Encoding.UTF8);
+        Assert(localizer.Contains("Bridge initialization started.") &&
+               localizer.Contains("Bridge cleanup in progress.") &&
+               localizer.Contains("Manual bridge disabled") &&
+               localizer.Contains("Loc_ManualBridgeDisabled") &&
+               localizer.Contains("Loc_ErrBridgeStartupInterrupted"),
+            "Engine start/stop progress messages are not localized.");
+        var dialogXaml = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "UpdateDialogWindow.xaml"), Encoding.UTF8);
+        Assert(dialogXaml.Contains("Source=\"Resources/logo.png\"") &&
+               !dialogXaml.Contains("M 19,7 A 8,8 0 0 0 5.6,10.4"),
+            "The update dialog header was not switched to the application logo.");
+    }
+
+    private static void TestReattachRecoveryLocalizationAndOwnerGuard()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var engine = File.ReadAllText(Path.Combine(root, "src", "platform", "windows",
+            "WindowsPhysicalControllerIsolation.cpp"), Encoding.UTF8);
+        Assert(engine.Contains("Never tear down isolation that is still owned") &&
+               engine.Contains("if (exists && mode == detail::ApexRecoveryMode::StaleSession &&") &&
+               engine.Contains("processIsRunning(snapshot.ownerProcessId)") &&
+               engine.Contains("Another ApexSenseBridge process owns the active controller isolation."),
+            "Stale-session recovery must not take ownership away from a live bridge process.");
+
+        var localizer = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Common", "SessionErrorMessage.cs"), Encoding.UTF8);
+        var ru = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages", "ru.json"), Encoding.UTF8);
+        Assert(localizer.Contains("Loc_ErrPhysicalApexDidNotReturn") &&
+               localizer.Contains("Loc_ErrIsolationRefreshFailed") &&
+               localizer.Contains("Loc_ErrRecoveryMarkerMismatch") &&
+               localizer.Contains("Loc_ErrIsolationOwnedByAnother") &&
+               localizer.Contains("Loc_ErrControllerNotVisibleYet") &&
+               localizer.Contains("Loc_ErrHidHideInactiveDuringReconnect") &&
+               ru.Contains("Геймпад APEX не вернулся после переподключения") &&
+               ru.Contains("маркер восстановления контроллера больше не принадлежит этому сеансу") &&
+               ru.Contains("Активной изоляцией контроллера владеет другой процесс ApexSenseBridge"),
+            "Controller reattach / isolation recovery errors are not localized.");
     }
 
     private static void TestGameExecutableSettings()

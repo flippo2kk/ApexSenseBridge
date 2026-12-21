@@ -27,6 +27,10 @@ namespace ApexSenseBridgeTray.Services
         public string ReleaseUrl { get; set; }
         public string InstallerUrl { get; set; }
         public string UpdatePackageUrl { get; set; }
+        // Portable ZIP + SHA256SUMS.txt from the same GitHub release; used by
+        // the checksum-verified automatic portable update.
+        public string PortableZipUrl { get; set; }
+        public string ChecksumUrl { get; set; }
         public bool RestartRequested { get; set; }
     }
 
@@ -73,7 +77,7 @@ namespace ApexSenseBridgeTray.Services
             catch
             {
             }
-            return "1.2.2";
+            return "1.2.3";
         }
 
         public async Task<UpdateInfo> CheckForUpdatesAsync(bool silent)
@@ -106,11 +110,8 @@ namespace ApexSenseBridgeTray.Services
             {
                 if (!silent)
                 {
-                    MessageBox.Show(
-                        LocalizationManager.Get("Loc_UpdateError") + ex.Message,
-                        LocalizationManager.Get("Loc_UpdateDialogTitle"),
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    UpdateDialog.ShowWarning(LocalizationManager.Get("Loc_UpdateDialogTitle"),
+                        LocalizationManager.Get("Loc_UpdateError") + ex.Message);
                 }
                 return info;
             }
@@ -119,11 +120,8 @@ namespace ApexSenseBridgeTray.Services
             {
                 if (!silent)
                 {
-                    MessageBox.Show(
-                        LocalizationManager.Get("Loc_UpdateCheckUnavailable"),
-                        LocalizationManager.Get("Loc_UpdateDialogTitle"),
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    UpdateDialog.ShowWarning(LocalizationManager.Get("Loc_UpdateDialogTitle"),
+                        LocalizationManager.Get("Loc_UpdateCheckUnavailable"));
                 }
                 return info;
             }
@@ -139,30 +137,34 @@ namespace ApexSenseBridgeTray.Services
 
                 if (!silent)
                 {
-                    string msg = LocalizationManager.Format("Loc_UpdatePrompt", info.CurrentVersion, info.LatestVersion);
-
-                    MessageBoxResult result = MessageBox.Show(
-                        msg,
-                        LocalizationManager.Get("Loc_UpdateDialogAvailableTitle"),
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Information);
-
-                    if (result == MessageBoxResult.Yes)
-                    {
-                        await DownloadOrOpenReleaseAsync(info);
-                    }
+                    await PromptForUpdateAsync(info);
                 }
             }
             else if (!silent)
             {
-                MessageBox.Show(
-                    LocalizationManager.Format("Loc_UpdateUpToDate", info.CurrentVersion),
-                    LocalizationManager.Get("Loc_UpdateDialogTitle"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                UpdateDialog.ShowSuccess(LocalizationManager.Get("Loc_UpdateDialogTitle"),
+                    LocalizationManager.Format("Loc_UpdateUpToDate", info.CurrentVersion));
             }
 
             return info;
+        }
+
+        /// <summary>
+        /// Shows the themed update prompt for an already fetched update and
+        /// starts the update flow when the user accepts. Shared by the manual
+        /// check and the startup check (the latter checks silently first).
+        /// </summary>
+        public async Task<bool> PromptForUpdateAsync(UpdateInfo info)
+        {
+            if (info == null || !info.HasUpdate) return false;
+            string msg = LocalizationManager.Format("Loc_UpdatePrompt", info.CurrentVersion, info.LatestVersion);
+            if (!UpdateDialog.ShowUpdatePrompt(
+                LocalizationManager.Get("Loc_UpdateDialogAvailableTitle"), msg))
+            {
+                return false;
+            }
+            await DownloadOrOpenReleaseAsync(info);
+            return true;
         }
 
         private async Task<bool> TryFetchLatestFromApiAsync(HttpClient client, UpdateInfo info)
@@ -232,6 +234,16 @@ namespace ApexSenseBridgeTray.Services
                                 {
                                     info.UpdatePackageUrl = downloadUrl;
                                 }
+                                if (string.IsNullOrEmpty(info.PortableZipUrl) &&
+                                    IsExpectedReleaseAsset(name, downloadUrl, "ApexSenseBridge-Portable.zip"))
+                                {
+                                    info.PortableZipUrl = downloadUrl;
+                                }
+                                if (string.IsNullOrEmpty(info.ChecksumUrl) &&
+                                    IsExpectedReleaseAsset(name, downloadUrl, "SHA256SUMS.txt"))
+                                {
+                                    info.ChecksumUrl = downloadUrl;
+                                }
                             }
                         }
                     }
@@ -280,6 +292,17 @@ namespace ApexSenseBridgeTray.Services
             return tag.Length > 0 && char.IsDigit(tag[0]) ? tag : null;
         }
 
+        private static bool IsExpectedReleaseAsset(string name, string downloadUrl, string expectedName)
+        {
+            if (!string.Equals(name, expectedName, StringComparison.OrdinalIgnoreCase)) return false;
+            Uri uri;
+            return Uri.TryCreate(downloadUrl, UriKind.Absolute, out uri) &&
+                   string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
+                   uri.AbsolutePath.StartsWith("/flippo2kk/ApexSenseBridge-Extended/releases/download/",
+                       StringComparison.OrdinalIgnoreCase);
+        }
+
         private async Task ApplyAssetsFromReleasePageAsync(HttpClient client, UpdateInfo info)
         {
             if (string.IsNullOrWhiteSpace(info.LatestVersion)) return;
@@ -311,6 +334,16 @@ namespace ApexSenseBridgeTray.Services
                         {
                             info.UpdatePackageUrl = downloadUrl;
                         }
+                        if (string.IsNullOrEmpty(info.PortableZipUrl) &&
+                            IsExpectedReleaseAsset(name, downloadUrl, "ApexSenseBridge-Portable.zip"))
+                        {
+                            info.PortableZipUrl = downloadUrl;
+                        }
+                        if (string.IsNullOrEmpty(info.ChecksumUrl) &&
+                            IsExpectedReleaseAsset(name, downloadUrl, "SHA256SUMS.txt"))
+                        {
+                            info.ChecksumUrl = downloadUrl;
+                        }
                     }
                 }
             }
@@ -338,6 +371,10 @@ namespace ApexSenseBridgeTray.Services
                     return;
                 }
                 if (await TryRunSetupAsync(info))
+                {
+                    return;
+                }
+                if (await TryApplyPortableUpdateAsync(info))
                 {
                     return;
                 }
@@ -382,11 +419,8 @@ namespace ApexSenseBridgeTray.Services
 
             if (ControllerTestService.IsBridgeSessionActive())
             {
-                MessageBox.Show(
-                    LocalizationManager.Get("Loc_UpdateSessionActive"),
-                    LocalizationManager.Get("Loc_UpdateDialogTitle"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                UpdateDialog.ShowInfo(LocalizationManager.Get("Loc_UpdateDialogTitle"),
+                    LocalizationManager.Get("Loc_UpdateSessionActive"));
                 return true;
             }
 
@@ -453,11 +487,8 @@ namespace ApexSenseBridgeTray.Services
                     }
                     if (ex.NativeErrorCode == UacCancelledErrorCode)
                     {
-                        MessageBox.Show(
-                            LocalizationManager.Get("Loc_UpdateCancelled"),
-                            LocalizationManager.Get("Loc_UpdateDialogTitle"),
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Information);
+                        UpdateDialog.ShowInfo(LocalizationManager.Get("Loc_UpdateDialogTitle"),
+                            LocalizationManager.Get("Loc_UpdateCancelled"));
                         return true;
                     }
                     return false;
@@ -559,6 +590,51 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        /// <summary>
+        /// Fully automatic portable update: downloads the release's
+        /// ApexSenseBridge-Portable.zip in a helper copy of the Tray, verifies
+        /// its SHA-256 against the release's SHA256SUMS.txt, replaces the files
+        /// with progress and relaunches the Tray. Signed Update.zip / setup
+        /// assets still take priority above (Authenticode verification).
+        /// </summary>
+        private async Task<bool> TryApplyPortableUpdateAsync(UpdateInfo info)
+        {
+            if (info == null || string.IsNullOrWhiteSpace(info.PortableZipUrl) ||
+                string.IsNullOrWhiteSpace(info.ChecksumUrl) ||
+                string.IsNullOrWhiteSpace(info.LatestVersion) ||
+                !PortableUpdateService.IsExpectedAssetUrl(info.PortableZipUrl, PortableUpdateService.PortableAssetName) ||
+                !PortableUpdateService.IsExpectedAssetUrl(info.ChecksumUrl, PortableUpdateService.ChecksumAssetName))
+            {
+                return false;
+            }
+            string installDirectory = PortableUpdateService.GetInstallDirectory();
+            if (string.IsNullOrWhiteSpace(installDirectory) || !Directory.Exists(installDirectory))
+            {
+                return false;
+            }
+            if (ControllerTestService.IsBridgeSessionActive())
+            {
+                UpdateDialog.ShowInfo(LocalizationManager.Get("Loc_UpdateDialogTitle"),
+                    LocalizationManager.Get("Loc_UpdateSessionActive"));
+                return true;
+            }
+
+            string error;
+            bool started = PortableUpdateService.TryStartAutomaticUpdate(
+                info, installDirectory, Process.GetCurrentProcess().Id, out error);
+            if (!started)
+            {
+                try { AppLog.WriteLine("portable_update.log", "Could not start portable update helper: " + error); } catch { }
+                return false;
+            }
+
+            info.RestartRequested = true;
+            RaiseStatus(LocalizationManager.Format("Loc_UpdateRestarting", info.LatestVersion));
+            Action restart = RestartRequested;
+            if (restart != null) restart();
+            return true;
+        }
+
         private async Task<bool> TryRunSetupAsync(UpdateInfo info)
         {
             if (info != null && !string.IsNullOrEmpty(info.InstallerUrl))
@@ -587,20 +663,14 @@ namespace ApexSenseBridgeTray.Services
                         return true;
                     }
                     try { File.Delete(tempPath); } catch { }
-                    MessageBox.Show(
+                    UpdateDialog.ShowError(LocalizationManager.Get("Loc_UpdateDialogTitle"),
                         "The downloaded installer was not launched because its identity could not be verified.\n\n" +
-                        verificationError,
-                        LocalizationManager.Get("Loc_UpdateDialogTitle"),
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Error);
+                        verificationError);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(
-                        LocalizationManager.Get("Loc_UpdateError") + ex.Message,
-                        LocalizationManager.Get("Loc_UpdateDialogTitle"),
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    UpdateDialog.ShowWarning(LocalizationManager.Get("Loc_UpdateDialogTitle"),
+                        LocalizationManager.Get("Loc_UpdateError") + ex.Message);
                 }
             }
             return false;

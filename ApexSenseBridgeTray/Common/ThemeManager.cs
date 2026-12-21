@@ -96,6 +96,8 @@ namespace ApexSenseBridgeTray.Common
                 res["BadgeActiveFg"] = new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99));
                 res["BadgeStandbyBg"] = new SolidColorBrush(Color.FromArgb(0x24, 0x00, 0x70, 0xD1));
                 res["BadgeStandbyFg"] = new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8));
+                res["BadgeWaitingBg"] = new SolidColorBrush(Color.FromArgb(0x26, 0xF5, 0xC5, 0x42));
+                res["BadgeWaitingFg"] = new SolidColorBrush(Color.FromRgb(0xF5, 0xC5, 0x42));
 
                 res["FeaturePillBg"] = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
                 res["FeaturePillBorder"] = Brushes.Transparent;
@@ -126,6 +128,8 @@ namespace ApexSenseBridgeTray.Common
                 res["BadgeActiveFg"] = new SolidColorBrush(Color.FromRgb(0x15, 0x80, 0x3D));
                 res["BadgeStandbyBg"] = new SolidColorBrush(Color.FromArgb(0x14, 0x37, 0x68, 0xD1));
                 res["BadgeStandbyFg"] = new SolidColorBrush(Color.FromRgb(0x1D, 0x4E, 0xD8));
+                res["BadgeWaitingBg"] = new SolidColorBrush(Color.FromArgb(0x1F, 0xB4, 0x53, 0x09));
+                res["BadgeWaitingFg"] = new SolidColorBrush(Color.FromRgb(0x92, 0x40, 0x0E));
 
                 res["FeaturePillBg"] = new SolidColorBrush(Color.FromArgb(0x0A, 0x00, 0x00, 0x00));
                 res["FeaturePillBorder"] = new SolidColorBrush(Color.FromArgb(0x0C, 0x00, 0x00, 0x00));

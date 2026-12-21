@@ -67,6 +67,14 @@ namespace ApexSenseBridgeTray
                 args.Handled = true;
             };
 
+            if (e.Args != null && e.Args.Length == 2 &&
+                string.Equals(e.Args[0], PortableUpdateService.HelperArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                int helperExitCode = PortableUpdateHelper.Run(e.Args[1]);
+                Shutdown(helperExitCode);
+                return;
+            }
+
             try
             {
                 StartupDiagnostics.Mark("settings");
@@ -79,6 +87,8 @@ namespace ApexSenseBridgeTray
                 LocalizationManager.Initialize(settings.Language);
                 StartupDiagnostics.Mark("theme");
                 ThemeManager.Initialize();
+                StartupDiagnostics.Mark("startup-registration");
+                StartupRegistrationService.Reconcile(settings.LaunchAtStartup);
 
                 StartupDiagnostics.Mark("single-instance");
                 bool isNewInstance;
@@ -278,7 +288,7 @@ namespace ApexSenseBridgeTray
                                 notifyIcon.ShowBalloonTip(
                                     4000,
                                     LocalizationManager.Get("Loc_NotificationWarning"),
-                                    HidHideBusyMessage.TryLocalize(err) ?? err,
+                                    SessionErrorMessage.Localize(err),
                                     ToolTipIcon.Warning);
                             }
                         }
@@ -373,13 +383,31 @@ namespace ApexSenseBridgeTray
                     try { await gameListService.FetchLatestFromCloudAsync(); } catch { }
                 });
 
-                ThreadPool.QueueUserWorkItem(async _ =>
+                if (settings.CheckUpdatesOnStartup)
                 {
-                    try { await updateChecker.CheckForUpdatesAsync(true); } catch { }
-                });
+                    ThreadPool.QueueUserWorkItem(async _ =>
+                    {
+                        try
+                        {
+                            UpdateInfo startupUpdate = await updateChecker.CheckForUpdatesAsync(true);
+                            if (startupUpdate != null && startupUpdate.HasUpdate)
+                            {
+                                await updateChecker.PromptForUpdateAsync(startupUpdate);
+                            }
+                        }
+                        catch { }
+                    });
+                }
+                bool startBridgeOnLaunch = startupOptions.ForceAlwaysOn || settings.StartBridgeAtStartup;
+                if (startBridgeOnLaunch && !string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Durable "Start bridge" preference: treat this launch as
+                    // forced manual activation for the current run only.
+                    settings.ForcedProfile = "standard";
+                }
                 if (startupOptions.ShowDashboard) ShowMainWindow();
                 StartupDiagnostics.Complete();
-                if (startupOptions.ForceAlwaysOn) StartForcedAlwaysOnSession();
+                if (startBridgeOnLaunch) StartForcedAlwaysOnSession(startupOptions.ForceAlwaysOn);
             }
             catch (Exception ex)
             {
@@ -670,28 +698,61 @@ namespace ApexSenseBridgeTray
             }
         }
 
-        private void StartForcedAlwaysOnSession()
+        private void StartForcedAlwaysOnSession(bool viaArgument)
         {
             var sessionTitle = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
                 {
-                    if (sessionManager.AutomaticActivationBlocked)
-                        sessionManager.StopSession("Fresh manual activation requested");
-                    string error;
-                    if (!sessionManager.StartSession(sessionTitle, "standard", settings, out error))
+                    // Startup activation obeys the same two-controller wait as
+                    // the home toggle: if dual mode is on, wait for the second
+                    // controller instead of starting a one-controller bridge.
+                    while (true)
                     {
+                        if (settings == null ||
+                            !string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                            return;
+                        if (sessionManager == null || sessionManager.IsSessionActive || sessionManager.IsBusy)
+                            return;
+
+                        int needed = settings.DualBridgeEnabled ? 2 : 1;
+                        int connected = ControllerDetectionService.ReadConnectedControllerCount();
+                        if (connected < needed)
+                        {
+                            Thread.Sleep(1000);
+                            continue;
+                        }
+
+                        if (sessionManager.AutomaticActivationBlocked)
+                            sessionManager.StopSession("Fresh manual activation requested");
+                        string error;
+                        if (sessionManager.StartSession(sessionTitle, "standard", settings, out error))
+                            return;
+
+                        // Another path (dashboard auto-start) may be starting the
+                        // session; do not clear forced activation in that case.
+                        if (sessionManager.IsSessionActive || sessionManager.IsBusy) return;
+                        if (!string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                            return;
+                        if (ControllerDetectionService.ReadConnectedControllerCount() < needed)
+                        {
+                            Thread.Sleep(500);
+                            continue;
+                        }
+
                         settings.ForcedProfile = "none";
                         AppLog.WriteLine("tray_detection.log",
-                            "--force-always-on could not start the bridge (" + error +
+                            (viaArgument ? "--force-always-on" : "Start bridge at startup") +
+                            " could not start the bridge (" + error +
                             "). Automatic detection resumes.");
-                        monitorService.ForceCheck();
+                        monitorService?.ForceCheck();
+                        return;
                     }
                 }
                 catch (Exception ex)
                 {
-                    settings.ForcedProfile = "none";
+                    if (settings != null) settings.ForcedProfile = "none";
                     AppLog.WriteLine("tray_crash.log", "[ForceAlwaysOn] " + ex);
                 }
             });
