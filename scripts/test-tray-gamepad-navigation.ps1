@@ -81,7 +81,7 @@ try {
     $names = Get-Names (Call "GetSettingsCol0Items" @($true))
     if ($names -match "TileSettingAdaptive|TileSettingHaptic") { throw "Disabled criteria are navigable: $names" }
     if ($names -notmatch "BtnOpenControllerTest" -or $names -notmatch "BtnCheckUpdates") { throw "Missing general actions: $names" }
-    if ($names -notmatch "TileSettingLanguage,TileSettingDualBridge,BtnOpenControllerTest") {
+    if ($names -notmatch "TileSettingLanguage,TileSettingDualBridge,TileSettingDualRumbleMirror,BtnOpenControllerTest") {
         throw "Dual bridge toggle is missing from the general column: $names"
     }
     $count++

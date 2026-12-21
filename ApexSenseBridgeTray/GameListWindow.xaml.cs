@@ -3895,11 +3895,6 @@ namespace ApexSenseBridgeTray
             }
             PnlTouchpadStickButtons.IsEnabled = enabled;
             PnlTouchpadStickButtons.Opacity = enabled ? 1.0 : 0.45;
-            if (TxtTouchpadStickButtonsHint != null)
-            {
-                TxtTouchpadStickButtonsHint.IsEnabled = enabled;
-                TxtTouchpadStickButtonsHint.Opacity = enabled ? 1.0 : 0.45;
-            }
         }
 
         private void OnTouchpadStickButtonChanged(object sender, RoutedEventArgs e)

@@ -1,4 +1,4 @@
-# ApexSenseBridge Extended 1.2.0
+# ApexSenseBridge Extended 1.2.1
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -8,15 +8,16 @@ APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptic
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
-**ApexSenseBridge Extended 1.2.0 is the first full (non-preview) release of this fork** by
+**ApexSenseBridge Extended 1.2.1** is a maintenance release of this fork by
 [flippo2kk](https://github.com/flippo2kk/ApexSenseBridge-Extended), built on the upstream
 ApexSenseBridge 1.2.0 by ReynArts. It adds the **APEX 5 / APEX 6 touchpad on the sticks**,
 multi-select activation buttons, touchpad clicks and conflict-free stick input to
 the fork features from the preview builds: dual bridge, DualSense audio routing,
-Trigger Effect Studio, charging-dock presets and in-bridge gamepad diagnostics.
+Trigger Effect Editor, charging-dock presets and in-bridge gamepad diagnostics.
 The familiar PlayStation-blue theme is unchanged; only the word **Extended** in
 the app header gets a brighter PlayStation-blue gradient. Updates are checked
-against this fork's GitHub releases. See [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120).
+against this fork's GitHub releases. See [What's new in 1.2.1](#whats-new-in-121) and
+[What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120).
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
 Zenless Zone Zero edition), **lets the APEX 6 Pro vibrate up to 200 %** behind a
@@ -45,7 +46,7 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge Extended 1.2.0](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
+[Download ApexSenseBridge Extended 1.2.1](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
@@ -61,6 +62,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.1](#whats-new-in-121)
 - [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120)
 - [What's new in 1.2.0](#whats-new-in-120)
 - [What's new in 1.1.0](#whats-new-in-110)
@@ -85,6 +87,37 @@ content instead of being folded down. See
 
 ---
 
+## What's New in 1.2.1
+
+**1.2.1** is a maintenance release on top of 1.2.0. It focuses on trigger-effect
+previews, clearer settings and a redesigned charging-dock editor.
+
+- **“Apply to both triggers” now works in the live preview.** With the checkbox
+  off, «Воспроизвести на контроллере» plays only on the recorded/edited trigger
+  side (L or R); with it on, it plays on both. The header badge shows the active
+  side (`APEX 6 Pro · L`, `· R` or `· L + R`). The 9.0.7.6+ single-trigger
+  behaviour is respected: the other trigger is parked while a one-trigger effect
+  plays; both signals are blended only when both triggers are pressed together.
+- **Trigger Effect Editor.** «Студия эффекта триггера» is now called
+  **«Редактор эффектов триггера»** everywhere (button, window title, navigation,
+  English UI).
+- **Settings.** The **«Эксперимент»** section is now **«БЕТА»**, and
+  **«Два моста (эксперимент)»** is now simply **«Два моста»**. Hints follow the
+  new name.
+- **Stick touchpad moved to Controller feel.** **«Тачпад стиками (APEX 5 / 6)»**
+  now lives in **Параметры → Отдача геймпада**. Its inline explanations were
+  removed; hover the row or the activation buttons to see the description.
+- **Wrapped hover descriptions.** Tooltips now wrap onto several lines in a
+  compact dark card instead of stretching into one long strip.
+- **Charging-dock preset editor redesigned** in the visual language of the main
+  menu: PlayStation-blue halo, rounded cards, pill buttons and a cleaner palette.
+  All controls and presets are unchanged.
+- **Bug reports** open a GitHub issue draft in
+  `flippo2kk/ApexSenseBridge-Extended` with the report text, diagnostics,
+  screenshots/logs attached by the dialog; the upstream project is not contacted.
+
+---
+
 ## What's New in ApexSenseBridge Extended 1.2.0
 
 This is the first full, non-preview release of the fork. It includes everything
@@ -105,7 +138,7 @@ one-frame pulse: press it and immediately move a stick; the press is latched for
   at its anchor when the stick leaves the deadzone, follows the stick, and lifts
   when the stick returns to centre or the button is released. Holding a button
   alone does not touch the pad.
-- **Choose one or several activation buttons.** **Параметры → Эксперимент →
+- **Choose one or several activation buttons.** **Параметры → Отдача геймпада →
   Тачпад стиками (APEX 5 / 6)** has toggle chips for **LM, RM, M1–M4, FN, TURBO**
   (all selected by default); at least one stays selected while the mode is not
   **Выкл**. Changes apply immediately to the running bridge. CLI:
@@ -152,7 +185,7 @@ one-frame pulse: press it and immediately move a stick; the press is latched for
 ### Included from the preview builds
 
 Dual bridge for two controllers (experimental), DualSense speaker and microphone
-routing, Trigger Effect Studio for APEX 6 Pro, charging-dock presets and editor,
+routing, Trigger Effect Editor for APEX 6 Pro, charging-dock presets and editor,
 the fifth **«Выкл»** dock profile, gamepad diagnostics through an active bridge,
 the audio test tab, and all fixes from `v1.2.0-9`–`v1.2.0-11`. See
 [Changelog](CHANGELOG.md) for the complete history.
@@ -180,7 +213,7 @@ the audio test tab, and all fixes from `v1.2.0-9`–`v1.2.0-11`. See
 ### Good to know when upgrading
 
 - **Releases are still signed with a self-signed certificate** until the SignPath Foundation certificate is issued. Windows does not trust it, so SmartScreen may warn on first launch; verify the download against `SHA256SUMS.txt`.
-- **Not in upstream 1.2.0:** DualSense speaker and microphone routing to a Windows audio device, and free-form touchpad input, are planned (see the [roadmap](ROADMAP.md)). This fork adds speaker and microphone routing, the Trigger Effect Studio, the charging-dock presets/editor and an experimental [dual-bridge mode](#dual-bridge-mode-experimental) (fork-only, not part of upstream 1.2.0); see [Audio Routing](#audio-routing), [Trigger Effect Studio](#trigger-effect-studio-apex-6-pro) and [Charging Dock Presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
+- **Not in upstream 1.2.0:** DualSense speaker and microphone routing to a Windows audio device, and free-form touchpad input, are planned (see the [roadmap](ROADMAP.md)). This fork adds speaker and microphone routing, the Trigger Effect Editor, the charging-dock presets/editor and an experimental [dual-bridge mode](#dual-bridge-mode-experimental) (fork-only, not part of upstream 1.2.0); see [Audio Routing](#audio-routing), [Trigger Effect Editor](#trigger-effect-editor-apex-6-pro) and [Charging Dock Presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
 
 ---
 
@@ -199,10 +232,10 @@ Native game haptics now reach the grip voice coils at the full 2000 samples per 
 - **APEX 5:** the bridge follows DualSense per-zone force curves and rhythms (graded or gapped profiles, Galloping, Machine) instead of one constant resistance, and the Bow effect releases at its end zone. On by default; the **Trigger effect emulation** switch turns it off.
 - **APEX 4:** trigger behaviour is unchanged in 1.1.0.
 
-### Trigger Effect Studio (APEX 6 Pro)
+### Trigger Effect Editor (APEX 6 Pro)
 
 The Tray can record the actual trigger effects a game sends and turn them into
-per-game, editable trigger profiles. Open **Студия эффекта триггера** from a
+per-game, editable trigger profiles. Open **Редактор эффектов триггера** from a
 game's **Параметры** page in the game list.
 
 - **Record from the game.** **Записать телеметрию** starts the bridge if needed;
@@ -217,9 +250,12 @@ game's **Параметры** page in the game list.
   native vibration or pulse train, with editable range, strength level and
   frequency taken from the recording. Moving the start or end by a percent
   shifts the band/range instead of changing the effect's character.
-- **Preview faithfully.** **Воспроизвести на контроллере** plays the raw recorded
-  bytes while nothing is edited, and the edited custom effect after an edit or
-  with a saved profile. Playing stops an active bridge; **Стоп** leaves it off.
+- **Preview faithfully, on one trigger or both.** **Воспроизвести на контроллере**
+  plays the raw recorded bytes while nothing is edited, and the edited custom
+  effect after an edit or with a saved profile. With **Применять к обоим
+  триггерам** off, the preview plays only on the recorded/edited trigger side;
+  with it on, it plays on L + R. Playing stops an active bridge; **Стоп** leaves
+  it off.
 - **Timeline, tracks and multi-track playback.** **Редактировать все записанные
   эффекты** opens the recording timeline in order with each effect's checkbox
   and its own timeline track on the right. Check several effects and press
@@ -245,7 +281,7 @@ The engine options behind the studio are `--trigger-log`,
 - **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as a preset, or the dedicated **«Выкл»** profile when the gamepad is powered off / not connected. Five standard presets draw the digits 1–4 and the Off power symbol; each can be edited (brightness, lit LEDs, per-LED colour), animated with its own frames or an imported GIF/PNG/JPG/BMP, and custom presets can be added and assigned to profiles 1–4 or «Выкл». If no preset is assigned to «Выкл», the dock keeps the last preset shown. A hidden helper updates the preset within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots, and switches to the Off profile while it waits for a powered-off controller. Turn automatic display off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default) or open **Редактор пресетов…** to edit, import animations and preview presets. The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the preset until the next profile change, preset save/preview, bridge start or Tray restart. See [Charging dock presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
 - **🎯 Weapon snaps that no longer get cut.** Games set and clear a trigger effect about sixteen times a second; a clear used to cut a snap in progress and the trigger position was forgotten, so many presses never crossed the break point. A clear no longer cuts a snap, and the position memory survives a new effect.
 - **🧭 Gyroscope and accelerometer.** A bridge session now forwards the motion sensors to the virtual DualSense. The session switches on the controller's raw-data routing when it starts, waits up to 1.5 s for the first motion report and restores the routing when it ends; if no report arrives, it starts without motion and prints a warning. `test-gyro` works on the APEX 6 Pro.
-- **🖐️ Touchpad from the sticks (APEX 5 / 6 / 6 Pro).** Choose one or several modifier buttons (**LM**, **RM**, **M1–M4**, **FN** quick profile switch, **TURBO**; all are selected by default), hold a selected button and move the left or right stick to drive a virtual DualSense touchpad contact. Pressing the stick (L3/R3) while holding a selected button also presses the touchpad. **По центру** (default) uses one touch point from the middle; **По сторонам** gives the left stick the left half and the right stick the right half (two independent contacts). While the touchpad is active, the same stick is hidden from the game: its axes are centred and L3/R3 are not reported, so the camera does not move and a stick press only clicks the touchpad. Configure in **Параметры → Эксперимент → Тачпад стиками (APEX 5 / 6)** or with `--touchpad-stick-mode off|center|split` and `--touchpad-stick-buttons LIST|all|none`. The gamepad test window draws the live contacts and X/Y coordinates and lights up the touchpad artwork itself while it is pressed. Holding a modifier alone does not touch the pad.
+- **🖐️ Touchpad from the sticks (APEX 5 / 6 / 6 Pro).** Choose one or several modifier buttons (**LM**, **RM**, **M1–M4**, **FN** quick profile switch, **TURBO**; all are selected by default), hold a selected button and move the left or right stick to drive a virtual DualSense touchpad contact. Pressing the stick (L3/R3) while holding a selected button also presses the touchpad. **По центру** (default) uses one touch point from the middle; **По сторонам** gives the left stick the left half and the right stick the right half (two independent contacts). While the touchpad is active, the same stick is hidden from the game: its axes are centred and L3/R3 are not reported, so the camera does not move and a stick press only clicks the touchpad. Configure in **Параметры → Отдача геймпада → Тачпад стиками (APEX 5 / 6)** or with `--touchpad-stick-mode off|center|split` and `--touchpad-stick-buttons LIST|all|none`. The gamepad test window draws the live contacts and X/Y coordinates and lights up the touchpad artwork itself while it is pressed. Holding a modifier alone does not touch the pad.
 - **🔋 Real battery level and charge state** reach the virtual DualSense instead of a fixed 100 %, refreshed every 15 seconds with self-timing safeguards. A controller that reports nothing keeps showing 100 %.
 - **🗂️ Onboard profile slots 1–4** (`bridge-triggers --apex-profile`, `test-profile-switch`). The original slot is restored and verified when the session ends, and after a crash by the watchdog. `test-profile-switch` compares the slot checksums before and after and fails if they changed.
 - **🎯 Trigger effects translated into vibration by meaning.** The APEX 6 Pro triggers only vibrate, so each DualSense effect becomes a vibration that follows what the effect means instead of a flat buzz: one burst when the trigger crosses the break point for weapon effects, a draw that builds up to a release burst for Bow, smooth transitions between zones for progressive resistance and vibration, and a rhythm for Machine and Galloping. They are tuned by feel, not calibrated against a real DualSense, and they reproduce vibration rather than mechanical resistance.
@@ -275,7 +311,7 @@ The engine options behind the studio are `--trigger-log`,
 - **APEX 6 Pro:** triggers now feel different, because each effect is translated by meaning instead of played as a flat vibration.
 - **APEX 6 Pro:** the 2 kHz haptics mode is on by default. Turn it off with the **2 kHz grip haptics** switch in the Tray settings, or pass `--apex6-rate 1000`, if you prefer the previous 1 kHz stream.
 - **APEX 4:** `ASB_APEX4_RUMBLE_MS=25` restores the previous rumble spacing without rebuilding.
-- **Known limitation (APEX 6 Pro):** the firmware drives both triggers from a single signal, so when a game plays two different effects on the two triggers at the same time, the bridge plays the sum of both effects on both triggers (each trigger feels a blend). One effect on one trigger, or the same effect on both, is unaffected. A better solution is on the [roadmap](ROADMAP.md).
+- **APEX 6 Pro trigger sides (firmware 9.0.7.6+):** a one-trigger effect now plays only on the selected trigger: the bridge parks the other trigger while that effect is active (see the changelog for details). When a game plays two different effects while **both triggers are pressed at the same time**, the firmware still blends both signals and the bridge plays the sum on both triggers; that remaining limitation is on the [roadmap](ROADMAP.md).
 - **APEX 6 Pro:** the virtual DualSense now survives a controller power cycle (added in 1.2.0): the bridge reattaches the same controller and the game keeps its virtual DualSense. See [Disconnection Recovery](#disconnection-recovery).
 
 ---
@@ -408,12 +444,12 @@ APEX Controller ──► ApexSenseBridge (C++20 Engine) ──► Virtual DualS
 
 ### Install ApexSenseBridge Extended (portable ZIP)
 
-ApexSenseBridge Extended 1.2.0 is distributed as a portable package. The
+ApexSenseBridge Extended 1.2.1 is distributed as a portable package. The
 upstream `ApexSenseBridge-Setup.exe` installer is not part of this fork's
 release assets.
 
 1. Download **`ApexSenseBridge-Portable.zip`**, `SHA256SUMS.txt` and
-   `RELEASE_NOTES_1.2.0.md` from the
+   `RELEASE_NOTES_1.2.1.md` from the
    [Latest Release](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest).
    Verify the ZIP hash (`Get-FileHash .\ApexSenseBridge-Portable.zip -Algorithm SHA256`)
    against `SHA256SUMS.txt`.
@@ -421,6 +457,16 @@ release assets.
 3. Run `Install-Drivers.cmd` as Administrator once to install the required
    kernel drivers, then restart Windows.
 4. Launch `Start-ApexSenseBridge.cmd` or `ApexSenseBridgeTray.exe`.
+
+### Updating from 1.2.0
+
+The **v1.2.0** release stays published. Its Tray checks the latest GitHub release
+and offers **1.2.1**; this fork ships portable ZIPs without a signed
+`ApexSenseBridge-Update.zip` or setup, so the update prompt opens the release
+page. Download `ApexSenseBridge-Portable.zip` and `SHA256SUMS.txt`, verify the
+hash, close the Tray and extract the new archive over your existing
+`ApexSenseBridge-Portable` folder (or into a new folder). Settings, profiles and
+logs in `%LOCALAPPDATA%\ApexSenseBridge` survive the update.
 
 Settings, logs, profiles and learned associations live in
 `%LOCALAPPDATA%\ApexSenseBridge` and survive an in-place portable update. File,
@@ -850,9 +896,9 @@ this experimental build**; turn the toggle off to return to a single bridge.
    HID instance path, so moving one pad to a different port can reset its name;
    the mixed APEX 5 + APEX 6 Pro pair keeps the model-based stable identity.
 2. Check the toggle: it is on by default in this experimental build. It lives
-   in **Settings → Experiment → Dual bridge (experimental)**
-   (*Настройки → Эксперимент → Два моста (эксперимент)*) and on the Home page as
-   the **Dual bridge (experimental)** (*Два моста (эксперимент)*) tile next to
+   in **Settings → BETA → Dual bridge**
+   (*Настройки → БЕТА → Два моста*) and on the Home page as
+   the **Dual bridge** (*Два моста*) tile next to
    the manual bridge tile; turn it off to return to a single bridge.
    - The Settings toggle changes the mode for the next session only.
    - Clicking the Home tile turns dual mode on and immediately starts a forced
@@ -899,7 +945,7 @@ Tray adds 30 seconds to the startup timeout in dual mode.
   also mirrors player 1's rumble; pass `--no-rumble-mirror` to `bridge-dual`
   to disable mirroring. The Tray exposes the same switch as **Mirror rumble to
   both controllers (dual)** (*Зеркальная вибрация (dual)*) in **Settings →
-  Experiment**, on by default and passed as `--no-rumble-mirror` when off.
+  BETA**, on by default and passed as `--no-rumble-mirror` when off.
 - With one controller, you get one virtual DualSense as in single-bridge mode.
   The single-controller fallback keeps audio routing, dock sync, APEX profile
   switching, RGB lightbar sync and trigger trace logging; physical reconnect
@@ -974,7 +1020,7 @@ manually; the installer/updater recovery command
 
 **Going back to a single bridge**
 
-Turn **Dual bridge (experimental)** off in **Settings → Experiment**, or click
+Turn **Dual bridge** off in **Settings → BETA**, or click
 the Home tile (which also stops a forced manual dual session). Stop a running
 manual dual session if one is active. The next session uses the normal
 single-bridge path with the controller chosen by the controller badge. An
@@ -1093,7 +1139,7 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
   behave as usual. The stick visualisation in **Тест геймпада** shows the
   game-facing view, so the stick pads stay centred while you drive the
   touchpad.
-- **Режим:** **Параметры → Эксперимент → Тачпад стиками (APEX 5 / 6)** cycles
+- **Режим:** **Параметры → Отдача геймпада → Тачпад стиками (APEX 5 / 6)** cycles
   through **По центру → По сторонам → Выкл** (saved in `tray_settings.json` and
   pushed as a live tuning change to the running bridge; the same value is used
   at the next start). The equivalent CLI option is

@@ -67,6 +67,7 @@ internal static class TrayLearningTests
             TestSharedBridgeArguments();
             TestDualBridgeSettingsAndArguments();
             TestDualBridgeLocalization();
+            TestBugReportTargetsFork();
             TestDockColorTools();
             TestControllerCalibrations();
             TestLiveTuningResolution();
@@ -1527,15 +1528,19 @@ internal static class TrayLearningTests
         var english = serializer.Deserialize<Dictionary<string, object>>(
             File.ReadAllText(Path.Combine(directory, "en.json"), Encoding.UTF8));
         var keys = new[] { "Loc_SectionExperimental", "Loc_DualBridge", "Loc_DualBridgeTooltip", "Loc_DualBridgeHint" };
-        Assert((string)english["Loc_DualBridge"] == "Dual bridge (experimental)",
+        Assert((string)english["Loc_DualBridge"] == "Dual bridge",
             "The English dual-bridge title changed.");
+        Assert((string)english["Loc_SectionExperimental"] == "BETA" &&
+               (string)english["Loc_BtnTriggerStudioOpen"] == "Trigger Effect Editor" &&
+               (string)english["Loc_TriggerStudioTitle"] == "APEX 6 Pro Trigger Effect Editor",
+            "The English settings section or Trigger Effect Editor title changed.");
         Assert(((string)english["Loc_DualBridgeHint"]).Contains("two") &&
                ((string)english["Loc_DualBridgeHint"]).Contains("APEX 5") &&
                ((string)english["Loc_DualBridgeHint"]).Contains("APEX 6 Pro") &&
                ((string)english["Loc_DualBridgeHint"]).Contains("Audio routing") &&
                ((string)english["Loc_DualBridgeHint"]).Contains("dock") &&
                ((string)english["Loc_DualBridgeHint"]).Contains("profile") &&
-               ((string)english["Loc_DualBridgeHint"]).Contains("On by default in this experimental build"),
+               ((string)english["Loc_DualBridgeHint"]).Contains("On by default in this beta build"),
             "The English dual-bridge hint no longer explains the requirement, default and limitations.");
         foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
         {
@@ -1561,8 +1566,13 @@ internal static class TrayLearningTests
         }
         var russian = serializer.Deserialize<Dictionary<string, object>>(
             File.ReadAllText(Path.Combine(directory, "ru.json"), Encoding.UTF8));
-        Assert((string)russian["Loc_DualBridge"] == "Два моста (эксперимент)",
+        Assert((string)russian["Loc_DualBridge"] == "Два моста",
             "The Russian dual-bridge title changed.");
+        Assert((string)russian["Loc_SectionExperimental"] == "БЕТА" &&
+               (string)russian["Loc_BtnTriggerStudioOpen"] == "Редактор эффектов триггера" &&
+               (string)russian["Loc_TriggerStudioTitle"] == "Редактор эффектов триггера APEX 6 Pro" &&
+               (string)russian["Loc_NavTriggerStudioTitle"] == "Редактор эффектов триггера APEX 6 Pro",
+            "The Russian BETA section or Trigger Effect Editor title changed.");
         Assert(((string)russian["Loc_DualBridgeHint"]).Contains("APEX 5") &&
                ((string)russian["Loc_DualBridgeHint"]).Contains("APEX 6 Pro") &&
                ((string)russian["Loc_DualBridgeHint"]).Contains("док-станции") &&
@@ -1599,6 +1609,23 @@ internal static class TrayLearningTests
                code.Contains("OnToggleDualBridgeClick") &&
                code.Contains("OnSettingDualBridgeToggled"),
             "The dual-bridge tiles are not wired into navigation or handlers.");
+    }
+
+    private static void TestBugReportTargetsFork()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var code = File.ReadAllText(
+            Path.Combine(root, "ApexSenseBridgeTray", "BugReportWindow.xaml.cs"), Encoding.UTF8);
+        Assert(code.Contains("https://github.com/flippo2kk/ApexSenseBridge-Extended/issues/new") &&
+               !code.Contains("ReynArts/ApexSenseBridge/issues/new") &&
+               code.Contains("GitHubNewIssueUrl +") &&
+               code.Contains("BuildIssueTitle") && code.Contains("BuildIssueBody"),
+            "Bug reports must open a draft issue in the fork's GitHub repository.");
+        var xaml = File.ReadAllText(
+            Path.Combine(root, "ApexSenseBridgeTray", "BugReportWindow.xaml"), Encoding.UTF8);
+        Assert(xaml.Contains("x:Name=\"BtnSendAnonymous\"") &&
+               xaml.Contains("Visibility=\"Collapsed\""),
+            "The upstream anonymous relay button must stay hidden from users.");
     }
 
     private static void TestGameExecutableSettings()

@@ -1,5 +1,64 @@
 # Changelog
 
+## 1.2.1
+
+**ApexSenseBridge Extended 1.2.1** — обслуживающий выпуск на базе 1.2.0.
+Исправлен предпросмотр триггерных эффектов, обновлены названия разделов и
+настройки тачпада, добавлены переносимые подсказки и новый дизайн редактора
+док-станции. Настоящий релиз не заменяет v1.2.0: предыдущий выпуск и его
+portable-архив сохранены для проверки обновления.
+
+### Триггеры и «Редактор эффектов триггера»
+
+- **Галочка «Применять к обоим триггерам» теперь работает в предпросмотре.**
+  «Воспроизвести на контроллере» без галочки играет только на записанном или
+  выбранном триггере (`--side lt`/`rt`), с галочкой — на обоих (`--side both`).
+  Ранее предпросмотр всегда отправлял эффект на оба триггера.
+- В шапке редактора добавлен бейдж выбранной стороны:
+  `APEX 6 Pro · L`, `APEX 6 Pro · R` или `APEX 6 Pro · L + R`.
+- Подсказка и README обновлены под поведение прошивки APEX 6 Pro 9.0.7.6+:
+  одиночный эффект остаётся на выбранном триггере (второй паркуется), а
+  смешивание происходит только при одновременном нажатии обоих триггеров.
+- «Студия эффекта триггера» переименована в **«Редактор эффектов триггера»**
+  (кнопка, заголовок окна, навигация, все локализации).
+
+### Настройки, тачпад и подсказки
+
+- Раздел **«Эксперимент»** переименован в **«БЕТА»**; строка
+  **«Два моста (эксперимент)»** — в **«Два моста»**, подсказки говорят о
+  бета-сборке.
+- Блок **«Тачпад стиками (APEX 5 / 6)»** перенесён в раздел
+  **«Отдача геймпада»** (Параметры → Отдача геймпада → Тачпад стиками).
+  Встроенные описания убраны; описание показывается при наведении мыши на
+  строку и на кнопки LM–TURBO.
+- Общий стиль всплывающих подсказок: тёмная карточка, перенос по словам на
+  несколько строк вместо одной длинной строки (включая длинную подсказку
+  «Два моста» и описания тачпада).
+
+### Зарядная док-станция
+
+- **Редактор пресетов зарядной док-станции переработан в стиле главного меню**:
+  синяя шапка с иконкой и бейджем, halo-градиент, скруглённые карточки,
+  pill-кнопки, единая типографика. Все 69 именованных элементов и 48
+  обработчиков сохранены; окно по-прежнему 1120×1010.
+
+### Отчёты об ошибках
+
+- Проверено, что **«Продолжить на GitHub»** открывает черновик issue в
+  `flippo2kk/ApexSenseBridge-Extended/issues/new` (а не в upstream), с текстом,
+  диагностикой, скриншотами и вложенными журналами. Анонимный upstream-релей
+  скрыт. Изменений в коде не потребовалось.
+
+### Проверка
+
+- `ctest --test-dir build-win -C Release`: **50/50** (включая release version
+  contract 1.2.1).
+- Tray learning tests: **9504**; WPF-тесты: dock editor — 10 сценариев,
+  controller settings — 34, gamepad navigation — 10, home shelf — 6, window —
+  15; окна main/language/diagnostic/bugreport открываются без исключений.
+- Проверено, что `--side rt`/`lt`/`both` действительно передаются движку из
+  `ControllerTestService.StartRecordedTriggerPlayback` (fake-engine probe).
+
 ## ApexSenseBridge Extended 1.2.0 — полный релиз (`v1.2.0`)
 
 Первый полноценный (не предрелизный) выпуск форка **ApexSenseBridge Extended**
@@ -92,8 +151,8 @@
   still receives the touchpad contacts and touchpad click. Other buttons are
   unaffected. Releasing the modifier immediately restores the normal stick and
   L3/R3 input. Final statistics include `touchpad_stick_suppressed_reports=…`.
-- **Two placement modes**, selected in **Параметры → Эксперимент → Тачпад
-  стиками (APEX 6)** (click cycles **По центру → По сторонам → Выкл**) or with
+- **Two placement modes**, selected in **Параметры → Отдача геймпада → Тачпад
+  стиками (APEX 5 / 6)** (click cycles **По центру → По сторонам → Выкл**) or with
   `--touchpad-stick-mode off|center|split` (per controller in `bridge-dual`):
   - **По центру** (default): one contact point starts at the centre and
     follows the stronger stick across the whole 1920×943 pad.
@@ -340,8 +399,8 @@ published as the `v1.2.0-9` pre-release; none of it is part of the upstream
 ### Added
 
 - **Experimental dual-bridge mode: two APEX controllers at once.** A new
-  **Dual bridge (experimental)** (**Два моста (эксперимент)**) switch in
-  **Settings → Experiment** and a matching Home action tile let the Tray bridge
+  **Dual bridge** (**Два моста**) switch in
+  **Settings → BETA** and a matching Home action tile let the Tray bridge
   two connected APEX controllers at the same time. In this experimental build
   the switch is **on by default**; turn it off to return to the normal
   single-bridge path. With two controllers (for example an APEX 5 and an
@@ -410,7 +469,7 @@ published as the `v1.2.0-9` pre-release; none of it is part of the upstream
   almost unlit. The APEX 6 Pro color gap drops from 1.5 s to 200 ms and the
   color tolerance from 12 to 6 per channel (writes still take about a second
   and remain capped at 300 per session). Added **Mirror rumble to both
-  controllers (dual)** to Settings → Experiment (on by default, persisted,
+  controllers (dual)** to Settings → BETA (on by default, persisted,
   passed as `--no-rumble-mirror` when off), plus 3 localization keys in all 9
   languages and updated brightness hints. Unit tests updated for the new
   brightness semantics.
@@ -537,7 +596,7 @@ published as the `v1.2.0-9` pre-release; none of it is part of the upstream
   Name clashes get an `(импорт)` suffix. Verified by a reflection round-trip
   (including malformed JSON, wrong format/version, bad frame size and
   >48-frame rejection) and live export/import in the editor.
-- **Trigger Effect Studio (APEX 6 Pro trigger effects).** The Tray now has a
+- **Trigger Effect Editor (APEX 6 Pro trigger effects).** The Tray now has a
   per-game trigger effect studio, opened from a game's **Параметры** page or the
   main **Trigger effect** entry. It records the actual APEX 6 trigger effects a
   game sends, keeps only the trigger(s) physically pressed during the recording
@@ -604,7 +663,7 @@ published as the `v1.2.0-9` pre-release; none of it is part of the upstream
   power-cycle survival, APEX 5 gyroscope/accelerometer forwarding, APEX 4 rear
   button mapping (`--rear-map`), slow trigger vibration zones near edges,
   HidHide class filters, installer privacy/statistics choice and the new logo /
-  code-signing metadata. Fork-only features retained: Trigger Effect Studio,
+  code-signing metadata. Fork-only features retained: Trigger Effect Editor,
   speaker/microphone routing, charging-dock presets, WebHID browser whitelist,
   clean shutdown/SessionEnding restore and HidHide takeover. Without a Tray
   calibration (which records the APEX 6 extended-vibration acknowledgement) the

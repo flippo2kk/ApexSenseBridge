@@ -606,7 +606,7 @@ visible.
 
 ### Dual-bridge mode (experimental): both controllers or only one
 
-**What it does.** With **Dual bridge (experimental)** (**Два моста (эксперимент)**)
+**What it does.** With **Dual bridge** (**Два моста**)
 turned on, ApexSenseBridge Extended launches the engine command `bridge-dual`. With two
 connected APEX controllers (for example an APEX 5 and an APEX 6 Pro) it bridges
 both: each physical controller drives its own virtual DualSense, and the Tray
@@ -620,9 +620,9 @@ part of upstream 1.2.0.
 
 **If only one controller is bridged or the second virtual DualSense is missing:**
 
-1. Check the toggle: **Settings → Experiment → Dual bridge (experimental)**
-   (*Настройки → Эксперимент → Два моста (эксперимент)*) or the Home tile
-   **Два моста (эксперимент)**. It is on by default in this build. The Settings
+1. Check the toggle: **Settings → BETA → Dual bridge**
+   (*Настройки → БЕТА → Два моста*) or the Home tile
+   **Два моста**. It is on by default in this build. The Settings
    row only changes the mode for the next session; the Home tile also starts
    or restarts a forced manual dual session, and turning it off stops that
    session. Turning the toggle off returns the next session to the normal
@@ -671,8 +671,8 @@ part of upstream 1.2.0.
    controller the fallback keeps audio routing, dock sync, profile switching,
    RGB lightbar sync and trigger trace logging.
 7. The Home page has a dual-bridge tile next to the manual bridge tile and
-   Settings has an **Experiment** section; if the toggle, its hint or the
-   **Experiment** section is missing, an older Tray build is running. Replace
+   Settings has an **BETA** section; if the toggle, its hint or the
+   **BETA** section is missing, an older Tray build is running. Replace
    `ApexSenseBridgeTray.exe` with the current build.
 8. If a dual session was killed, run `ApexSenseBridge.exe bridge-dual --restore`
    to recover both the dual-isolation snapshot and any single-controller
@@ -721,7 +721,7 @@ part of upstream 1.2.0.
     `mirrored_rumble_updates` / `apex6_mirrored_rumble_updates`. In a local
     two-player game the idle second pad also mirrors player 1's rumble; start
     `bridge-dual` with `--no-rumble-mirror`, or turn off **Mirror rumble to
-    both controllers (dual)** in **Settings → Experiment**, to disable
+    both controllers (dual)** in **Settings → BETA**, to disable
     mirroring. Also check the Apex 5 vibration strength in the Tray (a low
     value such as 20% makes it
     much weaker than the Apex 6 Pro), and note that Steam's Identify / "Send
@@ -742,9 +742,9 @@ part of upstream 1.2.0.
     Lightbar sync (RGB)" is on for the detected model and that Space Station
     itself is not overriding the color.
 
-**How to go back to a single bridge.** Turn **Dual bridge (experimental)** off
+**How to go back to a single bridge.** Turn **Dual bridge** off
 on the Home tile (this also stops a forced manual dual session) or in
-**Settings → Experiment** (applies to the next session; stop a running manual
+**Settings → BETA** (applies to the next session; stop a running manual
 dual session if needed). An automatic game session that was already running in
 dual mode keeps running until the game exits. The next session uses the normal
 single-bridge `bridge-triggers` path and the controller selected with the
@@ -1059,7 +1059,7 @@ selected/default Windows output and is a quick check of the speakers alone.
 1. The stick touchpad works on **APEX 5, APEX 6 and APEX 6 Pro** with the bridge
    active. APEX 4 does not expose these expansion buttons in the raw operator
    stream, so the stick-touchpad block is hidden when APEX 4 is connected.
-2. Check **Параметры → Эксперимент → Тачпад стиками (APEX 5 / 6)**. The value
+2. Check **Параметры → Отдача геймпада → Тачпад стиками (APEX 5 / 6)**. The value
    cycles **По центру → По сторонам → Выкл**; **Выкл** disables the feature.
    The setting is saved in `tray_settings.json` and applied to the running bridge
    immediately (and also used at the next start; if you changed it from an old
