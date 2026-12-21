@@ -83,8 +83,8 @@ namespace ApexSenseBridgeTray.Services
         {
             var endpoints = new[]
             {
-                "https://raw.githubusercontent.com/ReynArts/ApexSenseBridge/stable/data/supported_games.json",
-                "https://cdn.jsdelivr.net/gh/ReynArts/ApexSenseBridge@stable/data/supported_games.json"
+                "https://raw.githubusercontent.com/flippo2kk/ApexSenseBridge-Extended/ApexSenseBridge-Extended/data/supported_games.json",
+                "https://cdn.jsdelivr.net/gh/flippo2kk/ApexSenseBridge-Extended@ApexSenseBridge-Extended/data/supported_games.json"
             };
 
             foreach (var url in endpoints)
@@ -94,7 +94,7 @@ namespace ApexSenseBridgeTray.Services
                     using (var client = new HttpClient())
                     {
                         client.Timeout = TimeSpan.FromSeconds(10);
-                        client.DefaultRequestHeaders.Add("User-Agent", "ApexSenseBridgeTray/1.0");
+                        client.DefaultRequestHeaders.Add("User-Agent", "ApexSenseBridgeExtendedTray/1.0");
 
                         var response = await client.GetAsync(url);
                         if (!response.IsSuccessStatusCode) continue;

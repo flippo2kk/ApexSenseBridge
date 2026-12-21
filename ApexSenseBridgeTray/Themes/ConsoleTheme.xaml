@@ -29,6 +29,13 @@
     <SolidColorBrush x:Key="PlayStationBlue" Color="#1E6FE8"/>
     <SolidColorBrush x:Key="PlayStationBluePressed" Color="#185CC4"/>
     <SolidColorBrush x:Key="PlayStationBlueActive" Color="#124A9E"/>
+    <!-- Extended wordmark: the Playstation-blue theme stays untouched; only the
+         "Extended" suffix in the app header gets this luminous blue gradient. -->
+    <LinearGradientBrush x:Key="ExtendedWordmarkBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#7BD9FF" Offset="0"/>
+        <GradientStop Color="#4AA8FF" Offset="0.55"/>
+        <GradientStop Color="#2F7DF0" Offset="1"/>
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="TileHoverBorder" Color="#40FFFFFF"/>
     <SolidColorBrush x:Key="TrackBackground" Color="#2A3552"/>
     <SolidColorBrush x:Key="SurfaceSubtle" Color="#10FFFFFF"/>

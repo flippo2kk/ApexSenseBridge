@@ -1118,7 +1118,7 @@ namespace ApexSenseBridgeTray
             var dialog = new SaveFileDialog
             {
                 Title = LocalizationManager.Get("Loc_TriggerStudioExportDialogTitle"),
-                Filter = "ApexSenseBridge vibration config (*.ini)|*.ini|All files (*.*)|*.*",
+                Filter = "ApexSenseBridge Extended vibration config (*.ini)|*.ini|All files (*.*)|*.*",
                 DefaultExt = ".ini",
                 AddExtension = true,
                 OverwritePrompt = true,
@@ -1167,7 +1167,7 @@ namespace ApexSenseBridgeTray
             var dialog = new OpenFileDialog
             {
                 Title = LocalizationManager.Get("Loc_TriggerStudioImportDialogTitle"),
-                Filter = "ApexSenseBridge vibration config (*.ini)|*.ini|All files (*.*)|*.*",
+                Filter = "ApexSenseBridge Extended vibration config (*.ini)|*.ini|All files (*.*)|*.*",
                 CheckFileExists = true,
                 Multiselect = false,
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)

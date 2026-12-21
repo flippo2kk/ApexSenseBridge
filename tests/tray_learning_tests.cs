@@ -134,7 +134,7 @@ internal static class TrayLearningTests
     private static void TestReleaseAssetPolicy()
     {
         const string officialUrl =
-            "https://github.com/ReynArts/ApexSenseBridge/releases/download/v0.6.3/ApexSenseBridge-Setup.exe";
+            "https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/download/v0.6.3/ApexSenseBridge-Setup.exe";
         Assert(ReleaseSecurity.IsExpectedSetupAsset(
             "ApexSenseBridge-Setup.exe", officialUrl),
             "the exact official setup asset should be accepted");
@@ -147,11 +147,11 @@ internal static class TrayLearningTests
             "a setup asset from another repository must be rejected");
         Assert(!ReleaseSecurity.IsExpectedSetupAsset(
             "ApexSenseBridge-Setup.exe",
-            "http://github.com/ReynArts/ApexSenseBridge/releases/download/v0.6.3/ApexSenseBridge-Setup.exe"),
+            "http://github.com/flippo2kk/ApexSenseBridge-Extended/releases/download/v0.6.3/ApexSenseBridge-Setup.exe"),
             "an insecure download URL must be rejected");
         Assert(!ReleaseSecurity.IsExpectedSetupAsset(
             "ApexSenseBridge-Setup.exe",
-            "https://github.com.evil.example/ReynArts/ApexSenseBridge/releases/download/v0.6.3/ApexSenseBridge-Setup.exe"),
+            "https://github.com.evil.example/flippo2kk/ApexSenseBridge-Extended/releases/download/v0.6.3/ApexSenseBridge-Setup.exe"),
             "a lookalike GitHub host must be rejected");
     }
 
@@ -173,7 +173,7 @@ internal static class TrayLearningTests
                !UpdateLaunchPolicy.IsSameOrNewer("garbage", "1.2.0"),
             "version ordering for the update marker is wrong");
 
-        const string url = "https://github.com/ReynArts/ApexSenseBridge/releases/download/v1.2.0/ApexSenseBridge-Update.zip";
+        const string url = "https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/download/v1.2.0/ApexSenseBridge-Update.zip";
         Assert(UpdateLaunchPolicy.ShouldTryPackage(url, "1.2.0", null, true, true),
             "a usable package with the updater and engine present must be tried");
         Assert(!UpdateLaunchPolicy.ShouldTryPackage(null, "1.2.0", null, true, true) &&
@@ -1374,6 +1374,30 @@ internal static class TrayLearningTests
         var restoredButtons = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(restoredButtons.TouchpadStickButtons == "LM,TURBO",
             "Selected touchpad modifier buttons did not survive serialization.");
+        var perModel = new TraySettings();
+        perModel.SetTouchpadStickMode("apex5", "off");
+        perModel.SetTouchpadStickButtons("apex5", "M2");
+        perModel.SetTouchpadStickMode("apex6", "split");
+        perModel.SetTouchpadStickButtons("apex6", "LM,TURBO");
+        Assert(perModel.GetTouchpadStickMode("apex5") == "off" &&
+               perModel.GetTouchpadStickButtons("apex5") == "M2" &&
+               perModel.GetTouchpadStickMode("apex6") == "split" &&
+               perModel.GetTouchpadStickButtons("apex6") == "LM,TURBO",
+            "APEX 5 and APEX 6 did not keep separate touchpad settings.");
+        var restoredPerModel = serializer.Deserialize<TraySettings>(serializer.Serialize(perModel));
+        Assert(restoredPerModel.GetTouchpadStickMode("apex5") == "off" &&
+               restoredPerModel.GetTouchpadStickButtons("apex5") == "M2" &&
+               restoredPerModel.GetTouchpadStickMode("apex6") == "split" &&
+               restoredPerModel.GetTouchpadStickButtons("apex6") == "LM,TURBO",
+            "Per-model touchpad settings did not survive serialization.");
+        var legacyOnly = serializer.Deserialize<TraySettings>(
+            "{\"TouchpadStickMode\":\"split\",\"TouchpadStickButtons\":\"LM,RM\"}");
+        legacyOnly.EnsureTouchpadStickByModelDefaults();
+        Assert(legacyOnly.GetTouchpadStickMode("apex5") == "split" &&
+               legacyOnly.GetTouchpadStickMode("apex6") == "split" &&
+               legacyOnly.GetTouchpadStickButtons("apex5") == "LM,RM" &&
+               legacyOnly.GetTouchpadStickButtons("apex6") == "LM,RM",
+            "Legacy global touchpad settings were not migrated to both supported models.");
         restored.ResetTransientState();
         Assert(restored.DualBridgeEnabled && restored.ForcedProfile == "none",
             "Restarting the Tray lost the durable dual bridge preference or kept the transient manual mode.");
@@ -2470,6 +2494,8 @@ internal static class TrayLearningTests
             "Live tuning ignored the APEX 6 calibration.");
         Assert(change.GripMute == null && change.TriggerEffectsOff == null && change.TouchpadProfile == null &&
             change.ApexProfileSlot == null, "Live tuning changed fields the settings do not own.");
+        Assert(change.TouchpadStickMode == 1u && change.TouchpadStickButtons == 0xFFu,
+            "Live tuning did not include the default touchpad-stick settings.");
         change = settings.BuildLiveTuning("Alpha", "apex5");
         Assert(change.TriggerStrengthPercent == 80u && change.VibrationStrengthPercent == 150u,
             "Live tuning ignored the APEX 5 calibration.");
@@ -2488,6 +2514,39 @@ internal static class TrayLearningTests
         change = settings.BuildLiveTuning("Beta", "apex6");
         Assert(change.TriggerStrengthPercent == 70u && change.VibrationStrengthPercent == 55u,
             "A per-game override leaked to another game.");
+        settings.SetTouchpadStickMode("apex6", "split");
+        settings.SetTouchpadStickButtons("apex6", "LM,RM,FN,TURBO");
+        change = settings.BuildLiveTuning("Beta", "apex6");
+        Assert(change.TouchpadStickMode == 2u && change.TouchpadStickButtons == 0xF0u,
+            "Live tuning did not encode the selected touchpad mode/buttons (split, LM+RM+FN+TURBO).");
+        Assert(settings.GetTouchpadStickMode("apex5") == "center" &&
+               settings.GetTouchpadStickButtons("apex5") == "M1,M2,M3,M4,LM,RM,FN,TURBO",
+            "APEX 6 touchpad edits leaked into the APEX 5 profile.");
+        settings.SetTouchpadStickMode("apex5", "split");
+        settings.SetTouchpadStickButtons("apex5", "M2");
+        change = settings.BuildLiveTuning("Beta", "apex5");
+        Assert(change.TouchpadStickMode == 2u && change.TouchpadStickButtons == 2u,
+            "APEX 5 live tuning did not use its own touchpad mode/buttons.");
+        Assert(settings.GetTouchpadStickMode("apex6") == "split" &&
+               settings.GetTouchpadStickButtons("apex6") == "LM,RM,FN,TURBO",
+            "APEX 5 touchpad edits leaked into the APEX 6 profile.");
+        Assert(TraySettings.TouchpadStickModelKey("apex4") == null &&
+               TraySettings.TouchpadStickModelKey("apex5") == "apex5" &&
+               TraySettings.TouchpadStickModelKey("apex6") == "apex6",
+            "APEX 4 must not get a stick-touchpad profile.");
+        change = settings.BuildLiveTuning("Beta", "apex4");
+        Assert(change.TouchpadStickMode == 0u && change.TouchpadStickButtons == 0u,
+            "APEX 4 live tuning still carried a stick-touchpad configuration.");
+        settings.SetTouchpadStickMode("apex6", "off");
+        settings.SetTouchpadStickButtons("apex6", "none");
+        change = settings.BuildLiveTuning("Beta", "apex6");
+        Assert(change.TouchpadStickMode == 0u && change.TouchpadStickButtons == 0u,
+            "Turning the touchpad off did not encode an off/empty live configuration.");
+        settings.SetTouchpadStickMode("apex6", "center");
+        settings.SetTouchpadStickButtons("apex6", "M1");
+        change = settings.BuildLiveTuning("Beta", "apex6");
+        Assert(change.TouchpadStickMode == 1u && change.TouchpadStickButtons == 1u,
+            "A single M1 touchpad modifier was not encoded as bit 0.");
         var manager = new EngineSessionManager();
         try
         {
@@ -2649,7 +2708,8 @@ internal static class TrayLearningTests
                     "The first tuning request was not written.");
                 Assert(view.ReadUInt32(8) == 2u && view.ReadUInt32(12) == 0xFFFFFFFFu &&
                     view.ReadUInt32(16) == 42u && view.ReadUInt32(20) == 1u && view.ReadUInt32(24) == 0xFFFFFFFFu &&
-                    view.ReadUInt32(28) == 0xFFFFFFFFu && view.ReadUInt32(32) == 0xFFFFFFFFu,
+                    view.ReadUInt32(28) == 0xFFFFFFFFu && view.ReadUInt32(32) == 0xFFFFFFFFu &&
+                    view.ReadUInt32(36) == 0xFFFFFFFFu,
                     "The first request did not match the engine layout.");
                 Assert(client.Submit(new SessionTuningChange
                 {
@@ -2657,11 +2717,17 @@ internal static class TrayLearningTests
                 }), "The second tuning request was not written.");
                 Assert(view.ReadUInt32(8) == 4u && view.ReadUInt32(12) == 10u && view.ReadUInt32(16) == 0xFFFFFFFFu &&
                     view.ReadUInt32(20) == 0xFFFFFFFFu && view.ReadUInt32(24) == 0u &&
-                    view.ReadUInt32(28) == 3u && view.ReadUInt32(32) == 2u,
+                    view.ReadUInt32(28) == 3u && view.ReadUInt32(32) == 2u && view.ReadUInt32(36) == 0xFFFFFFFFu,
                     "Unspecified fields were not left unchanged, or the sequence did not advance by two.");
+                Assert(client.Submit(new SessionTuningChange
+                {
+                    TouchpadStickMode = 2, TouchpadStickButtons = 0xB1
+                }), "The touchpad tuning request was not written.");
+                Assert(view.ReadUInt32(8) == 6u && view.ReadUInt32(36) == 0x800200B1u,
+                    "The touchpad live configuration did not match the packed engine layout.");
                 view.Write(40, 1u);
                 Assert(client.ReadApplied() == null, "A half-written applied state was returned.");
-                view.Write(44, 4u);
+                view.Write(44, 6u);
                 view.Write(48, 10u);
                 view.Write(52, 42u);
                 view.Write(56, 1u);
@@ -2670,12 +2736,15 @@ internal static class TrayLearningTests
                 view.Write(68, 2u);
                 view.Write(72, 2000u);
                 view.Write(76, 6u);
+                view.Write(80, 2u);
+                view.Write(84, 0xB1u);
                 view.Write(40, 2u);
                 var applied = client.ReadApplied();
-                Assert(applied != null && applied.RequestSequence == 4u && applied.TriggerStrengthPercent == 10u &&
+                Assert(applied != null && applied.RequestSequence == 6u && applied.TriggerStrengthPercent == 10u &&
                     applied.VibrationStrengthPercent == 42u && applied.GripMute && !applied.TriggerEffectsOff &&
                     applied.TouchpadProfile == 3u && applied.ApexProfileSlot == 2u && applied.SampleRateHz == 2000u &&
-                    applied.ControllerModel == 6u, "The applied state was not read back correctly.");
+                    applied.ControllerModel == 6u && applied.TouchpadStickMode == 2u &&
+                    applied.TouchpadStickButtons == 0xB1u, "The applied state was not read back correctly.");
                 view.Write(68, 0xFFu);
                 Assert(client.ReadApplied().ApexProfileSlot == null, "An unset APEX slot was reported as a slot.");
             }
@@ -4570,7 +4639,7 @@ internal static class TrayLearningTests
         string otherProduct = CompileVersionedExecutable(
             root, "other-product.exe", "SomethingElse" + padding, "1.0.2" + padding);
         Assert(!ReleaseSecurity.VerifyInstaller(otherProduct, "v1.0.2", otherProduct, out error) &&
-               error != null && error.IndexOf("not an ApexSenseBridge setup", StringComparison.Ordinal) >= 0,
+               error != null && error.IndexOf("not an ApexSenseBridge Extended setup", StringComparison.Ordinal) >= 0,
             "a padded setup for another product must still be rejected by product name");
 
         string otherVersion = CompileVersionedExecutable(

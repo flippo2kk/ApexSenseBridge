@@ -31,9 +31,10 @@ namespace ApexSenseBridgeTray.Services
 
     public class UpdateCheckerService
     {
-        private const string GitHubApiLatestRelease = "https://api.github.com/repos/ReynArts/ApexSenseBridge/releases/latest";
-        private const string GitHubReleasesPage = "https://github.com/ReynArts/ApexSenseBridge/releases";
-        private const string RelayLatestRelease = "https://asb-reports.reynarts.workers.dev/v1/latest";
+        // ApexSenseBridge Extended: updates come directly from the fork's
+        // releases. The upstream ReynArts relay is intentionally not used.
+        private const string GitHubApiLatestRelease = "https://api.github.com/repos/flippo2kk/ApexSenseBridge-Extended/releases/latest";
+        private const string GitHubReleasesPage = "https://github.com/flippo2kk/ApexSenseBridge-Extended/releases";
 
         private readonly TraySettings settings;
 
@@ -52,27 +53,7 @@ namespace ApexSenseBridgeTray.Services
 
         private async Task<HttpResponseMessage> RequestLatestAsync(HttpClient client)
         {
-            if (settings != null && settings.SendVersionStats)
-            {
-                try
-                {
-                    using (CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4)))
-                    using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, RelayLatestRelease))
-                    {
-                        request.Headers.Add("X-ASB-Client", "tray/" + GetCurrentVersion());
-                        request.Headers.Add("X-ASB-Install", settings.EnsureInstallId());
-                        HttpResponseMessage relayed = await client.SendAsync(request, timeout.Token);
-                        if (relayed.IsSuccessStatusCode)
-                        {
-                            return relayed;
-                        }
-                        relayed.Dispose();
-                    }
-                }
-                catch
-                {
-                }
-            }
+            // Only the fork's GitHub releases are authoritative for updates.
             return await client.GetAsync(GitHubApiLatestRelease);
         }
 
@@ -104,7 +85,7 @@ namespace ApexSenseBridgeTray.Services
                 using (HttpClient client = new HttpClient())
                 {
                     client.Timeout = TimeSpan.FromSeconds(10);
-                    client.DefaultRequestHeaders.Add("User-Agent", "ApexSenseBridgeTray/1.0");
+                    client.DefaultRequestHeaders.Add("User-Agent", "ApexSenseBridgeExtendedTray/1.0");
 
                     HttpResponseMessage response = await RequestLatestAsync(client);
                     if (!response.IsSuccessStatusCode)
@@ -410,7 +391,7 @@ namespace ApexSenseBridgeTray.Services
             using (CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5)))
             {
                 client.Timeout = Timeout.InfiniteTimeSpan;
-                client.DefaultRequestHeaders.Add("User-Agent", "ApexSenseBridgeTray/1.0");
+            client.DefaultRequestHeaders.Add("User-Agent", "ApexSenseBridgeExtendedTray/1.0");
                 using (HttpResponseMessage response = await client.GetAsync(
                     url, HttpCompletionOption.ResponseHeadersRead, timeout.Token))
                 {

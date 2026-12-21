@@ -265,7 +265,7 @@ namespace ApexSenseBridge.Common
                 };
                 if (!process.Start())
                 {
-                    throw new InvalidOperationException("ApexSenseBridge process did not start.");
+                    throw new InvalidOperationException("ApexSenseBridge Extended process did not start.");
                 }
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
@@ -291,7 +291,7 @@ namespace ApexSenseBridge.Common
             }
             catch (Exception exception)
             {
-                error = "Impossible de démarrer ApexSenseBridge : " + exception.Message;
+                error = "Impossible de démarrer ApexSenseBridge Extended : " + exception.Message;
                 if (logError != null) logError(error);
                 if (process != null)
                 {
@@ -335,7 +335,7 @@ namespace ApexSenseBridge.Common
             }
             catch (Exception exception)
             {
-                if (logError != null) logError("Failed to stop ApexSenseBridge session: " + exception.Message);
+                if (logError != null) logError("Failed to stop ApexSenseBridge Extended session: " + exception.Message);
                 return false;
             }
         }
@@ -358,14 +358,14 @@ namespace ApexSenseBridge.Common
                 {
                     if (logError != null)
                     {
-                        logError("ApexSenseBridge did not stop after the IPC request; " +
+                        logError("ApexSenseBridge Extended did not stop after the IPC request; " +
                                  "terminating the launched child process to prevent a stale session.");
                     }
                     process.Kill();
                     if (!process.WaitForExit((int)forcedTimeout.TotalMilliseconds) &&
                         logError != null)
                     {
-                        logError("The launched ApexSenseBridge child did not exit after forced termination.");
+                        logError("The launched ApexSenseBridge Extended child did not exit after forced termination.");
                     }
                 }
             }
@@ -373,7 +373,7 @@ namespace ApexSenseBridge.Common
             {
                 if (logError != null)
                 {
-                    logError("Failed to terminate the stale ApexSenseBridge child: " +
+                    logError("Failed to terminate the stale ApexSenseBridge Extended child: " +
                              exception.Message);
                 }
             }
@@ -424,12 +424,12 @@ namespace ApexSenseBridge.Common
                         error = finalStatus.Message;
                         return false;
                     }
-                    error = "ApexSenseBridge s'est arrêté avant de signaler qu'il était prêt " +
+                    error = "ApexSenseBridge Extended s'est arrêté avant de signaler qu'il était prêt " +
                             "(code " + process.ExitCode + ").";
                     return false;
                 }
             }
-            error = "ApexSenseBridge n'a pas terminé son initialisation dans le délai de " +
+            error = "ApexSenseBridge Extended n'a pas terminé son initialisation dans le délai de " +
                     ((int)timeout.TotalSeconds) + " secondes.";
             return false;
         }

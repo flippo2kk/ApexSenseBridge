@@ -33,10 +33,11 @@ void writeRequest(SessionTuningBlock* block, const SessionTuningRequest& request
     block->request.triggerEffectsOff = request.triggerEffectsOff;
     block->request.touchpadProfile = request.touchpadProfile;
     block->request.apexProfileSlot = request.apexProfileSlot;
+    block->request.touchpadStickConfig = request.touchpadStickConfig;
     sequence.store(expected + 2U);
 }
 
-void testInterpretation() {
+    void testInterpretation() {
     SessionTuningLimits limits;
     limits.maxVibrationPercent = 100;
     limits.maxTouchpadProfile = 7;
@@ -59,6 +60,25 @@ void testInterpretation() {
     assert(accepted.triggerEffectsOff == false);
     assert(accepted.touchpadProfile == 7U);
     assert(accepted.apexProfileSlot == 3U);
+
+    SessionTuningRequest stickTouchpad;
+    stickTouchpad.touchpadStickConfig =
+        kSessionTuningTouchpadStickFlag | (2U << 16) | 0xF0U;
+    const auto stickChange = interpretSessionTuningRequest(stickTouchpad, limits);
+    assert(stickChange.touchpadStickMode == 2U);
+    assert(stickChange.touchpadStickButtons == 0xF0U);
+    assert(stickChange.any());
+
+    // Zero means "not supplied" for compatibility with older Tray builds.
+    SessionTuningRequest stickZero;
+    assert(!interpretSessionTuningRequest(stickZero, limits).any());
+    SessionTuningRequest stickKeep;
+    stickKeep.touchpadStickConfig = kSessionTuningKeep;
+    assert(!interpretSessionTuningRequest(stickKeep, limits).any());
+    SessionTuningRequest stickBadMode;
+    stickBadMode.touchpadStickConfig =
+        kSessionTuningTouchpadStickFlag | (3U << 16) | 0x01U;
+    assert(!interpretSessionTuningRequest(stickBadMode, limits).any());
 
     SessionTuningRequest outOfRange;
     outOfRange.triggerStrengthPercent = 101;
@@ -112,12 +132,14 @@ void testRoundTrip() {
     SessionTuningRequest first;
     first.vibrationStrengthPercent = 55;
     first.gripMute = 1;
+    first.touchpadStickConfig = kSessionTuningTouchpadStickFlag | (1U << 16) | 0x81U;
     writeRequest(block, first);
     assert(tuning->poll(polled));
     assert(polled.sequence == 2U);
     assert(polled.vibrationStrengthPercent == 55U);
     assert(polled.gripMute == 1U);
     assert(polled.triggerStrengthPercent == kSessionTuningKeep);
+    assert(polled.touchpadStickConfig == (kSessionTuningTouchpadStickFlag | (1U << 16) | 0x81U));
     assert(!tuning->poll(polled));
 
     std::atomic_ref<std::uint32_t>(block->request.sequence).store(3U);
@@ -142,6 +164,8 @@ void testRoundTrip() {
     applied.apexProfileSlot = 1;
     applied.sampleRateHz = 2000;
     applied.controllerModel = 6;
+    applied.touchpadStickMode = 2;
+    applied.touchpadStickButtons = 0xB1;
     tuning->publishApplied(applied);
     const auto firstSequence = block->applied.sequence;
     assert((firstSequence & 1U) == 0U);
@@ -153,6 +177,8 @@ void testRoundTrip() {
     assert(block->applied.apexProfileSlot == 1U);
     assert(block->applied.sampleRateHz == 2000U);
     assert(block->applied.controllerModel == 6U);
+    assert(block->applied.touchpadStickMode == 2U);
+    assert(block->applied.touchpadStickButtons == 0xB1U);
 
     tuning->publishApplied(applied);
     assert(block->applied.sequence == firstSequence + 2U);

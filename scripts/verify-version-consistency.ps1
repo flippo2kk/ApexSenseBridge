@@ -270,13 +270,13 @@ if (-not [string]::IsNullOrWhiteSpace($ExpectedVersion) -and
 Assert-Version "installer\ApexSenseBridge.iss" `
     '(?m)^#define AppVersion "([0-9]+\.[0-9]+\.[0-9]+)"\r?$' "installer version"
 Assert-Version "README.md" `
-    '(?m)^# ApexSenseBridge ([0-9]+\.[0-9]+\.[0-9]+)\r?$' "README version"
+    '(?m)^# ApexSenseBridge(?: Extended)? ([0-9]+\.[0-9]+\.[0-9]+)\r?$' "README version"
 Assert-Version "src\cli\CliApplication.cpp" `
-    'ApexSenseBridge ([0-9]+\.[0-9]+\.[0-9]+)\\n' "CLI fallback version"
+    'ApexSenseBridge(?: Extended)? ([0-9]+\.[0-9]+\.[0-9]+)\\n' "CLI fallback version"
 Assert-Version "src\platform\windows\ApexSenseBridge.rc" `
     '(?m)^#define ASB_VERSION_STRING "([0-9]+\.[0-9]+\.[0-9]+)"\r?$' "resource fallback version"
 Assert-Version "ApexSenseBridgeTray\MainWindow.xaml" `
-    'Text="ApexSenseBridge v([0-9]+\.[0-9]+\.[0-9]+)"' "Tray UI version"
+    'Text="ApexSenseBridge(?: Extended)? v([0-9]+\.[0-9]+\.[0-9]+)"' "Tray UI version"
 Assert-Version "ApexSenseBridgeTray\Services\UpdateCheckerService.cs" `
     'return "([0-9]+\.[0-9]+\.[0-9]+)";' "Tray updater fallback version"
 Assert-Version "ApexSenseBridgeTray\Properties\AssemblyInfo.cs" `

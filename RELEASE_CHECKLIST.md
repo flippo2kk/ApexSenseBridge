@@ -1,4 +1,4 @@
-# ApexSenseBridge Release Checklist
+# ApexSenseBridge Extended Release Checklist
 
 Use this checklist for every public installer release. Driver lifecycle tests
 must run in disposable Windows virtual machines with a snapshot and a recovery
@@ -6,7 +6,7 @@ input path; do not test USB filter removal on a development workstation.
 
 ## Self-signed release (until the SignPath production certificate is imported: 1.1.0 and 1.2.0)
 
-- Run the "Release ApexSenseBridge" workflow manually from `dev` with the tag
+- Run the "Release ApexSenseBridge Extended" workflow manually from `dev` with the tag
   (for example `v1.2.0`). Manual runs always use the self-signed
   `test-signing` policy. Run it once with "publish" unchecked, then again with
   "publish" checked to create the release.
@@ -61,7 +61,7 @@ input path; do not test USB filter removal on a development workstation.
   verified HidHide provenance, and requests a restart.
 - Exact prerequisites already installed: setup reuses them and never claims
   ownership; uninstall leaves both untouched.
-- Upgrade from the previous ApexSenseBridge release: settings and Playnite
+- Upgrade from the previous ApexSenseBridge Extended release: settings and Playnite
   profiles survive, and legacy ownership state cannot authorize driver removal.
 - Normal interactive uninstall, choose **No** for both prompts: application and
   extension code are removed; USBip, HidHide and user data remain.

@@ -1,6 +1,6 @@
-﻿#define AppName "ApexSenseBridge"
+﻿#define AppName "ApexSenseBridge Extended"
 #define AppVersion "1.2.0"
-#define AppPublisher "ApexSenseBridge contributors"
+#define AppPublisher "ApexSenseBridge Extended contributors"
 #define AppReleaseLabel "1.2.0"
 #define AppId "{{5F8B1901-93E1-41E2-96B4-F1B278A5A630}"
 #define ExtensionId "ApexSenseBridge_e41b1737-6753-4b59-bc65-4fdd6a7df7f4"
@@ -18,12 +18,13 @@
 [Setup]
 AppId={#AppId}
 AppName={#AppName}
+VersionInfoProductName=ApexSenseBridge
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppReleaseLabel}
 VersionInfoProductTextVersion={#AppReleaseLabel}
 AppPublisher={#AppPublisher}
 DefaultDirName={autopf}\ApexSenseBridge
-DefaultGroupName=ApexSenseBridge
+DefaultGroupName=ApexSenseBridge Extended
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -65,12 +66,12 @@ french.InstallingUsbip=Installation de usbip-win2 {#UsbipVersion}…
 english.InstallingUsbip=Installing usbip-win2 {#UsbipVersion}…
 french.InstallingHidHide=Installation de HidHide 1.5.230…
 english.InstallingHidHide=Installing HidHide 1.5.230…
-english.StartWithWindows=Start ApexSenseBridge Tray when Windows starts (recommended if you do not use Playnite)
-french.StartWithWindows=Démarrer ApexSenseBridge Tray au démarrage de Windows (Recommandé si vous n'utilisez pas Playnite)
-korean.StartWithWindows=Windows 시작 시 ApexSenseBridge Tray 실행 (Playnite를 사용하지 않는 경우 권장)
-english.DesktopIcon=Create a desktop shortcut for ApexSenseBridge Tray
-french.DesktopIcon=Créer un raccourci sur le Bureau pour ApexSenseBridge Tray
-korean.DesktopIcon=ApexSenseBridge Tray 바탕 화면 바로 가기 만들기
+english.StartWithWindows=Start ApexSenseBridge Extended Tray when Windows starts (recommended if you do not use Playnite)
+french.StartWithWindows=Démarrer ApexSenseBridge Extended Tray au démarrage de Windows (Recommandé si vous n'utilisez pas Playnite)
+korean.StartWithWindows=Windows 시작 시 ApexSenseBridge Extended Tray 실행 (Playnite를 사용하지 않는 경우 권장)
+english.DesktopIcon=Create a desktop shortcut for ApexSenseBridge Extended Tray
+french.DesktopIcon=Créer un raccourci sur le Bureau pour ApexSenseBridge Extended Tray
+korean.DesktopIcon=ApexSenseBridge Extended Tray 바탕 화면 바로 가기 만들기
 english.StartupGroup=Startup options:
 french.StartupGroup=Options de démarrage :
 korean.StartupGroup=시작 옵션:
@@ -83,9 +84,9 @@ korean.PrivacyGroup=개인정보:
 english.AnonymousStats=Send anonymous version statistics (see the privacy policy shown before; can be changed later in the Tray settings)
 french.AnonymousStats=Envoyer des statistiques anonymes de version (voir la politique de confidentialité affichée avant ; modifiable ensuite dans les paramètres du Tray)
 korean.AnonymousStats=익명 버전 통계 보내기 (앞서 표시된 개인정보 정책 참조, 나중에 Tray 설정에서 변경 가능)
-english.LaunchTray=Launch ApexSenseBridge Tray (system tray)
-french.LaunchTray=Lancer ApexSenseBridge Tray (Barre des tâches)
-korean.LaunchTray=ApexSenseBridge Tray 실행 (시스템 트레이)
+english.LaunchTray=Launch ApexSenseBridge Extended Tray (system tray)
+french.LaunchTray=Lancer ApexSenseBridge Extended Tray (Barre des tâches)
+korean.LaunchTray=ApexSenseBridge Extended Tray 실행 (시스템 트레이)
 
 [Tasks]
 Name: "startwithwindows"; Description: "{cm:StartWithWindows}"; GroupDescription: "{cm:StartupGroup}"

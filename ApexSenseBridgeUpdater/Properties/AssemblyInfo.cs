@@ -1,11 +1,11 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("ApexSenseBridge Updater")]
-[assembly: AssemblyDescription("Applies a verified ApexSenseBridge update package without the full setup")]
+[assembly: AssemblyTitle("ApexSenseBridge Extended Updater")]
+[assembly: AssemblyDescription("Applies a verified ApexSenseBridge Extended update package without the full setup")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("ReynArts")]
-[assembly: AssemblyProduct("ApexSenseBridge")]
+[assembly: AssemblyCompany("ApexSenseBridge Extended contributors")]
+[assembly: AssemblyProduct("ApexSenseBridge Extended")]
 [assembly: AssemblyCopyright("Copyright © 2026")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]

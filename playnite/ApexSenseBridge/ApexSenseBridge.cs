@@ -62,11 +62,11 @@ namespace ApexSenseBridge
 
                         if (result.IsUpdateAvailable && !string.IsNullOrWhiteSpace(result.SetupDownloadUrl))
                         {
-                            logger.Info($"ApexSenseBridge update available: {result.TagName}");
+                            logger.Info($"ApexSenseBridge Extended update available: {result.TagName}");
 
                             PlayniteApi.Notifications.Add(new NotificationMessage(
                                 UpdateNotificationId,
-                                $"Une mise à jour ApexSenseBridge ({result.TagName}) est disponible. Cliquez ici pour l'installer silencieusement.",
+                                $"Une mise à jour ApexSenseBridge Extended ({result.TagName}) est disponible. Cliquez ici pour l'installer silencieusement.",
                                 NotificationType.Info,
                                 () =>
                                 {
@@ -117,16 +117,16 @@ namespace ApexSenseBridge
                                 PlayniteApi.Notifications.Remove(UpdateNotificationId);
                                 PlayniteApi.Dialogs.ShowMessage(
                                     $"La mise à jour {result.TagName} a été installée avec succès.\n\nVeuillez redémarrer Playnite pour recharger la nouvelle version de l'extension.",
-                                    "ApexSenseBridge - Mise à jour");
+                                    "ApexSenseBridge Extended - Mise à jour");
                                 break;
                             case UpdateInstallOutcome.InstalledRestartRequired:
                                 PlayniteApi.Notifications.Remove(UpdateNotificationId);
-                                PlayniteApi.Dialogs.ShowMessage(outcome.Message, "ApexSenseBridge - Mise à jour");
+                                PlayniteApi.Dialogs.ShowMessage(outcome.Message, "ApexSenseBridge Extended - Mise à jour");
                                 break;
                             default:
                                 if (!string.IsNullOrWhiteSpace(outcome.Message))
                                 {
-                                    PlayniteApi.Dialogs.ShowErrorMessage(outcome.Message, "ApexSenseBridge");
+                                    PlayniteApi.Dialogs.ShowErrorMessage(outcome.Message, "ApexSenseBridge Extended");
                                 }
                                 break;
                         }
@@ -134,10 +134,10 @@ namespace ApexSenseBridge
                     catch (Exception ex)
                     {
                         logger.Error(ex, "Failed to download and install update via notification.");
-                        PlayniteApi.Dialogs.ShowErrorMessage($"Erreur lors de la mise à jour : {ex.Message}", "ApexSenseBridge");
+                        PlayniteApi.Dialogs.ShowErrorMessage($"Erreur lors de la mise à jour : {ex.Message}", "ApexSenseBridge Extended");
                     }
                 },
-                new GlobalProgressOptions("Mise à jour ApexSenseBridge", false) { IsIndeterminate = false });
+                new GlobalProgressOptions("Mise à jour ApexSenseBridge Extended", false) { IsIndeterminate = false });
         }
 
         public override void OnGameStarting(OnGameStartingEventArgs args)
@@ -153,7 +153,7 @@ namespace ApexSenseBridge
 
             if (automatic)
             {
-                logger.Info($"ApexSenseBridge automatically selected {profile.ProfileType} for " +
+                logger.Info($"ApexSenseBridge Extended automatically selected {profile.ProfileType} for " +
                             $"{args.Game.Name} from {detectionReason}.");
             }
 
@@ -161,7 +161,7 @@ namespace ApexSenseBridge
             {
                 if (activeSession != null)
                 {
-                    CancelStartup(args, "Une autre session ApexSenseBridge est déjà active.");
+                    CancelStartup(args, "Une autre session ApexSenseBridge Extended est déjà active.");
                     return;
                 }
 
@@ -190,7 +190,7 @@ namespace ApexSenseBridge
 
                 activeSession = session;
                 activeGameId = args.Game.Id;
-                logger.Info($"ApexSenseBridge ready for {args.Game.Name} ({args.Game.Id}).");
+                logger.Info($"ApexSenseBridge Extended ready for {args.Game.Name} ({args.Game.Id}).");
             }
         }
 
@@ -301,25 +301,25 @@ namespace ApexSenseBridge
 
                 yield return new GameMenuItem
                 {
-                    MenuSection = "ApexSenseBridge",
+                    MenuSection = "ApexSenseBridge Extended",
                     Description = (isStandard ? "✓ " : "   ") + "DualSense standard",
                     Action = action => SetProfiles(action.Games, BridgeProfileType.StandardDualSense)
                 };
                 yield return new GameMenuItem
                 {
-                    MenuSection = "ApexSenseBridge",
+                    MenuSection = "ApexSenseBridge Extended",
                     Description = (isSpiderMan2 ? "✓ " : "   ") + "Spider-Man 2",
                     Action = action => SetProfiles(action.Games, BridgeProfileType.SpiderMan2)
                 };
                 yield return new GameMenuItem
                 {
-                    MenuSection = "ApexSenseBridge",
+                    MenuSection = "ApexSenseBridge Extended",
                     Description = (isDisabled ? "✓ " : "   ") + "Désactiver pour ce jeu",
                     Action = action => DisableProfiles(action.Games)
                 };
                 yield return new GameMenuItem
                 {
-                    MenuSection = "ApexSenseBridge",
+                    MenuSection = "ApexSenseBridge Extended",
                     Description = (isAutomatic ? "✓ " : "   ") + "Utiliser la détection automatique",
                     Action = action => RestoreAutomaticProfiles(action.Games)
                 };
@@ -328,25 +328,25 @@ namespace ApexSenseBridge
             {
                 yield return new GameMenuItem
                 {
-                    MenuSection = "ApexSenseBridge",
+                    MenuSection = "ApexSenseBridge Extended",
                     Description = "Activer le profil DualSense standard",
                     Action = action => SetProfiles(action.Games, BridgeProfileType.StandardDualSense)
                 };
                 yield return new GameMenuItem
                 {
-                    MenuSection = "ApexSenseBridge",
+                    MenuSection = "ApexSenseBridge Extended",
                     Description = "Activer le profil Spider-Man 2",
                     Action = action => SetProfiles(action.Games, BridgeProfileType.SpiderMan2)
                 };
                 yield return new GameMenuItem
                 {
-                    MenuSection = "ApexSenseBridge",
+                    MenuSection = "ApexSenseBridge Extended",
                     Description = "Désactiver pour la sélection",
                     Action = action => DisableProfiles(action.Games)
                 };
                 yield return new GameMenuItem
                 {
-                    MenuSection = "ApexSenseBridge",
+                    MenuSection = "ApexSenseBridge Extended",
                     Description = "Utiliser la détection automatique",
                     Action = action => RestoreAutomaticProfiles(action.Games)
                 };
@@ -461,7 +461,7 @@ namespace ApexSenseBridge
                 settings.Settings.SetActivation(game, activationMode);
             }
             settings.SaveNow();
-            logger.Info($"ApexSenseBridge activation set to {activationMode} for {list.Count} game(s).");
+            logger.Info($"ApexSenseBridge Extended activation set to {activationMode} for {list.Count} game(s).");
         }
 
         private void SetRemappings(
@@ -473,7 +473,7 @@ namespace ApexSenseBridge
                 settings.Settings.SetRemapping(game, remappingMode);
             }
             settings.SaveNow();
-            logger.Info($"ApexSenseBridge remapping set to {remappingMode} for {list.Count} game(s).");
+            logger.Info($"ApexSenseBridge Extended remapping set to {remappingMode} for {list.Count} game(s).");
         }
 
         private void SetApexProfiles(IEnumerable<Game> games, int slot)
@@ -484,7 +484,7 @@ namespace ApexSenseBridge
                 settings.Settings.SetApexProfile(game, slot);
             }
             settings.SaveNow();
-            logger.Info($"ApexSenseBridge onboard profile set to {slot} for {list.Count} game(s).");
+            logger.Info($"ApexSenseBridge Extended onboard profile set to {slot} for {list.Count} game(s).");
         }
 
         private void SetProfiles(IEnumerable<Game> games, BridgeProfileType profileType)
@@ -500,7 +500,7 @@ namespace ApexSenseBridge
                 var displayName = GameBridgeProfile.GetProfileDisplayName(profileType);
                 PlayniteApi.Dialogs.ShowMessage(
                     $"Profil « {displayName} » activé pour {list.Count} jeu(x).",
-                    "ApexSenseBridge");
+                    "ApexSenseBridge Extended");
             }
         }
 
@@ -515,8 +515,8 @@ namespace ApexSenseBridge
             if (list.Count > 0)
             {
                 PlayniteApi.Dialogs.ShowMessage(
-                    $"ApexSenseBridge désactivé pour {list.Count} jeu(x).",
-                    "ApexSenseBridge");
+                    $"ApexSenseBridge Extended désactivé pour {list.Count} jeu(x).",
+                    "ApexSenseBridge Extended");
             }
         }
 
@@ -532,7 +532,7 @@ namespace ApexSenseBridge
             {
                 PlayniteApi.Dialogs.ShowMessage(
                     $"Détection automatique restaurée pour {list.Count} jeu(x).",
-                    "ApexSenseBridge");
+                    "ApexSenseBridge Extended");
             }
         }
 
@@ -550,10 +550,10 @@ namespace ApexSenseBridge
                 activeGameId = Guid.Empty;
             }
 
-            logger.Info($"Stopping ApexSenseBridge session: {reason}.");
+            logger.Info($"Stopping ApexSenseBridge Extended session: {reason}.");
             if (!session.StopAndEnsureExit(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(5)))
             {
-                logger.Error("ApexSenseBridge did not stop within 15 seconds after the stop signal.");
+                logger.Error("ApexSenseBridge Extended did not stop within 15 seconds after the stop signal.");
             }
             session.Dispose();
         }
@@ -561,8 +561,8 @@ namespace ApexSenseBridge
         private void CancelStartup(OnGameStartingEventArgs args, string message)
         {
             args.CancelStartup = true;
-            logger.Error($"Game startup cancelled by ApexSenseBridge: {message}");
-            PlayniteApi.Dialogs.ShowErrorMessage(message, "ApexSenseBridge");
+            logger.Error($"Game startup cancelled by ApexSenseBridge Extended: {message}");
+            PlayniteApi.Dialogs.ShowErrorMessage(message, "ApexSenseBridge Extended");
         }
 
     }

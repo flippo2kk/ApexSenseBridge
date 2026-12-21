@@ -1510,6 +1510,13 @@ int commandBridgeTriggers(int argc, char** argv) {
             isolationReadyAt - isolationStartedAt).count();
     const auto processUsageStarted = processUsageSnapshot();
 
+    // APEX 4 has no expansion-button operator stream that could drive the
+    // stick touchpad. Ignore any CLI values so it never logs or applies them.
+    if (apex4) {
+        options.touchpadStickMode = asb::dualsense::TouchpadStickMode::Off;
+        options.touchpadStickButtons = 0;
+    }
+
     std::cout << "APEX verified: " << device->identity()->describe()
               << ", connection: " << device->identity()->connectionName() << '\n'
               << (apex6Pro
@@ -2104,6 +2111,9 @@ int commandBridgeTriggers(int argc, char** argv) {
         applied.apexProfileSlot = options.apexProfileSlot
             ? static_cast<std::uint32_t>(*options.apexProfileSlot)
             : asb::platform::kSessionTuningNoSlot;
+        applied.touchpadStickMode =
+            static_cast<std::uint32_t>(options.touchpadStickMode);
+        applied.touchpadStickButtons = options.touchpadStickButtons;
         applied.sampleRateHz = apex6Pro ? (options.routeRumble ? options.apex6SampleRateHz : 1000U) : 0U;
         applied.controllerModel = apex6Pro ? 6U : apex4 ? 4U : 5U;
         sessionTuning->publishApplied(applied);
@@ -2123,6 +2133,15 @@ int commandBridgeTriggers(int argc, char** argv) {
             options.touchpadProfile =
                 static_cast<asb::dualsense::TouchpadGestureProfile>(*change.touchpadProfile);
             touchpadGestureMapper.setProfile(options.touchpadProfile);
+        }
+        if (change.touchpadStickMode) {
+            options.touchpadStickMode =
+                static_cast<asb::dualsense::TouchpadStickMode>(*change.touchpadStickMode);
+            touchpadStickMapper.setMode(options.touchpadStickMode);
+        }
+        if (change.touchpadStickButtons) {
+            options.touchpadStickButtons =
+                static_cast<std::uint16_t>(*change.touchpadStickButtons);
         }
         if (change.triggerStrengthPercent || change.triggerEffectsOff) {
             if (apex6Bridge) {
@@ -2300,9 +2319,10 @@ int commandBridgeTriggers(int argc, char** argv) {
             if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                 touchpadGestureMapper.transform(input, inputObservedAt);
             }
+            const auto touchpadButtonMask =
+                inputSource->touchpadStickButtonMask();
             const bool touchpadModifierHeld =
-                (inputSource->touchpadStickButtonMask() &
-                 options.touchpadStickButtons) != 0;
+                (touchpadButtonMask & options.touchpadStickButtons) != 0;
             touchpadStickMapper.apply(input, touchpadModifierHeld);
             if (touchpadModifierHeld &&
                 options.touchpadStickMode !=
@@ -2336,9 +2356,10 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                     touchpadGestureMapper.transform(input, inputObservedAt);
                 }
+                const auto touchpadButtonMask =
+                    inputSource->touchpadStickButtonMask();
                 const bool touchpadModifierHeld =
-                    (inputSource->touchpadStickButtonMask() &
-                     options.touchpadStickButtons) != 0;
+                    (touchpadButtonMask & options.touchpadStickButtons) != 0;
                 touchpadStickMapper.apply(input, touchpadModifierHeld);
                 if (touchpadModifierHeld &&
                     options.touchpadStickMode !=

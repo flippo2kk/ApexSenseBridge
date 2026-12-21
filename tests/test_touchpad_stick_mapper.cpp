@@ -73,6 +73,18 @@ int main() {
                kAllTouchpadStickButtons);
         // TouchpadStickButtonsFromRaw ignores the Guide bit and other system bits.
         assert(touchpadStickButtonsFromRaw(0x03, 0x0C) == 0);
+
+        // Regression: the available-stream wrapper used `stream && mask`,
+        // which collapsed every non-zero button mask to the boolean 1 and so
+        // made LM/RM/M2-M4/TURBO look like M1 to the selection filter.
+        assert(touchpadStickButtonMaskOrNone(true, 0x10) ==
+               kTouchpadStickButtonLM);
+        assert(touchpadStickButtonMaskOrNone(true, 0x80) ==
+               kTouchpadStickButtonTurbo);
+        assert(touchpadStickButtonMaskOrNone(true, kAllTouchpadStickButtons) ==
+               kAllTouchpadStickButtons);
+        assert(touchpadStickButtonMaskOrNone(false, 0x10) == 0);
+        assert(touchpadStickButtonMaskOrNone(true, 0) == 0);
     }
 
     // Off never touches the touchpad.

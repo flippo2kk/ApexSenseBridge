@@ -97,10 +97,9 @@ namespace ApexSenseBridge
     public static class UpdateManager
     {
         private static readonly ILogger logger = LogManager.GetLogger();
-        private const string GitHubOwner = "ReynArts";
-        private const string GitHubRepo = "ApexSenseBridge";
+        private const string GitHubOwner = "flippo2kk";
+        private const string GitHubRepo = "ApexSenseBridge-Extended";
         private const string ReleasesLatestUrl = "https://api.github.com/repos/" + GitHubOwner + "/" + GitHubRepo + "/releases/latest";
-        private const string RelayLatestUrl = "https://asb-reports.reynarts.workers.dev/v1/latest";
 
         private const long MaxPackageBytes = 200L * 1024 * 1024;
         private const string UpdaterFileName = "ApexSenseBridgeUpdater.exe";
@@ -109,7 +108,7 @@ namespace ApexSenseBridge
         private const string ReplacedSuffix = ".old";
         private const string PackageTempPrefix = "ApexSenseBridge-Update-";
         private const string PlayniteStagingPrefix = "ApexSenseBridge-PlayniteUpdate-";
-        private const string SessionActiveMessage = "Une session ApexSenseBridge est active (un jeu est en cours). Fermez le jeu puis relancez la mise à jour.";
+        private const string SessionActiveMessage = "Une session ApexSenseBridge Extended est active (un jeu est en cours). Fermez le jeu puis relancez la mise à jour.";
         private const int IoRetryCount = 6;
         private const int UpdaterWaitMilliseconds = 5 * 60 * 1000;
         private const int UpdaterExitPackageRejected = 3;
@@ -123,28 +122,8 @@ namespace ApexSenseBridge
 
         private static async Task<HttpResponseMessage> RequestLatestAsync(HttpClient client, Version currentVersion, string installId)
         {
-            if (!string.IsNullOrEmpty(installId))
-            {
-                try
-                {
-                    using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4)))
-                    using (var request = new HttpRequestMessage(HttpMethod.Get, RelayLatestUrl))
-                    {
-                        request.Headers.Add("X-ASB-Client", "playnite/" + currentVersion.ToString(3));
-                        request.Headers.Add("X-ASB-Install", installId);
-                        var relayed = await client.SendAsync(request, timeout.Token).ConfigureAwait(false);
-                        if (relayed.IsSuccessStatusCode)
-                        {
-                            return relayed;
-                        }
-                        relayed.Dispose();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    logger.Debug(ex, "Update relay unavailable, falling back to GitHub.");
-                }
-            }
+            // ApexSenseBridge Extended checks the fork's GitHub releases directly;
+            // the upstream ReynArts relay is intentionally not contacted.
             return await client.GetAsync(ReleasesLatestUrl).ConfigureAwait(false);
         }
 
@@ -200,7 +179,7 @@ namespace ApexSenseBridge
             {
                 using (var client = new HttpClient())
                 {
-                    client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ApexSenseBridge-PlaynitePlugin", currentVersion.ToString()));
+                    client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ApexSenseBridgeExtended-PlaynitePlugin", currentVersion.ToString()));
                     client.Timeout = TimeSpan.FromSeconds(15);
 
                     var response = await RequestLatestAsync(client, currentVersion, installId).ConfigureAwait(false);
@@ -265,7 +244,7 @@ namespace ApexSenseBridge
             }
             catch (Exception ex)
             {
-                logger.Error(ex, "Failed to check for ApexSenseBridge updates.");
+                logger.Error(ex, "Failed to check for ApexSenseBridge Extended updates.");
                 result.ErrorMessage = $"Erreur : {ex.Message}";
                 return result;
             }
@@ -284,7 +263,7 @@ namespace ApexSenseBridge
 
             using (var client = new HttpClient())
             {
-                client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ApexSenseBridge-PlaynitePlugin", GetCurrentVersion().ToString()));
+                client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ApexSenseBridgeExtended-PlaynitePlugin", GetCurrentVersion().ToString()));
                 client.Timeout = TimeSpan.FromMinutes(5);
 
                 using (var response = await client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
@@ -377,7 +356,7 @@ namespace ApexSenseBridge
             {
                 // User cancelled UAC prompt
                 errorMessage = "Installation annulée (autorisation administrateur refusée).";
-                logger.Warn("User declined UAC prompt for ApexSenseBridge update installer.");
+                logger.Warn("User declined UAC prompt for ApexSenseBridge Extended update installer.");
                 return false;
             }
             catch (Exception ex)
@@ -573,7 +552,7 @@ namespace ApexSenseBridge
                     packageFailedTag = tagName;
                     logger.Warn($"ApexSenseBridgeUpdater failed with code {exitCode}.");
                     var detail = exitCode == UpdaterExitRollbackFailed
-                        ? "La restauration automatique a échoué : réinstallez ApexSenseBridge avec le programme d'installation complet."
+                        ? "La restauration automatique a échoué : réinstallez ApexSenseBridge Extended avec le programme d'installation complet."
                         : "La version actuelle est conservée. Cliquez de nouveau sur « Mettre à jour » pour utiliser le programme d'installation complet.";
                     return CreateResult(UpdateInstallOutcome.Failed,
                         $"La mise à jour du moteur a échoué (code {exitCode}). {detail}");
@@ -592,7 +571,7 @@ namespace ApexSenseBridge
 
                 committed = true;
                 restartPending = true;
-                logger.Info($"ApexSenseBridge update {tagName} applied from the update package; restart required.");
+                logger.Info($"ApexSenseBridge Extended update {tagName} applied from the update package; restart required.");
                 return CreateResult(UpdateInstallOutcome.InstalledRestartRequired,
                     $"La mise à jour {tagName} a été installée avec succès.\n\nVeuillez redémarrer Playnite pour recharger la nouvelle version de l'extension.");
             }

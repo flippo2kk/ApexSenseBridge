@@ -1,12 +1,22 @@
-# ApexSenseBridge 1.2.0
+# ApexSenseBridge Extended 1.2.0
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
-ApexSenseBridge brings native PlayStation 5 DualSense input and feedback to
+ApexSenseBridge Extended brings native PlayStation 5 DualSense input and feedback to
 Flydigi **APEX 4, APEX 5 and APEX 6 Pro** controllers through a virtual DualSense.
 APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptics
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
+
+**ApexSenseBridge Extended 1.2.0 is the first full (non-preview) release of this fork** by
+[flippo2kk](https://github.com/flippo2kk/ApexSenseBridge-Extended), built on the upstream
+ApexSenseBridge 1.2.0 by ReynArts. It adds the **APEX 5 / APEX 6 touchpad on the sticks**,
+multi-select activation buttons, touchpad clicks and conflict-free stick input to
+the fork features from the preview builds: dual bridge, DualSense audio routing,
+Trigger Effect Studio, charging-dock presets and in-bridge gamepad diagnostics.
+The familiar PlayStation-blue theme is unchanged; only the word **Extended** in
+the app header gets a brighter PlayStation-blue gradient. Updates are checked
+against this fork's GitHub releases. See [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120).
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
 Zenless Zone Zero edition), **lets the APEX 6 Pro vibrate up to 200 %** behind a
@@ -35,22 +45,23 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge 1.2.0](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
+[Download ApexSenseBridge Extended 1.2.0](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-lightgrey.svg)](#requirements)
-[![Release](https://img.shields.io/github/v/release/ReynArts/ApexSenseBridge?color=brightgreen)](https://github.com/ReynArts/ApexSenseBridge/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/ReynArts/ApexSenseBridge/total?label=downloads&color=blue)](https://github.com/ReynArts/ApexSenseBridge/releases)
+[![Release](https://img.shields.io/github/v/release/flippo2kk/ApexSenseBridge-Extended?color=brightgreen)](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/flippo2kk/ApexSenseBridge-Extended/total?label=downloads&color=blue)](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases)
 [![Authenticode](https://img.shields.io/badge/code%20signing-Authenticode-blueviolet.svg)](#security-signing--crash-recovery)
 
-<img width="500" alt="screen ASB 1 0" src="https://github.com/user-attachments/assets/c47eba4c-e718-4890-9947-4afcca206aa8" />
+<img width="760" alt="ApexSenseBridge Extended main window" src="docs/screenshots/main-menu-extended.png" />
 
 ---
 
 ## Contents
 
+- [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120)
 - [What's new in 1.2.0](#whats-new-in-120)
 - [What's new in 1.1.0](#whats-new-in-110)
 - [2 kHz haptics (APEX 6 Pro)](#2-khz-haptics-on-the-apex-6-pro)
@@ -63,6 +74,7 @@ content instead of being folded down. See
 - [App settings and disconnection recovery](#app-settings--recovery)
 - [Dual-bridge mode (experimental)](#dual-bridge-mode-experimental)
 - [Touchpad shortcuts](#touchpad-shortcuts)
+- [Touchpad from the sticks (APEX 5 / 6 / 6 Pro)](#touchpad-from-the-sticks-apex-5--6--6-pro)
 - [Security and recovery](#security-signing--crash-recovery)
 - [Code signing policy](#code-signing-policy)
 - [Privacy policy](#privacy-policy)
@@ -70,6 +82,80 @@ content instead of being folded down. See
 - [Reporting a problem](#reporting-a-problem)
 - [Building from source](#building-from-source)
 - [License and notices](#license--third-party-notices)
+
+---
+
+## What's New in ApexSenseBridge Extended 1.2.0
+
+This is the first full, non-preview release of the fork. It includes everything
+from the `v1.2.0-9`–`v1.2.0-11` preview builds and adds the changes below.
+
+### Touchpad from the sticks (APEX 5 / 6 / 6 Pro)
+
+**APEX 5, APEX 6 and APEX 6 Pro** expose these expansion buttons in their raw
+operator report. **APEX 4 has no such stream:** its stick-touchpad block is
+hidden and inactive. Settings are stored separately for APEX 5 and APEX 6 and
+follow the connected model. On APEX 5 the firmware reports **TURBO** as a
+one-frame pulse: press it and immediately move a stick; the press is latched for
+1.5 s and stays active while the stick is deflected.
+
+- **Hold a selected expansion button and move a stick.** The raw APEX 5 and APEX 6 operator
+  reports carry **LM, RM, M1–M4, FN** (quick profile switch) and **TURBO**, which
+  the ordinary mapped HID collection does not expose separately. A contact starts
+  at its anchor when the stick leaves the deadzone, follows the stick, and lifts
+  when the stick returns to centre or the button is released. Holding a button
+  alone does not touch the pad.
+- **Choose one or several activation buttons.** **Параметры → Эксперимент →
+  Тачпад стиками (APEX 5 / 6)** has toggle chips for **LM, RM, M1–M4, FN, TURBO**
+  (all selected by default); at least one stays selected while the mode is not
+  **Выкл**. Changes apply immediately to the running bridge. CLI:
+  `--touchpad-stick-buttons M1,M2,LM,RM,FN,TURBO` or `all` / `none`.
+- **Center or split layout.** **По центру** (default) uses one touch point from
+  the middle, driven by the stronger stick. **По сторонам** gives the left stick
+  the left half and the right stick the right half as two independent contacts.
+  Switching the mode also applies immediately without restarting the bridge.
+  CLI: `--touchpad-stick-mode off|center|split`.
+- **Press the stick to click the touchpad.** While a selected modifier is held,
+  **L3 / R3** emits the virtual DualSense touchpad click and a contact at the
+  anchor (in **По сторонам** L3 anchors the left contact and R3 the right).
+  Releasing it removes the click. Without a held modifier, L3/R3 behave normally.
+- **No camera or stick-click conflict.** While a selected modifier is held and
+  the touchpad is enabled, the game receives **centred stick axes and no
+  L3/R3** — the stick controls only the touchpad. Other buttons are unaffected;
+  releasing the modifier restores normal sticks and L3/R3 at once.
+- **Live diagnostics.** **Тест геймпада** decodes both touch contacts from the
+  virtual DualSense report and draws warm/cyan dots over the touchpad artwork,
+  with live X/Y coordinates. While pressed, the touchpad artwork itself lights
+  up (blue glow); at rest it stays plain. The full-up stick visual overflow that
+  made the stick dot jump down was also fixed.
+- See [Touchpad from the Sticks (APEX 5 / 6 / 6 Pro)](#touchpad-from-the-sticks-apex-5--6--6-pro)
+  for every setting, CLI option and troubleshooting step.
+
+### Extended identity and updates
+
+- **ApexSenseBridge Extended everywhere it is visible:** window titles, tray
+  tooltips, notifications, dialogs, installer display name, Playnite extension
+  name, widget name, documentation and file metadata. Executable, folder,
+  registry and package identifiers stay `ApexSenseBridge` so existing settings,
+  drivers and update pipelines keep working.
+- **PlayStation-blue theme preserved.** The original blue palette stays across
+  the Tray, game list, diagnostics and editors. The new identity is a two-tone
+  header wordmark: **ApexSenseBridge** stays white and **Extended** is highlighted
+  with a luminous PlayStation-blue gradient.
+- **The “Support the author” button is hidden** for now, together with its
+  first-run callout and gamepad shortcut.
+- **Updates come from this fork.** The Tray, the Playnite extension and
+  `scripts\update-app.ps1` check `flippo2kk/ApexSenseBridge-Extended` releases directly;
+  the upstream ReynArts update relay is not contacted. The catalogue refresh
+  also uses this repository's branch.
+
+### Included from the preview builds
+
+Dual bridge for two controllers (experimental), DualSense speaker and microphone
+routing, Trigger Effect Studio for APEX 6 Pro, charging-dock presets and editor,
+the fifth **«Выкл»** dock profile, gamepad diagnostics through an active bridge,
+the audio test tab, and all fixes from `v1.2.0-9`–`v1.2.0-11`. See
+[Changelog](CHANGELOG.md) for the complete history.
 
 ---
 
@@ -159,7 +245,7 @@ The engine options behind the studio are `--trigger-log`,
 - **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as a preset, or the dedicated **«Выкл»** profile when the gamepad is powered off / not connected. Five standard presets draw the digits 1–4 and the Off power symbol; each can be edited (brightness, lit LEDs, per-LED colour), animated with its own frames or an imported GIF/PNG/JPG/BMP, and custom presets can be added and assigned to profiles 1–4 or «Выкл». If no preset is assigned to «Выкл», the dock keeps the last preset shown. A hidden helper updates the preset within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots, and switches to the Off profile while it waits for a powered-off controller. Turn automatic display off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default) or open **Редактор пресетов…** to edit, import animations and preview presets. The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the preset until the next profile change, preset save/preview, bridge start or Tray restart. See [Charging dock presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
 - **🎯 Weapon snaps that no longer get cut.** Games set and clear a trigger effect about sixteen times a second; a clear used to cut a snap in progress and the trigger position was forgotten, so many presses never crossed the break point. A clear no longer cuts a snap, and the position memory survives a new effect.
 - **🧭 Gyroscope and accelerometer.** A bridge session now forwards the motion sensors to the virtual DualSense. The session switches on the controller's raw-data routing when it starts, waits up to 1.5 s for the first motion report and restores the routing when it ends; if no report arrives, it starts without motion and prints a warning. `test-gyro` works on the APEX 6 Pro.
-- **🖐️ Touchpad from the sticks (APEX 6 / 6 Pro).** Choose one or several modifier buttons (**LM**, **RM**, **M1–M4**, **FN** quick profile switch, **TURBO**; all are selected by default), hold a selected button and move the left or right stick to drive a virtual DualSense touchpad contact. Pressing the stick (L3/R3) while holding a selected button also presses the touchpad. **По центру** (default) uses one touch point from the middle; **По сторонам** gives the left stick the left half and the right stick the right half (two independent contacts). While the touchpad is active, the same stick is hidden from the game: its axes are centred and L3/R3 are not reported, so the camera does not move and a stick press only clicks the touchpad. Configure in **Параметры → Эксперимент → Тачпад стиками (APEX 6)** or with `--touchpad-stick-mode off|center|split` and `--touchpad-stick-buttons LIST|all|none`. The gamepad test window draws the live contacts and X/Y coordinates and lights up the touchpad artwork itself while it is pressed. Holding a modifier alone does not touch the pad.
+- **🖐️ Touchpad from the sticks (APEX 5 / 6 / 6 Pro).** Choose one or several modifier buttons (**LM**, **RM**, **M1–M4**, **FN** quick profile switch, **TURBO**; all are selected by default), hold a selected button and move the left or right stick to drive a virtual DualSense touchpad contact. Pressing the stick (L3/R3) while holding a selected button also presses the touchpad. **По центру** (default) uses one touch point from the middle; **По сторонам** gives the left stick the left half and the right stick the right half (two independent contacts). While the touchpad is active, the same stick is hidden from the game: its axes are centred and L3/R3 are not reported, so the camera does not move and a stick press only clicks the touchpad. Configure in **Параметры → Эксперимент → Тачпад стиками (APEX 5 / 6)** or with `--touchpad-stick-mode off|center|split` and `--touchpad-stick-buttons LIST|all|none`. The gamepad test window draws the live contacts and X/Y coordinates and lights up the touchpad artwork itself while it is pressed. Holding a modifier alone does not touch the pad.
 - **🔋 Real battery level and charge state** reach the virtual DualSense instead of a fixed 100 %, refreshed every 15 seconds with self-timing safeguards. A controller that reports nothing keeps showing 100 %.
 - **🗂️ Onboard profile slots 1–4** (`bridge-triggers --apex-profile`, `test-profile-switch`). The original slot is restored and verified when the session ends, and after a crash by the watchdog. `test-profile-switch` compares the slot checksums before and after and fails if they changed.
 - **🎯 Trigger effects translated into vibration by meaning.** The APEX 6 Pro triggers only vibrate, so each DualSense effect becomes a vibration that follows what the effect means instead of a flat buzz: one burst when the trigger crosses the break point for weapon effects, a draw that builds up to a release burst for Bow, smooth transitions between zones for progressive resistance and vibration, and a rhythm for Machine and Galloping. They are tuned by feel, not calibrated against a real DualSense, and they reproduce vibration rather than mechanical resistance.
@@ -281,7 +367,7 @@ The catalogue tracks native PlayStation 5 DualSense support using PCGamingWiki. 
 
 ### What Does "Manual fix" Mean?
 
-A **Manual fix** badge in the game list means the game does not provide the listed DualSense feature by itself: PCGamingWiki classes it as "hackable", so it needs a third-party modification or setting that **you** apply. ApexSenseBridge does not install, run or check these fixes. By default the bridge therefore stays off for such games and leaves your physical controller available.
+A **Manual fix** badge in the game list means the game does not provide the listed DualSense feature by itself: PCGamingWiki classes it as "hackable", so it needs a third-party modification or setting that **you** apply. ApexSenseBridge Extended does not install, run or check these fixes. By default the bridge therefore stays off for such games and leaves your physical controller available.
 
 **Allow automatic activation** only records that you applied the fix: the bridge then starts for that game like for any other and hides the physical controller. It does not make the game accept the virtual DualSense and does not replace a community utility such as the Forza Horizon DualSense scripts, which have their own requirements. Leave it off unless you applied the fix and it is documented to work with a DualSense; if the game shows no controller after enabling it, turn it off again. Details and an example are in [Troubleshooting](TROUBLESHOOTING.md#8-what-does-manual-fix-mean).
 
@@ -320,40 +406,28 @@ APEX Controller ──► ApexSenseBridge (C++20 Engine) ──► Virtual DualS
 - Administrator access for the one-time USBip and HidHide driver installation.
 - For Steam games, **disable Steam Input for that game** so native DualSense input and feedback reach the virtual controller. A few games, such as Monster Hunter Wilds, accept controllers only through Steam Input; see [Troubleshooting](TROUBLESHOOTING.md#issue-h-games-that-only-accept-controllers-through-steam-input-monster-hunter-wilds).
 
-### Option A: Standard Offline Installer (Recommended)
+### Install ApexSenseBridge Extended (portable ZIP)
 
-1. Download **`ApexSenseBridge-Setup.exe`** from the [Latest Release](https://github.com/ReynArts/ApexSenseBridge/releases/latest).
-2. Run the installer (elevates once as Administrator).
-   - Installs the core engine, Tray app, and Control Panel under `%ProgramFiles%\ApexSenseBridge`.
-   - Bundles certified `usbip-win2 0.9.8.0` and `HidHide 1.5.230`.
-   - Automatically registers the Playnite extension if Playnite is installed.
-3. **Restart your PC** if prompted (required after installing or updating the USBip driver).
+ApexSenseBridge Extended 1.2.0 is distributed as a portable package. The
+upstream `ApexSenseBridge-Setup.exe` installer is not part of this fork's
+release assets.
 
-Uninstalling ApexSenseBridge never removes USBip. This is intentional: the
-upstream USBip filter removal restarts Windows USB hubs and must be handled
-separately from Windows Settings if the user really wants to remove it. HidHide
-is also kept by default and can only be removed after a separate default-No
-confirmation when its exact ApexSenseBridge install provenance is verified.
-Settings, logs, learned associations and Playnite profiles are kept by default;
-a separate prompt controls their deletion. Silent uninstall preserves all
-drivers and data unless `/REMOVEUSERDATA` is explicitly supplied for data only.
-
-> [!IMPORTANT]
-> **Upgrading from older USBip versions (0.9.7.x):** If you have an older USBip package installed, uninstall it in Windows Settings (*Installed Apps*), restart Windows, and then run setup. This avoids the known upstream installer hang on *"Uninstalling USBip..."*.
->
-> Do not repeatedly run older installers or remove driver packages manually with `pnputil`.
-
-### Option B: Portable Package
-
-1. Download **`ApexSenseBridge-Portable.zip`**.
+1. Download **`ApexSenseBridge-Portable.zip`**, `SHA256SUMS.txt` and
+   `RELEASE_NOTES_1.2.0.md` from the
+   [Latest Release](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest).
+   Verify the ZIP hash (`Get-FileHash .\ApexSenseBridge-Portable.zip -Algorithm SHA256`)
+   against `SHA256SUMS.txt`.
 2. Extract the archive anywhere on your PC.
-3. Run `Install-Drivers.cmd` as Administrator once to install the required kernel drivers, then restart Windows.
+3. Run `Install-Drivers.cmd` as Administrator once to install the required
+   kernel drivers, then restart Windows.
 4. Launch `Start-ApexSenseBridge.cmd` or `ApexSenseBridgeTray.exe`.
 
----
-
-The portable package is intended for standalone use. Choose the installer for
-automatic Playnite registration, Start-menu shortcuts and Windows uninstallation.
+Settings, logs, profiles and learned associations live in
+`%LOCALAPPDATA%\ApexSenseBridge` and survive an in-place portable update. File,
+folder and registry names stay `ApexSenseBridge` for compatibility; only the
+visible product name is **ApexSenseBridge Extended**. To uninstall, stop the
+Tray, delete the extracted folder, and remove USBip/HidHide separately from
+Windows Settings if you no longer need them.
 
 ### Your First Session
 
@@ -385,14 +459,14 @@ a command also opens the Tray app.
 
 - Seamlessly integrated with Playnite Desktop and Fullscreen modes.
 - Game launches automatically initiate the bridge, isolate the physical pad, and apply profile mappings.
-- Right-click any game in Playnite > **ApexSenseBridge** to customize trigger remapping, touchpad gesture profiles, onboard APEX 5 or APEX 6 Pro hardware slots, or 0–200% grip rumble gain.
-- Do not run the Tray and Playnite automation for the same game. ApexSenseBridge protects the active session from being killed, but selecting one owner avoids duplicate notifications and ambiguous start/stop events.
+- Right-click any game in Playnite > **ApexSenseBridge Extended** to customize trigger remapping, touchpad gesture profiles, onboard APEX 5 or APEX 6 Pro hardware slots, or 0–200% grip rumble gain.
+- Do not run the Tray and Playnite automation for the same game. ApexSenseBridge Extended protects the active session from being killed, but selecting one owner avoids duplicate notifications and ambiguous start/stop events.
 
 ### 3. Xbox Game Bar widget (optional)
 
 - A widget for Xbox Game Bar (Win+G) shows the bridge state and, in game and with the controller alone, changes the trigger and grip strength, grip mute, trigger effects and the touchpad profile, listing the profile's gestures with the Tray's glyphs. **Remember for this game** stores the strengths as that game's tuning. It follows the Tray language. It needs the Tray running or, in the Xbox full-screen experience through Playnite (where the Tray is not started), the Playnite extension, which then answers the widget itself; in that case **Remember for this game** is not offered.
 - It is a separate MSIX package, not in the installer or the release assets yet. `scripts\build-widget.ps1` (with `-TestCertificate`, `-CertificatePath` and `-CertificatePassword`, or `-Unsigned`) builds it into `dist\widget` and writes `ApexSenseBridgeWidget-<version>-x64.zip`: the package, its framework dependencies and `Install-ApexSenseBridgeWidget.ps1`. Building needs the Visual Studio *Universal Windows Platform build tools* component.
-- Install it as the normal user with `Install-ApexSenseBridgeWidget.ps1` (Windows 10 1809 or later, Xbox Game Bar installed). A package signed with the test certificate also needs `-TrustCertificate`; `-Uninstall` removes it. Then open Game Bar and pick **ApexSenseBridge** in the widget menu.
+- Install it as the normal user with `Install-ApexSenseBridgeWidget.ps1` (Windows 10 1809 or later, Xbox Game Bar installed). A package signed with the test certificate also needs `-TrustCertificate`; `-Uninstall` removes it. Then open Game Bar and pick **ApexSenseBridge Extended** in the widget menu.
 
 ---
 
@@ -752,7 +826,7 @@ This fork can bridge **two connected APEX controllers at once**. Each bridged
 controller gets its own virtual DualSense, so Windows and games see two
 PlayStation controllers (for example for local multiplayer or a two-player
 setup). This is an experimental fork-only path: it is not part of upstream
-1.2.0; the fork publishes it in the `v1.2.0-11` pre-release, and it does not
+1.2.0; ApexSenseBridge Extended 1.2.0 includes it as a full release, and it does not
 have the normal recovery and long-session guarantees. Dual mode is **on by default in
 this experimental build**; turn the toggle off to return to a single bridge.
 
@@ -946,7 +1020,7 @@ trigger effects reproduce vibration rather than DualSense mechanical resistance.
 
 ## Touchpad Shortcuts
 
-For games that use DualSense touchpad regions or swipes, ApexSenseBridge translates physical controller shortcuts:
+For games that use DualSense touchpad regions or swipes, ApexSenseBridge Extended translates physical controller shortcuts:
 
 | Game Profile | Controller Action | Virtual DualSense Touch Output |
 |---|---|---|
@@ -970,17 +1044,24 @@ Rear buttons M1–M4 are not independent controls in a standard DualSense input
 report. Assign them in Flydigi Space Station to a standard controller button
 (forwarded to the game like any other button) or to a keyboard/mouse input
 (produced by Space Station itself, which must then be running).
-ApexSenseBridge keeps the verified mapping service authorized through HidHide
+ApexSenseBridge Extended keeps the verified mapping service authorized through HidHide
 during an active session. A game, emulator or PC port that reads only the
 DualSense ignores keyboard/mouse mappings, so use a gamepad-button mapping
 there. A step-by-step check is in
 [Troubleshooting](TROUBLESHOOTING.md#rear-buttons-m1m4-do-nothing-in-an-emulator-or-pc-port).
 
-### Touchpad from the Sticks (APEX 6 / 6 Pro)
+### Touchpad from the Sticks (APEX 5 / 6 / 6 Pro)
 
-The APEX 6 raw operator report carries the six expansion buttons and the
+The APEX 5 and APEX 6 raw operator reports carry the six expansion buttons and the
 **FN** / **TURBO** keys, which the ordinary mapped HID collection does not
-expose separately. ApexSenseBridge can use them as a temporary touchpad:
+expose separately. ApexSenseBridge Extended can use them as a temporary touchpad:
+
+**APEX 5, APEX 6 и APEX 6 Pro** передают эти expansion-кнопки в сыром
+operator-отчёте. **У APEX 4 такого потока нет:** блок настроек тачпада стиками
+для него скрыт и не действует. Настройки хранятся отдельно для APEX 5 и APEX 6
+и следуют за подключённой моделью. На APEX 5 прошивка присылает **TURBO** одним
+кадром: зажми его и сразу двигай стик; импульс удерживается 1,5 с и продлевается,
+пока стик отклонён.
 
 - Hold a selected button and move the left or right stick. A contact starts at
   its anchor when the stick leaves the deadzone, follows the stick across the
@@ -1012,9 +1093,10 @@ expose separately. ApexSenseBridge can use them as a temporary touchpad:
   behave as usual. The stick visualisation in **Тест геймпада** shows the
   game-facing view, so the stick pads stay centred while you drive the
   touchpad.
-- **Режим:** **Параметры → Эксперимент → Тачпад стиками (APEX 6)** cycles
-  through **По центру → По сторонам → Выкл** (saved in `tray_settings.json`,
-  applied at the next bridge start). The equivalent CLI option is
+- **Режим:** **Параметры → Эксперимент → Тачпад стиками (APEX 5 / 6)** cycles
+  through **По центру → По сторонам → Выкл** (saved in `tray_settings.json` and
+  pushed as a live tuning change to the running bridge; the same value is used
+  at the next start). The equivalent CLI option is
   `--touchpad-stick-mode off|center|split`; it works per controller with
   `bridge-dual` too.
   - **По центру** (default): one touch point that starts in the middle and can
@@ -1034,9 +1116,10 @@ expose separately. ApexSenseBridge can use them as a temporary touchpad:
   Pressing L3/R3 while holding a modifier lights up the touchpad artwork itself
   (the panel's blue glow) and adds **«нажатие тачпада»** to the readout line;
   releasing it turns the highlight off. At rest the touchpad stays plain.
-- Only APEX 6 / 6 Pro has this raw expansion-button stream; APEX 4 and APEX 5
-  keep their existing inputs and touchpad gesture profiles. A per-game
-  **touchpad gesture profile** still works independently; while a stick
+- APEX 5 and APEX 6 / 6 Pro expose this raw expansion-button stream; APEX 4
+  does not, so the stick-touchpad settings are hidden for APEX 4 (which keeps
+  its existing inputs and touchpad gesture profiles). Per-game
+  **touchpad gesture profiles** still work independently; while a stick
   contact is active, its touch fields take precedence for that frame.
 
 ---
@@ -1075,19 +1158,19 @@ All team members use multi-factor authentication on SignPath and on GitHub. To c
 
 ## Privacy Policy
 
-ApexSenseBridge runs on your PC. The engine and the virtual DualSense talk to each other over loopback only. The only network connections are the ones below. The two automatic ones (version check and catalogue refresh) carry no name, account, hardware identifier, game list or controller input; everything else happens only when you ask for it.
+ApexSenseBridge Extended runs on your PC. The engine and the virtual DualSense talk to each other over loopback only. The only network connections are the ones below. The two automatic ones (version check and catalogue refresh) carry no name, account, hardware identifier, game list or controller input; everything else happens only when you ask for it.
 
 | When | Where to | What is sent | How to stop it |
 |---|---|---|---|
-| The Tray starts, and Playnite starts with the extension | The project's relay (`asb-reports.reynarts.workers.dev`), then GitHub if the relay does not answer | The component and its version (for example `tray/1.2.0`) and a random installation ID generated on first use, never derived from your hardware or account | **Settings** > **Anonymous version statistics** in the Tray, or the matching checkbox in the Playnite extension settings. The ID is then deleted and the check asks GitHub directly. |
-| The Tray refreshes the game catalogue | `raw.githubusercontent.com`, then `cdn.jsdelivr.net` | A plain download of `supported_games.json`, with no identifier | Block it in your firewall; the catalogue bundled with the app keeps working |
-| You send a report from **Settings** > **Send a report** | The project's relay, or a GitHub issue you open yourself | The text you wrote and, if you ticked them, anonymized installation details and logs, shown in a preview first | Do not send one |
-| You accept an update | GitHub Releases | A download of the installer or of `ApexSenseBridge-Update.zip`, checked before it runs (Authenticode signature, product name, version and publisher, plus file hashes for the update package) | Decline the update |
+| The Tray starts, or you check for updates in Playnite | GitHub Releases API (`api.github.com/repos/flippo2kk/ApexSenseBridge-Extended`) | No name, account, hardware identifier, game list or controller input; no installation ID. The upstream ReynArts relay (`asb-reports.reynarts.workers.dev`) is **not** contacted. | Block GitHub; updates are the only feature affected |
+| The Tray refreshes the game catalogue | `raw.githubusercontent.com`, then `cdn.jsdelivr.net` (the `flippo2kk/ApexSenseBridge-Extended` branch) | A plain download of `supported_games.json`, with no identifier | Block it in your firewall; the catalogue bundled with the app keeps working |
+| You send a report from **Settings** > **Send a report** | A GitHub issue draft you open and submit yourself | The text you wrote and, if you ticked them, diagnostics and logs, shown in a preview first. The app does not upload the report; your browser submits it to GitHub only when you press **Submit new issue**. | Do not submit the issue |
+| You accept an update | The fork's GitHub Releases | Opens the release page or downloads the release asset you choose; supported installers/update packages are checked before running (Authenticode, product name, version, publisher and file hashes) | Decline the update |
 
-- **What the relay keeps:** the version and a hash of the installation ID that changes every month, so installations cannot be followed from one month to the next. It does not store IP addresses. The statistics only tell the maintainer which versions are still in use. If the relay is unreachable, the check falls back to GitHub.
-- **Updates:** when a release provides `ApexSenseBridge-Update.zip` and the drivers are unchanged, the Tray and the Playnite extension apply it through `ApexSenseBridgeUpdater.exe` (one UAC prompt, no setup wizard) after checking its signatures and file hashes. The update waits while a game session is active and falls back to the full setup in any doubtful case.
-- **Third-party components:** usbip-win2 and HidHide are local drivers and VIIPER is a local USB/IP server. ApexSenseBridge uses them over loopback and does not configure them to contact any remote system. GitHub, jsDelivr and Cloudflare (which hosts the relay) apply their own privacy policies to the requests they receive.
-- **Local data:** settings, logs and learned game associations stay in `%LOCALAPPDATA%\ApexSenseBridge`. They leave your PC only inside a report you choose to send.
+- **No anonymous version statistics:** Extended does not contact the upstream ReynArts relay or send a statistics ID. The legacy **Anonymous version statistics** toggle is hidden and unused; for transparency it remains in old settings files only.
+- **Updates:** future Extended releases can provide `ApexSenseBridge-Update.zip` (applied through `ApexSenseBridgeUpdater.exe` after signature and hash checks) or an installer. When a release only provides the portable ZIP, the Tray opens the fork's release page and you update by extracting the new archive over the old folder.
+- **Third-party components:** usbip-win2 and HidHide are local drivers and VIIPER is a local USB/IP server. ApexSenseBridge Extended uses them over loopback and does not configure them to contact any remote system. GitHub and jsDelivr apply their own privacy policies to the requests they receive.
+- **Local data:** settings, logs and learned game associations stay in `%LOCALAPPDATA%\ApexSenseBridge`. They leave your PC only inside a report you choose to submit yourself.
 
 ---
 
@@ -1111,7 +1194,7 @@ ApexSenseBridge.exe restore-controller-visibility
 
 ## Reporting a Problem
 
-In the Tray, open **Settings** > **Send a report** and pick Bug, Feature or improvement, Unsupported game or Download the logs. A bug report prepares an anonymized installation report that you can preview before anything is published, and can be sent without a GitHub account. Please also attach:
+In the Tray, open **Settings** > **Send a report** and pick Bug, Feature or improvement, Unsupported game or Download the logs. The report opens a GitHub issue draft in this fork's repository (`flippo2kk/ApexSenseBridge-Extended`); you can preview diagnostics and logs before submitting. Please also attach:
 
 - `tray_bridge.log` and `tray_detection.log` from `%LocalAppData%\ApexSenseBridge\logs\` (the report only holds the latest lines).
 - Whether the controller is on the USB cable or the 2.4 GHz receiver.

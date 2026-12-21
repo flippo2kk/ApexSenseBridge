@@ -1031,7 +1031,7 @@ namespace ApexSenseBridgeTray.Services
                         lock (outputLock)
                         {
                             LastCliError = lastStderr ?? lastStdout ??
-                                (exited ? null : "ApexSenseBridge did not respond in time and was stopped.");
+                                (exited ? null : "ApexSenseBridge Extended did not respond in time and was stopped.");
                         }
                     }
                     return succeeded;

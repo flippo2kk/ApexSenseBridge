@@ -9,7 +9,8 @@ namespace ApexSenseBridgeUpdater
         public const string ProductKeyPath = @"SOFTWARE\ApexSenseBridge";
         public const string UninstallKeyPath =
             @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{5F8B1901-93E1-41E2-96B4-F1B278A5A630}_is1";
-        private const string DisplayNamePrefix = "ApexSenseBridge ";
+        private const string DisplayNamePrefix = "ApexSenseBridge Extended ";
+        private const string LegacyDisplayNamePrefix = "ApexSenseBridge ";
 
         private readonly string testRoot;
         private readonly List<Action> undo = new List<Action>();
@@ -48,7 +49,9 @@ namespace ApexSenseBridgeUpdater
                     var oldVersion = key.GetValue("DisplayVersion") as string;
                     var oldName = key.GetValue("DisplayName") as string;
                     SetString(key, UninstallKeyPath, "DisplayVersion", version);
-                    if (!string.IsNullOrEmpty(oldVersion) && string.Equals(oldName, DisplayNamePrefix + oldVersion, StringComparison.Ordinal))
+                    if (!string.IsNullOrEmpty(oldVersion) &&
+                        (string.Equals(oldName, DisplayNamePrefix + oldVersion, StringComparison.Ordinal) ||
+                         string.Equals(oldName, LegacyDisplayNamePrefix + oldVersion, StringComparison.Ordinal)))
                     {
                         SetString(key, UninstallKeyPath, "DisplayName", DisplayNamePrefix + version);
                     }

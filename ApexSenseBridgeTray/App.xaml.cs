@@ -260,7 +260,7 @@ namespace ApexSenseBridgeTray
                         {
                             UpdateTrayStatus();
                             if (sessionManager.Recovery.Pending && settings.EnableNotifications && notifyIcon != null)
-                                notifyIcon.ShowBalloonTip(4000, "ApexSenseBridge", LocalizationManager.Get("Loc_RecoveryNotification"), ToolTipIcon.Warning);
+                                notifyIcon.ShowBalloonTip(4000, "ApexSenseBridge Extended", LocalizationManager.Get("Loc_RecoveryNotification"), ToolTipIcon.Warning);
                         }
                         catch { }
                     }));
@@ -393,7 +393,7 @@ namespace ApexSenseBridgeTray
                     AppLog.WriteLine("tray_startup_error.log", StartupDiagnostics.Describe());
                 }
                 catch { }
-                MessageBox.Show(LocalizationManager.Get("Loc_StartupError") + ex.Message, "ApexSenseBridge Tray", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(LocalizationManager.Get("Loc_StartupError") + ex.Message, "ApexSenseBridge Extended Tray", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown();
             }
         }

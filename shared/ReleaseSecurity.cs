@@ -11,8 +11,10 @@ namespace ApexSenseBridge.Security
     public static class ReleaseSecurity
     {
         private const string ExpectedAssetName = "ApexSenseBridge-Setup.exe";
+        // The installer keeps the internal "ApexSenseBridge" product identity
+        // for update compatibility; its display name is ApexSenseBridge Extended.
         private const string ExpectedProductName = "ApexSenseBridge";        private const string ExpectedDownloadPrefix =
-            "/ReynArts/ApexSenseBridge/releases/download/";
+            "/flippo2kk/ApexSenseBridge-Extended/releases/download/";
 
         private static readonly Guid WinTrustActionGenericVerifyV2 =
             new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
@@ -86,7 +88,7 @@ namespace ApexSenseBridge.Security
             var versionInfo = FileVersionInfo.GetVersionInfo(installerPath);
             if (!IsExpectedProductName(versionInfo.ProductName))
             {
-                error = "The downloaded executable is not an ApexSenseBridge setup.";
+                error = "The downloaded executable is not an ApexSenseBridge Extended setup.";
                 return false;
             }
 
@@ -123,7 +125,7 @@ namespace ApexSenseBridge.Security
                         : IsSamePublisher(installerCertificate.Subject, currentSubject);
                     if (!accepted)
                     {
-                        error = "The setup signer differs from the installed ApexSenseBridge publisher.";
+                error = "The setup signer differs from the installed ApexSenseBridge Extended publisher.";
                         return false;
                     }
                 }

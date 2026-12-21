@@ -51,6 +51,9 @@ namespace ApexSenseBridgeTray
         private bool initialControllerStatus = true;
         private bool windowClosed;
         private const int CoverPrefetchRows = 2;
+        // The "Support the author" pill and its first-run callout are hidden for
+        // now in ApexSenseBridge Extended. Set to true to bring them back.
+        private static readonly bool SupportVisible = false;
         private bool updatingEffectSettings;
         private bool updatingTouchpadStickButtons;
         private bool preparedLaunchPending;
@@ -260,7 +263,7 @@ namespace ApexSenseBridgeTray
             Visibility visibility = isConnected ? Visibility.Visible : Visibility.Collapsed;
             if (HintBumperLeft != null) HintBumperLeft.Visibility = visibility;
             if (HintBumperRight != null) HintBumperRight.Visibility = visibility;
-            if (HintSupportMenu != null) HintSupportMenu.Visibility = visibility;
+            if (HintSupportMenu != null) HintSupportMenu.Visibility = Visibility.Collapsed;
             if (PnlGamepadHud != null) PnlGamepadHud.Visibility = visibility;
             SetXboxGlyphVisibility(this, visibility);
             UpdateContextualGamepadHints();
@@ -280,7 +283,7 @@ namespace ApexSenseBridgeTray
             if (HudActionX != null) HudActionX.Visibility = listOnly;
             if (HudActionY != null) HudActionY.Visibility = listOnly;
             if (HudScroll != null) HudScroll.Visibility = scrollable;
-            if (HudSupport != null) HudSupport.Visibility = common;
+            if (HudSupport != null) HudSupport.Visibility = SupportVisible ? common : Visibility.Collapsed;
             if (HudFilter != null) HudFilter.Visibility = connected && currentTabIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
             if (HudController != null)
             {
@@ -941,8 +944,8 @@ namespace ApexSenseBridgeTray
                         break;
 
                     case GamepadButtonAction.Menu:
-                        // Options/Menu opens the support page from any tab.
-                        OnSupportKofiClick(null, null);
+                        // Options/Menu opens the support page from any tab (hidden for now).
+                        if (SupportVisible) OnSupportKofiClick(null, null);
                         break;
 
                     case GamepadButtonAction.View:
@@ -1607,13 +1610,13 @@ namespace ApexSenseBridgeTray
         private async void OnResumeSessionClick(object sender, RoutedEventArgs e)
         {
             if (sessionManager == null || settings == null) return;
-            if (MessageBox.Show(this, LocalizationManager.Get("Loc_RecoveryConfirm"), "ApexSenseBridge",
+            if (MessageBox.Show(this, LocalizationManager.Get("Loc_RecoveryConfirm"), "ApexSenseBridge Extended",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             string error = null;
             BtnResumeSession.IsEnabled = false;
             bool success = await Task.Run(() => sessionManager.ResumeSession(settings, out error));
             if (!success) MessageBox.Show(this, error != null && error.StartsWith("Loc_") ? LocalizationManager.Get(error) : error,
-                "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "ApexSenseBridge Extended", MessageBoxButton.OK, MessageBoxImage.Warning);
             UpdateDashboardStatus();
         }
 
@@ -1726,7 +1729,7 @@ namespace ApexSenseBridgeTray
                                 settings.Save();
                                 MessageBox.Show(this,
                                     error != null && error.StartsWith("Loc_") ? LocalizationManager.Get(error) : error,
-                                    "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+                                    "ApexSenseBridge Extended", MessageBoxButton.OK, MessageBoxImage.Warning);
                             }
                         }
                     }
@@ -1782,13 +1785,13 @@ namespace ApexSenseBridgeTray
             if (preparedLaunchPending || sessionManager.IsBusy)
             {
                 MessageBox.Show(this, LocalizationManager.Get("Loc_PreparedLaunchBusy"),
-                    "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Information);
+                    "ApexSenseBridge Extended", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             bool replaceCurrent = sessionManager.IsSessionActive;
             if (replaceCurrent && MessageBox.Show(this,
                     LocalizationManager.Format("Loc_PreparedLaunchStopCurrent", sessionManager.ActiveGameTitle),
-                    "ApexSenseBridge", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    "ApexSenseBridge Extended", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
             var picker = new OpenFileDialog
@@ -1834,7 +1837,7 @@ namespace ApexSenseBridgeTray
             if (!started)
             {
                 settings.ForcedProfile = "none";
-                MessageBox.Show(this, error, "ApexSenseBridge",
+                MessageBox.Show(this, error, "ApexSenseBridge Extended",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 UpdateManualBridgeTile();
                 return;
@@ -1861,7 +1864,7 @@ namespace ApexSenseBridgeTray
                 settings.ForcedProfile = "none";
                 MessageBox.Show(this,
                     LocalizationManager.Format("Loc_PreparedLaunchError", ex.Message),
-                    "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    "ApexSenseBridge Extended", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             UpdateManualBridgeTile();
             UpdateDashboardStatus();
@@ -1880,7 +1883,7 @@ namespace ApexSenseBridgeTray
                 if (sessionManager != null && sessionManager.IsSessionActive)
                 {
                     MessageBox.Show(this, LocalizationManager.Get("Loc_PreparedLaunchBusy"),
-                        "ApexSenseBridge", MessageBoxButton.OK,
+                        "ApexSenseBridge Extended", MessageBoxButton.OK,
                         MessageBoxImage.Information);
                     return;
                 }
@@ -1893,7 +1896,7 @@ namespace ApexSenseBridgeTray
                     {
                         settings.ForcedProfile = "none";
                         settings.Save();
-                        MessageBox.Show(error, "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(error, "ApexSenseBridge Extended", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 }
             }
@@ -3326,9 +3329,16 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
             UpdateSettingToggle(BadgeSettingDualBridge, DotSettingDualBridge, settings.DualBridgeEnabled);
             UpdateSettingToggle(BadgeSettingDualRumbleMirror, DotSettingDualRumbleMirror, settings.DualRumbleMirrorEnabled);
-            if (TxtSettingTouchpadStickMode != null)
+            string touchpadModel = TraySettings.TouchpadStickModelKey(lastControllerStatus);
+            bool touchpadSupported = touchpadModel != null;
+            if (PnlTouchpadStickSettings != null)
             {
-                TxtSettingTouchpadStickMode.Text = TouchpadStickModeLabel(settings.TouchpadStickMode);
+                PnlTouchpadStickSettings.Visibility = touchpadSupported ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (touchpadSupported && TxtSettingTouchpadStickMode != null)
+            {
+                TxtSettingTouchpadStickMode.Text = TouchpadStickModeLabel(
+                    settings.GetTouchpadStickMode(touchpadModel));
             }
             UpdateTouchpadStickButtonsView();
             if (TileSettingDualRumbleMirror != null)
@@ -3358,7 +3368,7 @@ namespace ApexSenseBridgeTray
 
             if (updateChecker != null && TxtVersionInfo != null)
             {
-                TxtVersionInfo.Text = string.Format("ApexSenseBridge v{0}", updateChecker.GetCurrentVersion());
+                TxtVersionInfo.Text = string.Format("ApexSenseBridge Extended v{0}", updateChecker.GetCurrentVersion());
             }
         }
 
@@ -3844,27 +3854,40 @@ namespace ApexSenseBridgeTray
         private void OnSettingTouchpadStickModeClick(object sender, MouseButtonEventArgs e)
         {
             if (settings == null) return;
-            string mode = TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode);
-            settings.TouchpadStickMode = mode == "center" ? "split" : mode == "split" ? "off" : "center";
+            string touchpadModel = TraySettings.TouchpadStickModelKey(lastControllerStatus);
+            if (touchpadModel == null) return;
+            string mode = TraySettings.NormalizeTouchpadStickMode(settings.GetTouchpadStickMode(touchpadModel));
+            settings.SetTouchpadStickMode(touchpadModel,
+                mode == "center" ? "split" : mode == "split" ? "off" : "center");
             settings.Save();
             UpdateSettingsView();
+            ApplyLiveTuningToSession();
         }
 
         private void UpdateTouchpadStickButtonsView()
         {
             if (PnlTouchpadStickButtons == null || TglTouchpadLM == null) return;
-            bool enabled = TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode) != "off";
+            string touchpadModel = TraySettings.TouchpadStickModelKey(lastControllerStatus);
+            if (settings == null || touchpadModel == null)
+            {
+                PnlTouchpadStickButtons.IsEnabled = false;
+                PnlTouchpadStickButtons.Opacity = 0.45;
+                return;
+            }
+            string mode = settings.GetTouchpadStickMode(touchpadModel);
+            string buttons = settings.GetTouchpadStickButtons(touchpadModel);
+            bool enabled = TraySettings.NormalizeTouchpadStickMode(mode) != "off";
             updatingTouchpadStickButtons = true;
             try
             {
-                TglTouchpadLM.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "LM");
-                TglTouchpadRM.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "RM");
-                TglTouchpadM1.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M1");
-                TglTouchpadM2.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M2");
-                TglTouchpadM3.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M3");
-                TglTouchpadM4.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M4");
-                TglTouchpadFN.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "FN");
-                TglTouchpadTURBO.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "TURBO");
+                TglTouchpadLM.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "LM");
+                TglTouchpadRM.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "RM");
+                TglTouchpadM1.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "M1");
+                TglTouchpadM2.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "M2");
+                TglTouchpadM3.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "M3");
+                TglTouchpadM4.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "M4");
+                TglTouchpadFN.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "FN");
+                TglTouchpadTURBO.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "TURBO");
             }
             finally
             {
@@ -3882,6 +3905,8 @@ namespace ApexSenseBridgeTray
         private void OnTouchpadStickButtonChanged(object sender, RoutedEventArgs e)
         {
             if (updatingTouchpadStickButtons || settings == null) return;
+            string touchpadModel = TraySettings.TouchpadStickModelKey(lastControllerStatus);
+            if (touchpadModel == null) return;
             var names = new List<string>();
             if (TglTouchpadLM.IsChecked == true) names.Add("LM");
             if (TglTouchpadRM.IsChecked == true) names.Add("RM");
@@ -3896,14 +3921,15 @@ namespace ApexSenseBridgeTray
                 : TraySettings.NormalizeTouchpadStickButtons(string.Join(",", names));
             // At least one modifier must stay selected while the feature is on.
             if (next == "none" &&
-                TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode) != "off")
+                TraySettings.NormalizeTouchpadStickMode(settings.GetTouchpadStickMode(touchpadModel)) != "off")
             {
                 UpdateTouchpadStickButtonsView();
                 return;
             }
-            settings.TouchpadStickButtons = next;
+            settings.SetTouchpadStickButtons(touchpadModel, next);
             settings.Save();
             UpdateSettingsView();
+            ApplyLiveTuningToSession();
         }
 
         private static string TouchpadStickModeLabel(string mode)
@@ -4002,7 +4028,7 @@ namespace ApexSenseBridgeTray
 
         private void ScheduleSupportHint()
         {
-            if (settings == null || settings.SupportHintShown || SupportHintLayer == null) return;
+            if (!SupportVisible || settings == null || settings.SupportHintShown || SupportHintLayer == null) return;
             supportHintTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
             supportHintTimer.Tick += (s, e) =>
             {
@@ -4071,6 +4097,7 @@ namespace ApexSenseBridgeTray
 
         private void OnSupportKofiClick(object sender, RoutedEventArgs e)
         {
+            if (!SupportVisible) return;
             HideSupportHint();
             try
             {

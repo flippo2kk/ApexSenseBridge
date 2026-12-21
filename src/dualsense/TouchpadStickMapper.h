@@ -53,6 +53,13 @@ inline constexpr std::uint16_t kTouchpadStickButtonCount = 8;
 // a normal stick click. Other buttons are left untouched.
 void suppressStickInput(DualSenseInputState& state) noexcept;
 
+// Keeps the full modifier mask intact when the operator stream is available.
+// (Do not write `stream && mask`: that collapses every non-zero mask to 1.)
+[[nodiscard]] constexpr std::uint16_t touchpadStickButtonMaskOrNone(
+    bool streamAvailable, std::uint16_t rawMask) noexcept {
+    return streamAvailable ? rawMask : 0;
+}
+
 struct TouchpadStickStats {
     std::uint64_t touch1Activations = 0;
     std::uint64_t touch2Activations = 0;

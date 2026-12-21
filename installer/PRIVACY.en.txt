@@ -1,20 +1,19 @@
-ApexSenseBridge - Privacy policy
+﻿ApexSenseBridge Extended - Privacy policy
 
-ApexSenseBridge runs on your PC. Its engine and the virtual DualSense talk to each other over loopback only. The program makes only the network connections listed below. The two automatic ones (version check and catalogue refresh) carry no name, account, hardware identifier, game list or controller input; everything else happens only when you ask for it.
+ApexSenseBridge Extended runs on your PC. Its engine and the virtual DualSense talk to each other over loopback only. The program makes only the network connections listed below. Everything except the update check and the game catalogue refresh happens only when you ask for it.
 
-1. Version check and anonymous version statistics (on by default)
-When the Tray starts, and when Playnite starts with the ApexSenseBridge extension, the program asks the project's relay (asb-reports.reynarts.workers.dev) which release is the latest. The request carries the component and its version (for example "tray/1.2.0") and a random installation ID generated on first use, never derived from your hardware or your account. The relay keeps the version and a hash of that ID that changes every month, so installations cannot be followed from one month to the next. It does not store IP addresses. If the relay does not answer, the program asks GitHub directly.
-You can turn this off now, on the "Select Additional Tasks" page of this setup (uncheck "Send anonymous version statistics"), or at any time in the Tray under Settings > Anonymous version statistics, or in the Playnite extension settings. The installation ID is then deleted and the version check asks GitHub directly. For a silent installation, pass /MERGETASKS="!anonymousstats".
+1. Update check (automatic when the Tray starts, or on demand in Playnite)
+ApexSenseBridge Extended asks GitHub for the latest release of the fork flippo2kk/ApexSenseBridge-Extended (api.github.com/repos/flippo2kk/ApexSenseBridge-Extended/releases/latest). The request carries no name, account, installation ID, hardware identifier, game list or controller input. The upstream ReynArts relay (asb-reports.reynarts.workers.dev) is not contacted. The legacy "Anonymous version statistics" checkbox in this installer and the matching setting in old settings files are kept only for compatibility; Extended does not send version statistics and its Tray no longer shows that switch.
 
 2. Game catalogue refresh
-The Tray downloads supported_games.json from raw.githubusercontent.com (or cdn.jsdelivr.net). No identifier is sent.
+The Tray downloads supported_games.json from raw.githubusercontent.com (or cdn.jsdelivr.net), from this fork's branch. No identifier is sent.
 
 3. Reports
-Only when you press Send in Settings > Send a report. The text you wrote, and the anonymized installation details and logs you choose to attach, are shown in a preview first.
+Only when you choose Send a report and submit it. The text you wrote, and the diagnostics and logs you choose to attach, are shown in a preview first. The app opens a GitHub issue draft in your browser; the report is published only when you press Submit new issue on GitHub.
 
 4. Updates
-Installers and update packages are downloaded from GitHub Releases after you accept an update, and are checked (signature, product name, version, publisher and file hashes) before they run.
+Release pages and assets are hosted on GitHub Releases (flippo2kk/ApexSenseBridge-Extended). Files you choose to download are checked before running (signature, product name, version, publisher and file hashes where applicable).
 
-ApexSenseBridge does not transfer any other information to other networked systems. The bundled components (usbip-win2, HidHide, VIIPER) are local drivers or a local server, and ApexSenseBridge does not configure them to contact remote systems. GitHub, jsDelivr and Cloudflare apply their own privacy policies to the requests they receive.
+ApexSenseBridge Extended does not transfer any other information to networked systems. The bundled components (usbip-win2, HidHide, VIIPER) are local drivers or a local server, and Extended does not configure them to contact remote systems. GitHub and jsDelivr apply their own privacy policies to the requests they receive.
 
-The same text is in the project README: https://github.com/ReynArts/ApexSenseBridge#privacy-policy
+The same text is in the project README: https://github.com/flippo2kk/ApexSenseBridge-Extended#privacy-policy

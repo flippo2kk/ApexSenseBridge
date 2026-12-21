@@ -5,12 +5,12 @@ using System.Runtime.InteropServices;
 // General Information about an assembly is controlled through the following
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("ApexSenseBridge")]
-[assembly: AssemblyDescription("Playnite lifecycle integration for ApexSenseBridge")]
+[assembly: AssemblyTitle("ApexSenseBridge Extended")]
+[assembly: AssemblyDescription("Playnite lifecycle integration for ApexSenseBridge Extended")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("ApexSenseBridge contributors")]
-[assembly: AssemblyProduct("ApexSenseBridge")]
-[assembly: AssemblyCopyright("Copyright © 2026 ApexSenseBridge contributors")]
+[assembly: AssemblyCompany("ApexSenseBridge Extended contributors")]
+[assembly: AssemblyProduct("ApexSenseBridge Extended")]
+[assembly: AssemblyCopyright("Copyright © 2026 ApexSenseBridge Extended contributors")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 

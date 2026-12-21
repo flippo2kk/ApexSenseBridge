@@ -12,6 +12,9 @@ inline constexpr std::uint32_t kSessionTuningMagic = 0x54425341;
 inline constexpr std::uint32_t kSessionTuningVersion = 1;
 inline constexpr std::uint32_t kSessionTuningKeep = 0xFFFFFFFFU;
 inline constexpr std::uint32_t kSessionTuningNoSlot = 0xFFU;
+// Packed live touchpad configuration in the formerly reserved request word:
+// bit 31 = present, bits 16..17 = TouchpadStickMode, bits 0..7 = selected buttons.
+inline constexpr std::uint32_t kSessionTuningTouchpadStickFlag = 0x80000000U;
 
 struct SessionTuningRequest {
     std::uint32_t sequence = 0;
@@ -21,7 +24,9 @@ struct SessionTuningRequest {
     std::uint32_t triggerEffectsOff = kSessionTuningKeep;
     std::uint32_t touchpadProfile = kSessionTuningKeep;
     std::uint32_t apexProfileSlot = kSessionTuningKeep;
-    std::uint32_t reserved = 0;
+    // 0 (old Tray builds leave the word untouched) and 0xFFFFFFFF both mean
+    // "no touchpad change"; a present config carries the flag above.
+    std::uint32_t touchpadStickConfig = 0;
 };
 static_assert(sizeof(SessionTuningRequest) == 32);
 
@@ -36,7 +41,8 @@ struct SessionTuningApplied {
     std::uint32_t apexProfileSlot = kSessionTuningNoSlot;
     std::uint32_t sampleRateHz = 0;
     std::uint32_t controllerModel = 0;
-    std::uint32_t reserved[2] = {};
+    std::uint32_t touchpadStickMode = 0;
+    std::uint32_t touchpadStickButtons = 0;
 };
 static_assert(sizeof(SessionTuningApplied) == 48);
 
@@ -56,6 +62,7 @@ struct SessionTuningLimits {
     std::uint32_t maxVibrationPercent = 100;
     std::uint32_t maxTouchpadProfile = 0;
     std::uint32_t maxApexSlot = 3;
+    std::uint32_t maxTouchpadStickMode = 2;
 };
 
 struct SessionTuningChange {
@@ -65,10 +72,13 @@ struct SessionTuningChange {
     std::optional<bool> triggerEffectsOff;
     std::optional<std::uint32_t> touchpadProfile;
     std::optional<std::uint32_t> apexProfileSlot;
+    std::optional<std::uint32_t> touchpadStickMode;
+    std::optional<std::uint32_t> touchpadStickButtons;
 
     [[nodiscard]] bool any() const noexcept {
         return triggerStrengthPercent || vibrationStrengthPercent || gripMute ||
-               triggerEffectsOff || touchpadProfile || apexProfileSlot;
+               triggerEffectsOff || touchpadProfile || apexProfileSlot ||
+               touchpadStickMode || touchpadStickButtons;
     }
 };
 

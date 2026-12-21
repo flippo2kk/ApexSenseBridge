@@ -1,4 +1,4 @@
-﻿using ApexSenseBridge.Security;
+using ApexSenseBridge.Security;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -233,7 +233,7 @@ internal static class UpdatePackageTests
     private static void TestAssetPolicy()
     {
         const string url =
-            "https://github.com/ReynArts/ApexSenseBridge/releases/download/v1.1.0/ApexSenseBridge-Update.zip";
+            "https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/download/v1.1.0/ApexSenseBridge-Update.zip";
         Assert(UpdatePackage.IsExpectedUpdateAsset("ApexSenseBridge-Update.zip", url),
             "official update asset must be accepted");
         Assert(UpdatePackage.IsExpectedUpdateAsset("apexsensebridge-update.ZIP", url),
@@ -247,12 +247,12 @@ internal static class UpdatePackageTests
         Assert(!UpdatePackage.IsExpectedUpdateAsset("ApexSenseBridge-Update.zip",
             url.Replace("github.com", "example.com")), "other hosts must be rejected");
         Assert(!UpdatePackage.IsExpectedUpdateAsset("ApexSenseBridge-Update.zip",
-            url.Replace("/ReynArts/", "/Someone/")), "other repositories must be rejected");
+            url.Replace("/flippo2kk/", "/Someone/")), "other repositories must be rejected");
         Assert(!UpdatePackage.IsExpectedUpdateAsset("ApexSenseBridge-Update.zip", null),
             "null url must be rejected");
         Assert(!UpdatePackage.IsExpectedUpdateAsset(null, url), "null name must be rejected");
         Assert(!UpdatePackage.IsExpectedUpdateAsset("ApexSenseBridge-Update.zip",
-            "https://github.com.evil.com/ReynArts/ApexSenseBridge/releases/download/v1/x"),
+            "https://github.com.evil.com/flippo2kk/ApexSenseBridge-Extended/releases/download/v1/x"),
             "look-alike host must be rejected");
     }
 

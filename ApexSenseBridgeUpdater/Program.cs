@@ -246,7 +246,7 @@ namespace ApexSenseBridgeUpdater
             if (!SafePaths.TryNormalizeLocalPath(registered, out registeredFull) ||
                 !string.Equals(registeredFull.TrimEnd('\\'), installDirectory, StringComparison.OrdinalIgnoreCase))
             {
-                error = "The install directory is not the registered ApexSenseBridge installation.";
+                error = "The install directory is not the registered ApexSenseBridge Extended installation.";
                 return false;
             }
 
@@ -338,9 +338,9 @@ namespace ApexSenseBridgeUpdater
             {
                 try
                 {
-                    MessageBox.Show("ApexSenseBridge could not be updated (code " + code + ").\n\n" + message +
+                    MessageBox.Show("ApexSenseBridge Extended could not be updated (code " + code + ").\n\n" + message +
                                     "\n\nLog file: %ProgramData%\\ApexSenseBridge\\update.log",
-                        "ApexSenseBridge update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        "ApexSenseBridge Extended update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 catch (Exception)
                 {

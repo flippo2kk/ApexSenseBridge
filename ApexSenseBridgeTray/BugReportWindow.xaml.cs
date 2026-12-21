@@ -19,7 +19,7 @@ namespace ApexSenseBridgeTray
     public partial class BugReportWindow : Window
     {
         private const string GitHubNewIssueUrl =
-            "https://github.com/ReynArts/ApexSenseBridge/issues/new";
+            "https://github.com/flippo2kk/ApexSenseBridge-Extended/issues/new";
         private const int MaximumScreenshots = 5;
         private const long MaximumScreenshotBytes = 20L * 1024L * 1024L;
 
@@ -292,6 +292,9 @@ namespace ApexSenseBridgeTray
 
         private async void OnSendAnonymouslyClick(object sender, RoutedEventArgs e)
         {
+            // The anonymous relay belongs to the upstream project; Extended
+            // reports go through the fork's GitHub issue draft instead.
+            if (BtnSendAnonymous == null || BtnSendAnonymous.Visibility != Visibility.Visible) return;
             if (sending || !IsReportComplete()) return;
 
             if (MessageBox.Show(

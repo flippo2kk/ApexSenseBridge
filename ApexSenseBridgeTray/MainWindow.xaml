@@ -1,7 +1,7 @@
 <Window x:Class="ApexSenseBridgeTray.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ApexSenseBridge"
+        Title="ApexSenseBridge Extended"
         Icon="Resources/app.ico"
         Height="540" Width="460"
         WindowStartupLocation="CenterScreen"
@@ -302,8 +302,12 @@
                         <Border CornerRadius="6" ClipToBounds="True" Margin="0,0,10,0" VerticalAlignment="Center">
                             <Image Source="Resources/logo.png" Height="32" Width="32" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                         </Border>
-                        <TextBlock Text="{DynamicResource Loc_AppName}" FontSize="16" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource Loc_AppNameBase}" FontSize="16" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource Loc_AppNameSuffix}" FontSize="16" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource ExtendedWordmarkBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                        </StackPanel>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -545,7 +549,7 @@
                         <DockPanel>
                             <Button Content="{DynamicResource Loc_BtnCheck}" Style="{StaticResource BtnSmall}" DockPanel.Dock="Right"
                                     VerticalAlignment="Center" Click="OnCheckUpdatesClick"/>
-                            <TextBlock x:Name="TxtVersionInfo" Text="ApexSenseBridge v1.2.0"
+                            <TextBlock x:Name="TxtVersionInfo" Text="ApexSenseBridge Extended v1.2.0"
                                        FontSize="12" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                         </DockPanel>
                     </Border>

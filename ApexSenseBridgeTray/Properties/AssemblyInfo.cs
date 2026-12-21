@@ -2,11 +2,11 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 
-[assembly: AssemblyTitle("ApexSenseBridge Tray")]
-[assembly: AssemblyDescription("Main application: game detection, controller settings and diagnostics for Flydigi APEX 4/5/6")]
+[assembly: AssemblyTitle("ApexSenseBridge Extended Tray")]
+[assembly: AssemblyDescription("ApexSenseBridge Extended: game detection, controller settings and diagnostics for Flydigi APEX 4/5/6")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("ReynArts")]
-[assembly: AssemblyProduct("ApexSenseBridge")]
+[assembly: AssemblyCompany("ApexSenseBridge Extended contributors")]
+[assembly: AssemblyProduct("ApexSenseBridge Extended")]
 [assembly: AssemblyCopyright("Copyright © 2026")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]

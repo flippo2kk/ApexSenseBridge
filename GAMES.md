@@ -13,7 +13,7 @@ Feature totals include both native support and manual fixes. This catalogue trac
 
 **Legend:** ✅ Native support · 🛠️ Requires a manual fix · — Not listed for this feature.
 
-For 🛠️ games, apply the linked mod or configuration yourself before enabling automatic activation in ApexSenseBridge. Fix links are provided as references; ApexSenseBridge does not install or verify them. [About manual fixes](TROUBLESHOOTING.md#8-what-does-manual-fix-mean).
+For 🛠️ games, apply the linked mod or configuration yourself before enabling automatic activation in ApexSenseBridge Extended. Fix links are provided as references; ApexSenseBridge Extended does not install or verify them. [About manual fixes](TROUBLESHOOTING.md#8-what-does-manual-fix-mean).
 
 ## ✨ Most recent additions
 

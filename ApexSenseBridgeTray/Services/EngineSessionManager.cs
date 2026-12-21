@@ -464,6 +464,11 @@ namespace ApexSenseBridgeTray.Services
                     return false;
                 }
 
+                // The CLI uses the legacy fallback values. Once the engine has
+                // verified the connected model, publish its own touchpad
+                // settings (and the per-game calibration) via live tuning.
+                ApplyLiveTuning(settings);
+
                 try
                 {
                     if (session.ProcessId != 0)

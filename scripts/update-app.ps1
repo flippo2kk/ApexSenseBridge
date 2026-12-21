@@ -28,10 +28,10 @@ function Test-SetupProductName($ProductName) {
     return (ConvertTo-VersionField $ProductName) -eq "ApexSenseBridge"
 }
 
-$repo = "ReynArts/ApexSenseBridge"
+$repo = "flippo2kk/ApexSenseBridge-Extended"
 $apiUrl = "https://api.github.com/repos/$repo/releases/latest"
 
-Write-Host "=== ApexSenseBridge Updater ===" -ForegroundColor Cyan
+Write-Host "=== ApexSenseBridge Extended Updater ===" -ForegroundColor Cyan
 
 # 1. Detect currently installed version
 $installedVersion = "0.0.0"
@@ -87,12 +87,12 @@ $isNewer = (Compare-SemVer $latestTag $installedVersion) -gt 0
 
 if (-not $isNewer -and -not $Force) {
     Write-Host ""
-    Write-Host "[OK] ApexSenseBridge is already up to date (v$installedVersion)." -ForegroundColor Green
+    Write-Host "[OK] ApexSenseBridge Extended is already up to date (v$installedVersion)." -ForegroundColor Green
     exit 0
 }
 
 Write-Host ""
-Write-Host "A new version of ApexSenseBridge is available: v$latestTag" -ForegroundColor Yellow
+    Write-Host "A new version of ApexSenseBridge Extended is available: v$latestTag" -ForegroundColor Yellow
 
 if ($CheckOnly) {
     Write-Host "Release URL: $releaseUrl"
@@ -102,7 +102,7 @@ if ($CheckOnly) {
 # 4. Find installer asset in the release
 $installerAsset = $release.assets | Where-Object {
     $_.name -eq "ApexSenseBridge-Setup.exe" -and
-    $_.browser_download_url -match '^https://github\.com/ReynArts/ApexSenseBridge/releases/download/'
+    $_.browser_download_url -match '^https://github\.com/flippo2kk/ApexSenseBridge-Extended/releases/download/'
 } | Select-Object -First 1
 
 if (-not $installerAsset) {
