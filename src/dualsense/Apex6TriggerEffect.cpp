@@ -937,7 +937,13 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
                                  static_cast<double>(kAxisRange) / 100.0;
             const double start = (std::clamp)(effect.custom.startPercent, 0.0, 100.0) *
                                  static_cast<double>(kAxisRange) / 100.0;
-            envelope.amplitude = current >= start && current < click
+            // "End vibration" at 100% must include the fully pressed position
+            // (255): otherwise the band switches off exactly when the trigger
+            // bottoms out. A band ending below 100% still stops before the end.
+            const bool insideBand = current >= start &&
+                (current < click ||
+                 (click >= static_cast<double>(kAxisRange) && current <= static_cast<double>(kAxisRange)));
+            envelope.amplitude = insideBand
                 ? (std::max)(0.0, effect.custom.mediumDrive) : 0.0;
             envelope.continuous = true;
             if (effect.custom.frequency > 0.0) {
@@ -1052,7 +1058,10 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
                 startBurst(state, apex6KickdownClickShapeForId(snapShape),
                            static_cast<unsigned>((std::clamp)(snapDrive, 0.0, 255.0)));
             }
-            if (state.armed && current < end && end > start) {
+            const bool insideDraw = end > start &&
+                (current < end ||
+                 (end >= static_cast<double>(kAxisRange) && current <= static_cast<double>(kAxisRange)));
+            if (state.armed && insideDraw) {
                 const double draw = (std::clamp)(
                     (current - start) / (end - start), 0.0, 1.0);
                 envelope.amplitude = (std::max)(0.0, custom.mediumDrive) *

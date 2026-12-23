@@ -1468,6 +1468,45 @@ void testCustomTriggerProfileKickdown() {
 
 
 
+void testCustomTriggerBandAtFullPress() {
+    using namespace asb::dualsense;
+    Apex6TriggerCustomProfile profile{};
+    profile.mode = 0x21;
+    profile.customization.startPercent = 60.0;
+    profile.customization.clickPercent = 100.0;
+    profile.customization.mediumDrive = 24.0;
+    profile.customization.frequency = 85.0;
+    profile.customization.effectsSpecified = true;
+    const auto band = makeApex6CustomTriggerProfileEffect(profile);
+    assert(band.type == Apex6TriggerType::Feedback && band.custom.enabled);
+    const int nearFull = settledPeak(band, 250);
+    const int atFull = settledPeak(band, 255);
+    assert(nearFull >= 20 && nearFull <= 28);
+    assert(atFull >= 20 && atFull <= 28);
+    assert(atFull * 10 >= nearFull * 8);
+    assert(settledPeak(band, 5) == 0);
+
+    // A band whose "end vibration" is below 100% still stops before the end.
+    auto shorter = profile;
+    shorter.customization.clickPercent = 90.0;
+    const auto shortBand = makeApex6CustomTriggerProfileEffect(shorter);
+    assert(settledPeak(shortBand, 225) > 0);
+    assert(settledPeak(shortBand, 255) == 0);
+
+    // Bow draw (braking) must not drop its band at the fully pressed stop.
+    Apex6TriggerCustomProfile bow{};
+    bow.mode = 0x22;
+    bow.customization.startPercent = 60.0;
+    bow.customization.clickPercent = 100.0;
+    bow.customization.mediumDrive = 24.0;
+    bow.customization.clickDrive = 0.0;
+    bow.customization.frequency = 85.0;
+    const auto bowBand = makeApex6CustomTriggerProfileEffect(bow);
+    assert(bowBand.type == Apex6TriggerType::Bow && bowBand.custom.enabled);
+    assert(settledPeak(bowBand, 250) > 0);
+    assert(settledPeak(bowBand, 255) > 0);
+}
+
 void testCustomTriggerMultiEffectProfile() {
     using namespace asb::dualsense;
     const auto path = std::filesystem::current_path() /
@@ -3040,6 +3079,7 @@ int main() {
     testVibrationStartPlaysADetent();
     testSingleZoneFeedbackUsesGameZone();
     testCustomTriggerProfileKickdown();
+    testCustomTriggerBandAtFullPress();
     testCustomTriggerMultiEffectProfile();
     testDiagnosticEffectsDecodeAsNativeEffects();
     testDiagnosticSweepPosition();

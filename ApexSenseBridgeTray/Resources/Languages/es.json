@@ -529,6 +529,7 @@
   "Loc_TriggerStudioNotActive": "The bridge is not active. Enable Force continuous activation first, then start recording.",
   "Loc_TriggerStudioNoEvents": "No trigger effects were recorded. Make sure the bridge was started by this version and the trigger was pressed in the game.",
   "Loc_TriggerStudioRecordedFormat": "Recorded effects: {0}",
+  "Loc_TriggerStudioRecordedMultiStageHint": "One trigger side can receive several different game effects (for example braking stages); they are not duplicates and are recorded separately.",
   "Loc_TriggerStudioSelectEffect": "Select a recorded effect to tune it.",
   "Loc_TriggerStudioOccurrencesFormat": "triggered {0}×",
   "Loc_TriggerStudioRawEffect": "Raw effect",

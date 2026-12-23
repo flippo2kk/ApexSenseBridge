@@ -965,8 +965,16 @@ namespace ApexSenseBridgeTray
                 UpdateRecordButtons();
                 return;
             }
-            SetRecordStatus(string.Format(
-                LocalizationManager.Get("Loc_TriggerStudioRecordedFormat"), recordedEffects.Count));
+            string recordedMessage = string.Format(
+                LocalizationManager.Get("Loc_TriggerStudioRecordedFormat"), recordedEffects.Count);
+            if (recordedEffects
+                .GroupBy(effect => effect.Side ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .Any(group => group.Count() > 1))
+            {
+                recordedMessage += " " + LocalizationManager.Get(
+                    "Loc_TriggerStudioRecordedMultiStageHint");
+            }
+            SetRecordStatus(recordedMessage);
             var preferred = recordedEffects.FirstOrDefault(item => item.IsLocalizedFeedback)
                             ?? recordedEffects.FirstOrDefault(item => item.IsFeedback)
                             ?? recordedEffects.First();

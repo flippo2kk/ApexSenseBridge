@@ -529,6 +529,7 @@
   "Loc_TriggerStudioNotActive": "Мост не активен. Сначала включите «Принудительную постоянную активацию», затем начните запись.",
   "Loc_TriggerStudioNoEvents": "Триггерные эффекты не записаны. Убедитесь, что мост запущен этой версией и триггер нажимался в игре.",
   "Loc_TriggerStudioRecordedFormat": "Записано эффектов: {0}",
+  "Loc_TriggerStudioRecordedMultiStageHint": "На одну сторону игра может присылать несколько разных эффектов (например, ступени торможения) — это не дубли, они записаны отдельно.",
   "Loc_TriggerStudioSelectEffect": "Выберите записанный эффект для настройки.",
   "Loc_TriggerStudioOccurrencesFormat": "нажатий: {0}",
   "Loc_TriggerStudioRawEffect": "Исходный эффект",

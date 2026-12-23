@@ -780,6 +780,19 @@ part of upstream 1.2.0.
     400–800% for resistance/braking. Preview uses the value immediately; for
     the game, save the profile and restart the bridge to reload trigger
     profiles. `vibration_boost=` is stored in `trigger_profiles.ini`.
+    **Vibration stops when the trigger is pressed all the way (end at 100%).**
+    Fixed in 1.2.5: the band's upper bound at 100% now includes the fully
+    pressed position (255) for Feedback and Bow draw; an explicit end below
+    100% still stops earlier. Use the updated engine for preview and restart
+    the bridge for the game.
+    **Recording braking on the left trigger gives two left effects.** The
+    game sends two distinct Feedback effects: an initial stage (zones 7–9,
+    strength 2) and a full-brake stage (zones 6–9, strength 3), then returns
+    to the first. They are not duplicates: the recorder keeps distinct
+    side+mode+mask+packed keys separate. A right-trigger entry appears too if
+    the gas trigger was pressed during recording. The status now says that
+    several effects on one side are stages, not duplicates; delete the
+    unneeded stage or play both in the timeline.
 12. **RGB lightbar is dim or changes slowly.** The Tray's **Lightbar
     brightness** slider (0–100%, default 100%) is now the actual LED brightness;
     the value saved in Space Station is still shown in the summary but no
