@@ -180,6 +180,11 @@ struct Apex6KickdownCustomization {
     std::uint8_t shape = 0;
     std::vector<Apex6CustomEffect> effects;
     bool effectsSpecified = false;
+    // Per-profile "Vibration boost" from the Trigger Effect Studio (1.0 = 100%).
+    // Multiplies the generated band/click drives so continuous resistance or
+    // braking vibration can be made as audible as weapon bursts, without
+    // changing the trigger positions or the trigger-strength setting.
+    double vibrationBoost = 1.0;
     bool restoreNative = false;
 
     bool operator==(const Apex6KickdownCustomization&) const = default;

@@ -543,6 +543,8 @@
   "Loc_TriggerStudioMedium": "Средняя вибрация, %",
   "Loc_TriggerStudioBurst": "Сила щелчка, %",
   "Loc_TriggerStudioFrequency": "Частота вибрации, Гц",
+"Loc_TriggerStudioVibrationBoost": "Усиление вибрации",
+  "Loc_TriggerStudioVibrationBoostHint": "Усиливает вибрацию этого профиля: среднюю полосу сопротивления/торможения и щелчки. 100% — как раньше; увеличьте, если сопротивление или торможение ощущаются слабее выстрелов.",
   "Loc_TriggerStudioShape": "Характер щелчка",
   "Loc_TriggerStudioShape0": "Кнопка (тик + ток)",
   "Loc_TriggerStudioShape1": "Выстрел",

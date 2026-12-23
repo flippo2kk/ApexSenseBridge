@@ -359,6 +359,10 @@ namespace ApexSenseBridgeTray.Services
         public int StartPercent = 65;
         public int ClickPercent = 80;
         public int MediumPercent = 100;
+        // Per-profile vibration master gain (100..1000%, default 100%).
+        // Written as vibration_boost and applied by the engine on top of the
+        // medium band and click drives, without moving trigger positions.
+        public int VibrationBoostPercent = 100;
         public int Frequency = 85;
         public List<TriggerEffectItem> Effects = new List<TriggerEffectItem>();
 
@@ -402,6 +406,7 @@ namespace ApexSenseBridgeTray.Services
             builder.AppendLine("start=" + StartPercent.ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("click=" + ClickPercent.ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("medium=" + MediumPercent.ToString(CultureInfo.InvariantCulture));
+            builder.AppendLine("vibration_boost=" + VibrationBoostPercent.ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("burst=" + (first != null ? first.StrengthPercent : 0).ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("shape=" + TriggerEffectPreset.IniNameFor(first != null ? first.Shape : 0));
             builder.AppendLine("frequency=" + Frequency.ToString(CultureInfo.InvariantCulture));
@@ -542,6 +547,10 @@ namespace ApexSenseBridgeTray.Services
                             break;
                         case "medium":
                             current.MediumPercent = ParseInt(value, 0, 300, 100);
+                            break;
+                        case "vibration_boost":
+                        case "vibration_gain":
+                            current.VibrationBoostPercent = ParseInt(value, 100, 1000, 100);
                             break;
                         case "frequency":
                             current.Frequency = ParseInt(value, 1, 255, 85);

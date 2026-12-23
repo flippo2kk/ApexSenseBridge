@@ -616,6 +616,7 @@ namespace ApexSenseBridgeTray
                 StartPercent = 100,
                 ClickPercent = 1,
                 MediumPercent = 0,
+                VibrationBoostPercent = 100,
                 Frequency = 85,
                 Effects = new List<TriggerEffectItem>()
             };
@@ -645,6 +646,8 @@ namespace ApexSenseBridgeTray
                     }
                     merged.MediumPercent = Math.Max(merged.MediumPercent,
                         Clamp((int)Math.Round(equivalent), 0, 300));
+                    merged.VibrationBoostPercent = Math.Max(merged.VibrationBoostPercent,
+                        Clamp(profile.VibrationBoostPercent, 100, 1000));
                     if (entry.Effect.Mode == 0x26 || entry.Effect.Mode == 0x22)
                         merged.Frequency = profile.Frequency;
                 }
@@ -1400,6 +1403,7 @@ namespace ApexSenseBridgeTray
                 if (SliderStart.Value >= SliderEnd.Value)
                     SliderStart.Value = Math.Max(0, SliderEnd.Value - 1);
                 SliderMedium.Value = weapon ? 0 : Clamp(profile.MediumPercent, 0, 300);
+                SliderVibrationBoost.Value = Clamp(profile.VibrationBoostPercent, 100, 1000);
                 SliderFrequency.Value = weapon ? 85 : Clamp(profile.Frequency, 1, 180);
                 effectItems = new List<TriggerEffectItem>();
                 if (profile.Effects != null)
@@ -1470,6 +1474,7 @@ namespace ApexSenseBridgeTray
             TxtStartValue.Text = ((int)Math.Round(SliderStart.Value)).ToString(CultureInfo.InvariantCulture) + "%";
             TxtEndValue.Text = ((int)Math.Round(SliderEnd.Value)).ToString(CultureInfo.InvariantCulture) + "%";
             TxtMediumValue.Text = ((int)Math.Round(SliderMedium.Value)).ToString(CultureInfo.InvariantCulture) + "%";
+            TxtVibrationBoostValue.Text = ((int)Math.Round(SliderVibrationBoost.Value)).ToString(CultureInfo.InvariantCulture) + "%";
             TxtFrequencyValue.Text = ((int)Math.Round(SliderFrequency.Value)).ToString(CultureInfo.InvariantCulture) + " Hz";
         }
 
@@ -1682,6 +1687,7 @@ namespace ApexSenseBridgeTray
 
         private void ApplyBandFields(TriggerKickdownProfile profile)
         {
+            profile.VibrationBoostPercent = Clamp((int)Math.Round(SliderVibrationBoost.Value), 100, 1000);
             if (profile.Mode == 0x25)
             {
                 profile.StartPercent = 0;

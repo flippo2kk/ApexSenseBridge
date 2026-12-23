@@ -548,7 +548,8 @@
                                                Style="{StaticResource StudioSmallText}" VerticalAlignment="Center"/>
                                 </Grid>
 
-                                <Grid x:Name="BandPanel" Grid.Row="1">
+                                <StackPanel Grid.Row="1">
+                                <Grid x:Name="BandPanel" Margin="0,0,0,2">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="205"/>
                                         <ColumnDefinition Width="*"/>
@@ -592,7 +593,25 @@
                                             ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="TxtFrequencyValue" Grid.Row="3" Grid.Column="2" Text="85 Hz"
                                                Style="{StaticResource StudioValueLabel}"/>
+
                                 </Grid>
+                                <Grid x:Name="VibrationBoostPanel" Margin="0,2,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="205"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="62"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioVibrationBoost}"
+                                               Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"
+                                               ToolTip="{DynamicResource Loc_TriggerStudioVibrationBoostHint}"/>
+                                    <Slider x:Name="SliderVibrationBoost" Grid.Column="1" Style="{StaticResource EffectSlider}"
+                                            Minimum="100" Maximum="1000" TickFrequency="25" IsSnapToTickEnabled="True"
+                                            ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"
+                                            ToolTip="{DynamicResource Loc_TriggerStudioVibrationBoostHint}"/>
+                                    <TextBlock x:Name="TxtVibrationBoostValue" Grid.Column="2" Text="100%"
+                                               Style="{StaticResource StudioValueLabel}"/>
+                                </Grid>
+                                </StackPanel>
 
                                 <StackPanel Grid.Row="2" Margin="0,6,0,0">
                                     <DockPanel Margin="0,0,0,4">

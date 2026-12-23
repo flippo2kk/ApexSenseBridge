@@ -543,6 +543,8 @@
   "Loc_TriggerStudioMedium": "Medium vibration, %",
   "Loc_TriggerStudioBurst": "Click strength, %",
   "Loc_TriggerStudioFrequency": "Vibration frequency, Hz",
+"Loc_TriggerStudioVibrationBoost": "Vibration boost",
+  "Loc_TriggerStudioVibrationBoostHint": "Boosts this profile's vibration: the continuous resistance/braking band and clicks. 100% is unchanged; raise it when resistance or braking feels weaker than weapon shots.",
   "Loc_TriggerStudioShape": "Click character",
   "Loc_TriggerStudioShape0": "Button (tick + thock)",
   "Loc_TriggerStudioShape1": "Shot",

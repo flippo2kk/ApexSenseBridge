@@ -771,6 +771,15 @@ part of upstream 1.2.0.
     bridge for preview reconnects the physical controller immediately, even
     though the Studio window is in the foreground. Check `tray_detection.log`
     for `[TriggerStudio] Playback started: ... tuningGame=... strength=...`.
+    **Resistance or braking feels much weaker than weapon shots.** Custom
+    profiles have a per-profile **«Усиление вибрации» / Vibration boost**
+    slider (100–1000%, default 100%). A medium band of 80% is only drive 8 of
+    255, while a 200% click/burst already hits the actuator ceiling; the boost
+    multiplies the continuous band and click drives up to that ceiling without
+    moving the trigger band or changing the global trigger strength. Try
+    400–800% for resistance/braking. Preview uses the value immediately; for
+    the game, save the profile and restart the bridge to reload trigger
+    profiles. `vibration_boost=` is stored in `trigger_profiles.ini`.
 12. **RGB lightbar is dim or changes slowly.** The Tray's **Lightbar
     brightness** slider (0–100%, default 100%) is now the actual LED brightness;
     the value saved in Space Station is still shown in the summary but no
