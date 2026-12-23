@@ -553,6 +553,33 @@
 "Loc_TriggerStudioVibrationBoost": "Vibration boost",
   "Loc_TriggerStudioVibrationBoostHint": "Boost is a multiplier for medium vibration and clicks: 100% as configured, 1000% = x10. Frequencies below 85 Hz are rendered as 85 Hz carrier pulses: lower frequency pulses slower, not quieter.",
 
+  "Loc_TriggerStudioPresets": "Presets",
+
+
+  "Loc_TriggerStudioPresetsHint": "Presets from Controller Test: drag a preset onto the trigger timeline or double-click it to add. The strength level sets the intensity. Progressive resistance and bow draw add several vibration sections; weapon presets add clicks at the drop point (automatic weapons add several pulses).",
+
+
+
+  "Loc_TriggerStudioPresetChipHint": "Drag onto the timeline or double-click to add “{0}”.",
+
+
+
+
+  "Loc_TriggerStudioPresetAdded": "Preset “{0}” added.",
+
+
+
+
+
+  "Loc_TriggerStudioPresetNeedsFeedback": "This preset is available for Feedback profiles (resistance/braking) only.",
+
+
+
+
+
+
+  "Loc_TriggerStudioVibrationSegmentLimit": "Vibration section limit reached (16).",
+
   "Loc_TriggerStudioVibrationSegments": "Vibration sections",
 
   "Loc_TriggerStudioVibrationSegmentItemFormat": "{0}: {1}–{2}% · {3}% · {4} Hz",

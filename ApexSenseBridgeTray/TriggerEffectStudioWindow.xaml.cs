@@ -27,6 +27,72 @@ namespace ApexSenseBridgeTray
         public override string ToString() { return Text; }
     }
 
+    internal enum TriggerEditorPresetKind
+    {
+        Resistance,
+        Snap,
+        Pulsation,
+        Bow,
+        Weapon
+    }
+
+    // A preset chip in the Trigger Editor palette. Band presets expand into
+    // vibration sections; click presets expand into one or more click effects
+    // at the drop position (double-click uses the next free position).
+    internal sealed class TriggerEditorPreset
+    {
+        public string Id;
+        public string NameKey;
+        public TriggerEditorPresetKind Kind;
+        public int Shape;
+        public double Scale = 1.0;
+        public int Pulses = 1;
+        public int PulseStep = 3;
+        public bool IsWeapon;
+
+        public bool IsBandPreset
+        {
+            get
+            {
+                return Kind == TriggerEditorPresetKind.Resistance ||
+                       Kind == TriggerEditorPresetKind.Pulsation ||
+                       Kind == TriggerEditorPresetKind.Bow;
+            }
+        }
+    }
+
+    internal static class TriggerEditorPresets
+    {
+        // The four effect modes and twelve weapon presets from Controller Test.
+        public static readonly IReadOnlyList<TriggerEditorPreset> All = new[]
+        {
+            new TriggerEditorPreset { Id = "mode:resistance", NameKey = "Loc_TriggerModeResistance", Kind = TriggerEditorPresetKind.Resistance },
+            new TriggerEditorPreset { Id = "mode:snap", NameKey = "Loc_TriggerModeWeapon", Kind = TriggerEditorPresetKind.Snap, Shape = 7 },
+            new TriggerEditorPreset { Id = "mode:pulsation", NameKey = "Loc_TriggerModeVibration", Kind = TriggerEditorPresetKind.Pulsation },
+            new TriggerEditorPreset { Id = "mode:bow", NameKey = "Loc_TriggerModeBow", Kind = TriggerEditorPresetKind.Bow, Shape = 7 },
+            new TriggerEditorPreset { Id = "weapon:machinegun", NameKey = "Loc_TriggerPresetMachineGun", Kind = TriggerEditorPresetKind.Weapon, Shape = 4, Scale = 0.90, Pulses = 4, PulseStep = 2, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:rifle", NameKey = "Loc_TriggerPresetRifle", Kind = TriggerEditorPresetKind.Weapon, Shape = 1, Scale = 1.0, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:smg", NameKey = "Loc_TriggerPresetSubmachineGun", Kind = TriggerEditorPresetKind.Weapon, Shape = 4, Scale = 0.90, Pulses = 2, PulseStep = 4, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:lmg", NameKey = "Loc_TriggerPresetLightMachineGun", Kind = TriggerEditorPresetKind.Weapon, Shape = 5, Scale = 0.95, Pulses = 3, PulseStep = 4, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:pistol", NameKey = "Loc_TriggerPresetPistol", Kind = TriggerEditorPresetKind.Weapon, Shape = 4, Scale = 0.85, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:shotgun", NameKey = "Loc_TriggerPresetShotgun", Kind = TriggerEditorPresetKind.Weapon, Shape = 1, Scale = 1.20, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:sniperrifle", NameKey = "Loc_TriggerPresetSniperRifle", Kind = TriggerEditorPresetKind.Weapon, Shape = 7, Scale = 1.25, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:sword", NameKey = "Loc_TriggerPresetSword", Kind = TriggerEditorPresetKind.Weapon, Shape = 10, Scale = 1.0, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:blade", NameKey = "Loc_TriggerPresetBlade", Kind = TriggerEditorPresetKind.Weapon, Shape = 4, Scale = 0.90, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:dagger", NameKey = "Loc_TriggerPresetDagger", Kind = TriggerEditorPresetKind.Weapon, Shape = 2, Scale = 0.80, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:axe", NameKey = "Loc_TriggerPresetAxe", Kind = TriggerEditorPresetKind.Weapon, Shape = 5, Scale = 1.10, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:club", NameKey = "Loc_TriggerPresetClub", Kind = TriggerEditorPresetKind.Weapon, Shape = 8, Scale = 1.15, IsWeapon = true }
+        };
+
+        public static TriggerEditorPreset Find(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return null;
+            foreach (var preset in All)
+                if (string.Equals(preset.Id, id, StringComparison.OrdinalIgnoreCase)) return preset;
+            return null;
+        }
+    }
+
     internal sealed class TriggerTimelineEntry : INotifyPropertyChanged
     {
         private bool isSelected;
@@ -74,6 +140,12 @@ namespace ApexSenseBridgeTray
         private int timelineDragStartStart;
         private int timelineDragStartEnd;
         private bool timelineDragMoved;
+        private const string TriggerPresetDataFormat = "ApexSenseBridge.TriggerEditorPreset";
+        private static readonly int[] PresetClickStrengthPercent = { 60, 85, 110, 150 };
+        private static readonly int[] PresetMediumPercent = { 50, 80, 110, 150 };
+        private static readonly int[] PresetPulseFrequency = { 30, 45, 60, 80 };
+        private Point? presetDragStart;
+        private string presetDragId;
         private RecordedTriggerEffect selectedRecorded;
         private TriggerKickdownProfile selectedModified;
         private bool editingModified;
@@ -144,6 +216,7 @@ namespace ApexSenseBridgeTray
             presetNames = TriggerEffectPreset.All
                 .Select(preset => LocalizationManager.Get(preset.LocalizationKey))
                 .ToArray();
+            InitializePresetPalette();
 
             settings.TriggerStudioGameProcess =
                 TriggerGameDetector.NormalizeProcessName(settings.TriggerStudioGameProcess);
@@ -305,6 +378,7 @@ namespace ApexSenseBridgeTray
             BtnDelete.IsEnabled = EditorEditable && !Busy && HasSavedProfileForSelection;
             BtnAddEffect.IsEnabled = editable && effectItems.Count < 8;
             UpdateVibrationSegmentButtons();
+            UpdatePresetChipAvailability();
             ChkApplyBoth.IsEnabled = editable;
             TxtName.IsEnabled = editable;
             EffectList.IsHitTestVisible = !Busy;
@@ -1426,6 +1500,7 @@ namespace ApexSenseBridgeTray
             ChkApplyBoth.IsChecked = false;
             isLoading = false;
             UpdateTriggerTargetBadge();
+            if (PresetPopup != null) PresetPopup.IsOpen = false;
             effectItems = new List<TriggerEffectItem>();
             vibrationSegments = new List<TriggerVibrationSegment>();
             selectedVibrationSegmentIndex = 0;
@@ -1944,11 +2019,306 @@ namespace ApexSenseBridgeTray
             return Math.Max(minimum, Math.Min(maximum, value));
         }
 
+        // ---------- Trigger / weapon preset palette (Controller Test presets) ----------
+
+        private void InitializePresetPalette()
+        {
+            if (PresetModesPanel == null || PresetWeaponsPanel == null) return;
+            CboPresetLevel.Items.Clear();
+            CboPresetLevel.Items.Add(LocalizationManager.Get("Loc_Level1Soft"));
+            CboPresetLevel.Items.Add(LocalizationManager.Get("Loc_Level2Medium"));
+            CboPresetLevel.Items.Add(LocalizationManager.Get("Loc_Level3Strong"));
+            CboPresetLevel.Items.Add(LocalizationManager.Get("Loc_Level4Rigid"));
+            CboPresetLevel.SelectedIndex = 1;
+            PresetModesPanel.Children.Clear();
+            PresetWeaponsPanel.Children.Clear();
+            foreach (var preset in TriggerEditorPresets.All)
+            {
+                var name = LocalizationManager.Get(preset.NameKey);
+                var chip = new Button
+                {
+                    Content = name,
+                    Tag = preset.Id,
+                    Style = (Style)FindResource("BtnSecondary"),
+                    FontSize = 10.5,
+                    Padding = new Thickness(8, 4, 8, 4),
+                    Margin = new Thickness(0, 0, 5, 5),
+                    ToolTip = string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetChipHint"), name)
+                };
+                chip.PreviewMouseLeftButtonDown += OnPresetChipMouseDown;
+                chip.PreviewMouseMove += OnPresetChipMouseMove;
+                chip.PreviewMouseLeftButtonUp += OnPresetChipMouseUp;
+                if (preset.IsWeapon) PresetWeaponsPanel.Children.Add(chip);
+                else PresetModesPanel.Children.Add(chip);
+            }
+            UpdatePresetChipAvailability();
+        }
+
+        private void UpdatePresetChipAvailability()
+        {
+            if (PresetModesPanel == null || PresetWeaponsPanel == null) return;
+            var editable = EditorEditable && !Busy && HasEditorSelection && !isLoading;
+            foreach (var panel in new[] { PresetModesPanel, PresetWeaponsPanel })
+            {
+                foreach (var child in panel.Children)
+                {
+                    var chip = child as Button;
+                    if (chip == null) continue;
+                    var preset = TriggerEditorPresets.Find(chip.Tag as string);
+                    if (preset == null) continue;
+                    var allowed = editable && (!preset.IsBandPreset || SupportsVibrationSegments);
+                    chip.IsEnabled = allowed;
+                    chip.Opacity = allowed ? 1.0 : 0.45;
+                }
+            }
+            if (BtnPresets != null) BtnPresets.IsEnabled = EditorEditable && !Busy && HasEditorSelection;
+        }
+
+        private void OnPresetsClick(object sender, RoutedEventArgs e)
+        {
+            if (Busy || !EditorEditable) return;
+            UpdatePresetChipAvailability();
+            PresetPopup.IsOpen = !PresetPopup.IsOpen;
+        }
+
+        private void OnPresetChipMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (Busy || !EditorEditable) return;
+            var chip = sender as Button;
+            var id = chip != null ? chip.Tag as string : null;
+            if (string.IsNullOrEmpty(id)) return;
+            if (e.ClickCount == 2)
+            {
+                presetDragStart = null;
+                presetDragId = null;
+                AddTriggerPreset(id, null);
+                e.Handled = true;
+                return;
+            }
+            presetDragStart = e.GetPosition(this);
+            presetDragId = id;
+        }
+
+        private void OnPresetChipMouseMove(object sender, MouseEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                presetDragStart = null;
+                presetDragId = null;
+                return;
+            }
+            if (!presetDragStart.HasValue || string.IsNullOrEmpty(presetDragId)) return;
+            var current = e.GetPosition(this);
+            if (Math.Abs(current.X - presetDragStart.Value.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(current.Y - presetDragStart.Value.Y) < SystemParameters.MinimumVerticalDragDistance)
+                return;
+            var id = presetDragId;
+            presetDragStart = null;
+            presetDragId = null;
+            try
+            {
+                DragDrop.DoDragDrop((DependencyObject)sender,
+                    new DataObject(TriggerPresetDataFormat, id), DragDropEffects.Copy);
+            }
+            catch { }
+            e.Handled = true;
+        }
+
+        private void OnPresetChipMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            presetDragStart = null;
+            presetDragId = null;
+        }
+
+        private bool CanAddTriggerPreset
+        {
+            get
+            {
+                return EditorEditable && !Busy && !isLoading && HasEditorSelection && !playbackRunning;
+            }
+        }
+
+        private void OnTriggerTimelineDragOver(object sender, DragEventArgs e)
+        {
+            var accepted = CanAddTriggerPreset &&
+                           e.Data.GetDataPresent(TriggerPresetDataFormat);
+            e.Effects = accepted ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private void OnTriggerTimelineDrop(object sender, DragEventArgs e)
+        {
+            if (!CanAddTriggerPreset || !e.Data.GetDataPresent(TriggerPresetDataFormat)) return;
+            var id = e.Data.GetData(TriggerPresetDataFormat) as string;
+            if (string.IsNullOrEmpty(id)) return;
+            var position = e.GetPosition(TriggerBarCanvas);
+            var trackWidth = Math.Max(20.0, TriggerBarCanvas.ActualWidth - 10.0);
+            var percent = Clamp((int)Math.Round(position.X / trackWidth * 100.0), 1, 100);
+            AddTriggerPreset(id, percent);
+            e.Handled = true;
+        }
+
+        private int NextPresetEffectPosition()
+        {
+            if (IsWeaponEditor)
+            {
+                if (effectItems.Count == 0)
+                    return selectedRecorded != null
+                        ? Clamp(selectedRecorded.DefaultWeaponPositionPercent, 1, 100) : 50;
+                return Clamp(effectItems.Max(item => item.PositionPercent) + 10, 1, 100);
+            }
+            return effectItems.Count == 0
+                ? Clamp((int)Math.Round(SliderEnd.Value), 1, 100)
+                : Clamp(effectItems.Max(item => item.PositionPercent) + 10, 1, 100);
+        }
+
+        private int DefaultPresetBandStart(TriggerEditorPreset preset)
+        {
+            if (vibrationSegments.Count == 0)
+                return preset.Kind == TriggerEditorPresetKind.Bow ? 20 : 30;
+            var selected = vibrationSegments[Clamp(selectedVibrationSegmentIndex, 0,
+                vibrationSegments.Count - 1)];
+            var limit = preset.Kind == TriggerEditorPresetKind.Bow ? 75 : 90;
+            if (selected.EndPercent > 0 && selected.EndPercent <= limit && selected.EndPercent < 100)
+                return selected.EndPercent;
+            return preset.Kind == TriggerEditorPresetKind.Bow ? 20 : 30;
+        }
+
+        private void AddTriggerPreset(string id, int? dropPercent)
+        {
+            if (!CanAddTriggerPreset) return;
+            var preset = TriggerEditorPresets.Find(id);
+            if (preset == null) return;
+            var level = Clamp(CboPresetLevel.SelectedIndex, 0, 3);
+            var added = preset.IsBandPreset
+                ? AddBandPreset(preset, level, dropPercent)
+                : AddClickPreset(preset, level, dropPercent);
+            if (added <= 0) return;
+            editorDirty = true;
+            PresetPopup.IsOpen = false;
+            UpdateEditorEnabledState();
+            UpdateTriggerVisual();
+        }
+
+        private int AddClickPreset(TriggerEditorPreset preset, int level, int? dropPercent)
+        {
+            var span = Math.Max(0, (preset.Pulses - 1) * preset.PulseStep);
+            int basePosition;
+            if (dropPercent.HasValue)
+            {
+                basePosition = Clamp(dropPercent.Value, 1, Math.Max(1, 100 - span));
+            }
+            else
+            {
+                basePosition = NextPresetEffectPosition();
+                if (span > 0) basePosition = Clamp(basePosition, 1, 100 - span);
+            }
+            var strength = Clamp((int)Math.Round(
+                PresetClickStrengthPercent[level] * preset.Scale / 5.0) * 5, 5, 200);
+            var added = 0;
+            for (var pulse = 0; pulse < preset.Pulses; ++pulse)
+            {
+                if (effectItems.Count >= 8) break;
+                effectItems.Add(new TriggerEffectItem
+                {
+                    PositionPercent = Clamp(basePosition + pulse * preset.PulseStep, 1, 100),
+                    Shape = Clamp(preset.Shape, 0, 11),
+                    StrengthPercent = strength
+                });
+                ++added;
+            }
+            if (added == 0)
+            {
+                SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioEffectLimit"));
+                return 0;
+            }
+            effectItems = effectItems.OrderBy(item => item.PositionPercent)
+                .ThenBy(item => item.Shape).ToList();
+            BuildEffectRows();
+            SetEditorStatus(string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetAdded"),
+                LocalizationManager.Get(preset.NameKey)));
+            return added;
+        }
+
+        private int AddBandPreset(TriggerEditorPreset preset, int level, int? dropPercent)
+        {
+            var capacity = 16 - vibrationSegments.Count;
+            if (capacity <= 0)
+            {
+                SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioVibrationSegmentLimit"));
+                return 0;
+            }
+            var start = dropPercent.HasValue
+                ? Clamp(dropPercent.Value, 0, 99)
+                : DefaultPresetBandStart(preset);
+            start = Clamp(start, 0, 99);
+            var medium = PresetMediumPercent[level];
+            var created = new List<TriggerVibrationSegment>();
+            if (preset.Kind == TriggerEditorPresetKind.Pulsation)
+            {
+                created.Add(new TriggerVibrationSegment
+                {
+                    StartPercent = start,
+                    EndPercent = 100,
+                    MediumPercent = medium,
+                    Frequency = PresetPulseFrequency[level]
+                });
+            }
+            else
+            {
+                // Progressive resistance / bow draw: four rising sections.
+                var count = Math.Min(capacity, 4);
+                for (var step = 0; step < count; ++step)
+                {
+                    var sectionStart = (int)Math.Round(start + (100 - start) * (double)step / count);
+                    var sectionEnd = step == count - 1
+                        ? 100
+                        : (int)Math.Round(start + (100 - start) * (double)(step + 1) / count);
+                    if (sectionEnd <= sectionStart) sectionEnd = Math.Min(100, sectionStart + 1);
+                    if (sectionStart >= 100) { sectionStart = 99; sectionEnd = 100; }
+                    var factor = 0.40 + 0.60 * (step + 1) / count;
+                    created.Add(new TriggerVibrationSegment
+                    {
+                        StartPercent = sectionStart,
+                        EndPercent = sectionEnd,
+                        MediumPercent = Clamp((int)Math.Round(medium * factor / 5.0) * 5, 0, 300),
+                        Frequency = 85
+                    });
+                }
+            }
+            vibrationSegments.AddRange(created);
+            vibrationSegments = vibrationSegments
+                .OrderBy(segment => segment.StartPercent)
+                .ThenBy(segment => segment.EndPercent)
+                .ToList();
+            selectedVibrationSegmentIndex = Math.Max(0, vibrationSegments.IndexOf(created[0]));
+            RebuildVibrationSegmentSelector();
+            LoadSelectedVibrationSegmentIntoSliders();
+            UpdateVibrationSegmentButtons();
+            if (preset.Kind == TriggerEditorPresetKind.Bow && effectItems.Count < 8)
+            {
+                // The bow releases with one snap at full press.
+                effectItems.Add(new TriggerEffectItem
+                {
+                    PositionPercent = 100,
+                    Shape = 7,
+                    StrengthPercent = Clamp((int)Math.Round(
+                        PresetClickStrengthPercent[level] / 5.0) * 5, 5, 200)
+                });
+                effectItems = effectItems.OrderBy(item => item.PositionPercent).ToList();
+                BuildEffectRows();
+            }
+            SetEditorStatus(string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetAdded"),
+                LocalizationManager.Get(preset.NameKey)));
+            return created.Count;
+        }
+
         private void PopulateEditor(TriggerKickdownProfile profile)
         {
             isLoading = true;
             try
             {
+                if (PresetPopup != null) PresetPopup.IsOpen = false;
                 var weapon = profile.Mode == 0x25;
                 editorVibrationMode = profile.Mode;
                 BandPanel.Visibility = weapon ? Visibility.Collapsed : Visibility.Visible;
@@ -1980,6 +2350,7 @@ namespace ApexSenseBridgeTray
             }
             UpdateValueLabels();
             UpdateVibrationSegmentButtons();
+            UpdatePresetChipAvailability();
             UpdateTriggerVisual();
         }
 
