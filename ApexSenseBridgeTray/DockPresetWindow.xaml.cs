@@ -2537,6 +2537,12 @@ namespace ApexSenseBridgeTray
                         TxtStatus.Text = (string.IsNullOrWhiteSpace(error) ? output : error).Trim();
                         return;
                     }
+                    // Remember which preset (and which file content) the dock
+                    // is already showing. While this editor is open the bridge
+                    // dock sync must not overwrite it; when the editor closes it
+                    // can skip a redundant re-upload and let an animation keep
+                    // looping without a visible restart/flicker.
+                    DockProfileSyncService.RecordEditorPreview(selectedPreset + 1);
                     TxtStatus.Text = string.IsNullOrWhiteSpace(output)
                         ? L("Loc_DockPresetUploaded", "The preset is shown on the dock.")
                         : output.Trim();

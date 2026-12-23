@@ -482,11 +482,15 @@ APEX 6 Pro. Check, in order:
    preset shown. Standard presets are mapped to profiles 1–4 and «Выкл» by
    default, so a newly added custom preset is not shown until it is assigned or
    previewed with **Показать на доке**.
-8. The preset editor pauses the helper while it is open and restores the active
-   slot's preset when closed. **Показать на доке** uploads the saved selected
-   preset directly (`ApexSenseBridge.exe dock-show-preset <1..N>`) and can show
-   an unassigned preset temporarily. While a bridge session is active, the
-   engine's 4 s sync may redraw the active slot's preset after a preview.
+8. The preset editor pauses both the dock helper and the in-bridge dock sync
+   while it is open. **Показать на доке** uploads the saved selected preset
+   directly (`ApexSenseBridge.exe dock-show-preset <1..N>`) and can show an
+   unassigned preset temporarily. When the editor closes, a matching preview
+   receipt lets the sync skip a redundant upload if that preview already shows
+   the active slot's unchanged preset; a different previewed preset or a
+   changed preset file restores the active slot's preset normally. This keeps
+   an animated active preset from restarting/flickering after **Показать на
+   доке → Сохранить → Закрыть**.
 9. If `%LOCALAPPDATA%\ApexSenseBridge\dock_presets.bin` is missing or malformed,
    the helper and engine use the five built-in presets (digits 1–4 and the
    amber/red «Выкл» power symbol) and the editor rewrites the file from its

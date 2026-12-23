@@ -894,8 +894,12 @@ display is turned off. In the editor:
   assign it to the profile slot afterwards.
 - **Показать на доке** saves and uploads the selected preset immediately
   (including its animation); **Сохранить** writes the presets; **Закрыть**
-  returns to the active profile's assigned preset. The editor pauses the dock
-  helper while open and restores the active slot's preset when it closes.
+  returns to the active profile's assigned preset. The editor pauses both the
+  dock helper and the in-bridge dock sync while open. If **Показать на доке**
+  successfully showed the active profile's preset and the preset content has
+  not changed since, closing the editor keeps that preview on the dock without
+  re-uploading it, so an animated preset keeps looping without a restart or
+  flicker; otherwise the active slot's preset is restored when the editor closes.
   While the **wireless controller is charging** on the dock (and Space Station's
   **Дисплей батареи / Battery display** is enabled), the automatic dock sync
   pauses its uploads and does not touch the dock, so the dock's own charging
