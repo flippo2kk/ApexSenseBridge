@@ -51,44 +51,56 @@ namespace ApexSenseBridgeTray.Services
     public static class ReleaseHighlightsParser
     {
         private const int MaximumHighlights = 12;
-        private const string SectionPattern =
-            @"^\s{0,3}#{1,6}\s*(?:\d+[\.\)]\s*)?(?:Главное\s+в\s+обновлении|What['’]s\s+new|Release\s+highlights)\s*#*\s*$";
-        private const string HeadingHtmlPattern =
-            @"(?:Главное\s+в\s+обновлении|What['’]s\s+new|Release\s+highlights)";
-        private const string BulletPattern =
-            @"^(NEW|FIX)\s*!\s*[:\-–—]?\s*(.+)$";
+        private const string NewHeadingPattern = @"^(?:\u041d\u043e\u0432\u043e\u0435|New)$";
+        private const string FixHeadingPattern = @"^(?:\u0418\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f|\u0418\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043e|Fixes?|Fixed)$";
+        private const string PrefixHeadingPattern = @"^(?:\u0413\u043b\u0430\u0432\u043d\u043e\u0435\s+\u0432\s+\u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0438|What['\u2019]s\s+new|Release\s+highlights)$";
+        private const string BulletPrefixPattern = @"^\s*[-\u2022*]\s+";
+        private const string PrefixItemPattern = @"^(NEW|FIX)\s*!\s*[:\-\u2013\u2014]?\s*(.+)$";
 
+        // New GitHub template:
+        //   \u041d\u043e\u0432\u043e\u0435:
+        //   - item
+        //   \u0418\u0441\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f:
+        //   - item
+        // Legacy template (still supported): "## \u0413\u043b\u0430\u0432\u043d\u043e\u0435 \u0432 \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0438"
+        // followed by "- NEW! ..." / "- FIX! ...".
         public static List<ReleaseHighlight> ParseMarkdown(string markdown)
         {
             var result = new List<ReleaseHighlight>();
             if (string.IsNullOrWhiteSpace(markdown)) return result;
             var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-            var sectionStart = -1;
-            for (var index = 0; index < lines.Length; ++index)
+            var mode = 0; // 0 none, 1 new bullets, 2 fix bullets, 3 NEW!/FIX! prefixed bullets
+            foreach (var rawLine in lines)
             {
-                if (Regex.IsMatch(lines[index], SectionPattern,
-                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                var raw = rawLine.Trim();
+                if (raw.Length == 0) continue;
+                var isBullet = Regex.IsMatch(raw, BulletPrefixPattern);
+                if (!isBullet)
                 {
-                    sectionStart = index + 1;
-                    break;
+                    var name = CleanSectionName(raw);
+                    if (Regex.IsMatch(name, NewHeadingPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    { mode = 1; continue; }
+                    if (Regex.IsMatch(name, FixHeadingPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    { mode = 2; continue; }
+                    if (Regex.IsMatch(name, PrefixHeadingPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    { mode = 3; continue; }
+                    if (Regex.IsMatch(raw, @"^#{1,6}\s+")) mode = 0;
+                    else if (raw.EndsWith(":") && raw.Length < 80) mode = 0;
+                    continue;
                 }
-            }
-            if (sectionStart >= 0)
-            {
-                for (var index = sectionStart; index < lines.Length; ++index)
-                {
-                    if (Regex.IsMatch(lines[index], @"^\s{0,3}#{1,6}\s+")) break;
-                    TryAddLine(lines[index], result);
-                    if (result.Count >= MaximumHighlights) break;
-                }
+                if (mode == 1 || mode == 2)
+                    TryAddSectionBullet(raw, mode == 2 ? "FIX" : "NEW", result);
+                else if (mode == 3)
+                    TryAddPrefixedBullet(raw, result);
+                if (result.Count >= MaximumHighlights) break;
             }
             if (result.Count == 0)
             {
-                // Tolerate older/alternative releases where the NEW!/FIX!
-                // bullets are not grouped under a heading yet.
-                foreach (var line in lines)
+                // Tolerate freestanding NEW!/FIX! bullets without a recognised heading.
+                foreach (var rawLine in lines)
                 {
-                    TryAddLine(line, result);
+                    if (!Regex.IsMatch(rawLine, BulletPrefixPattern)) continue;
+                    TryAddPrefixedBullet(rawLine, result);
                     if (result.Count >= MaximumHighlights) break;
                 }
             }
@@ -105,65 +117,108 @@ namespace ApexSenseBridgeTray.Services
             var scopeLength = Math.Min(html.Length - scopeStart, 200000);
             var scope = html.Substring(scopeStart, scopeLength);
 
-            var heading = Regex.Match(scope, @"<h[1-6][^>]*>(.*?)</h[1-6]>",
+            var mode = 0; // 0 none, 1 new bullets, 2 fix bullets, 3 NEW!/FIX! prefixed bullets
+            var blocks = new Regex(@"<(h[1-6]|p|li)\b[^>]*>(.*?)</\1>",
                 RegexOptions.IgnoreCase | RegexOptions.Singleline);
-            while (heading.Success)
+            foreach (Match block in blocks.Matches(scope))
             {
-                var headingText = CleanText(heading.Groups[1].Value);
-                if (Regex.IsMatch(headingText, HeadingHtmlPattern,
-                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                var tag = block.Groups[1].Value.ToLowerInvariant();
+                var pieces = Regex.Split(block.Groups[2].Value, @"<br\s*/?>",
+                    RegexOptions.IgnoreCase);
+                foreach (var piece in pieces)
                 {
-                    var contentStart = heading.Index + heading.Length;
-                    var rest = scope.Substring(contentStart);
-                    var nextHeading = Regex.Match(rest, @"<h[1-6][^>]*>",
-                        RegexOptions.IgnoreCase);
-                    var sectionLength = nextHeading.Success
-                        ? nextHeading.Index : Math.Min(rest.Length, 30000);
-                    var section = rest.Substring(0, sectionLength);
-                    foreach (Match item in Regex.Matches(section,
-                        @"<(?:li|p)[^>]*>(.*?)</(?:li|p)>",
-                        RegexOptions.IgnoreCase | RegexOptions.Singleline))
+                    var text = CleanText(piece).Trim();
+                    if (text.Length == 0) continue;
+                    if (tag == "li")
                     {
-                        var plain = CleanText(item.Groups[1].Value);
-                        TryAddLine(plain, result);
-                        if (result.Count >= MaximumHighlights) break;
+                        if (mode == 1 || mode == 2)
+                            TryAddSectionBullet("- " + text, mode == 2 ? "FIX" : "NEW", result);
+                        else if (mode == 3)
+                            TryAddPrefixedBullet("- " + text, result);
+                        continue;
                     }
-                    break;
+                    var name = CleanSectionName(text);
+                    if (Regex.IsMatch(name, NewHeadingPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    { mode = 1; continue; }
+                    if (Regex.IsMatch(name, FixHeadingPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    { mode = 2; continue; }
+                    if (Regex.IsMatch(name, PrefixHeadingPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    { mode = 3; continue; }
+                    if (tag.StartsWith("h", StringComparison.Ordinal) ||
+                        (text.EndsWith(":") && text.Length < 80))
+                        mode = 0;
+                    if (mode != 0 && Regex.IsMatch(text, BulletPrefixPattern))
+                    {
+                        if (mode == 1 || mode == 2)
+                            TryAddSectionBullet(text, mode == 2 ? "FIX" : "NEW", result);
+                        else
+                            TryAddPrefixedBullet(text, result);
+                    }
                 }
-                heading = heading.NextMatch();
+                if (result.Count >= MaximumHighlights) break;
             }
             if (result.Count == 0)
             {
-                foreach (Match item in Regex.Matches(scope,
-                    @"<li[^>]*>(.*?)</li>",
+                foreach (Match item in Regex.Matches(scope, @"<li[^>]*>(.*?)</li>",
                     RegexOptions.IgnoreCase | RegexOptions.Singleline))
                 {
-                    TryAddLine(CleanText(item.Groups[1].Value), result);
+                    TryAddPrefixedBullet("- " + CleanText(item.Groups[1].Value), result);
                     if (result.Count >= MaximumHighlights) break;
                 }
             }
             return result;
         }
 
-        private static void TryAddLine(string rawLine, List<ReleaseHighlight> result)
+        private static void TryAddSectionBullet(string rawLine, string defaultKind,
+                                                List<ReleaseHighlight> result)
         {
-            if (result.Count >= MaximumHighlights || string.IsNullOrWhiteSpace(rawLine)) return;
-            var line = rawLine.Trim();
-            line = Regex.Replace(line, @"^\s*[-*•]\s+", string.Empty);
+            var line = Regex.Replace(rawLine.Trim(), BulletPrefixPattern, string.Empty).Trim();
+            var prefix = Regex.Match(line, PrefixItemPattern,
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            string kind;
+            string text;
+            if (prefix.Success)
+            {
+                kind = prefix.Groups[1].Value.ToUpperInvariant();
+                text = CleanText(prefix.Groups[2].Value);
+            }
+            else
+            {
+                kind = defaultKind;
+                text = CleanText(line);
+            }
+            AddHighlight(kind, text, result);
+        }
+
+        private static void TryAddPrefixedBullet(string rawLine, List<ReleaseHighlight> result)
+        {
+            var line = Regex.Replace(rawLine.Trim(), BulletPrefixPattern, string.Empty).Trim();
             line = line.Replace("**", string.Empty).Replace("__", string.Empty)
                 .Replace("`", string.Empty).Trim();
-            var match = Regex.Match(line, BulletPattern,
+            var prefix = Regex.Match(line, PrefixItemPattern,
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-            if (!match.Success) return;
-            var kind = match.Groups[1].Value.ToUpperInvariant();
-            var text = CleanText(match.Groups[2].Value);
-            if (text.Length == 0) return;
+            if (!prefix.Success) return;
+            var kind = prefix.Groups[1].Value.ToUpperInvariant();
+            AddHighlight(kind, CleanText(prefix.Groups[2].Value), result);
+        }
+
+        private static void AddHighlight(string kind, string text, List<ReleaseHighlight> result)
+        {
+            if (result.Count >= MaximumHighlights || string.IsNullOrWhiteSpace(text)) return;
             result.Add(new ReleaseHighlight
             {
                 Kind = kind,
                 Label = kind + "!",
-                Text = text
+                Text = text.Trim()
             });
+        }
+
+        private static string CleanSectionName(string rawLine)
+        {
+            var text = rawLine.Trim();
+            text = Regex.Replace(text, @"^#{1,6}\s*", string.Empty);
+            text = text.Trim('*', '_', '`', ' ');
+            return text.TrimEnd(':').Trim();
         }
 
         private static string CleanText(string value)

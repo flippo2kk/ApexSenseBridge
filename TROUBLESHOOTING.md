@@ -786,7 +786,10 @@ part of upstream 1.2.0.
     pick a section with the dropdown, edit start/end/medium/frequency with the
     sliders, and use «+ Участок» to append another (30–60% → adds 60–100%;
     from 60–100% → adds 30–60%). Up to 16 sections (16-colour palette; >4
-    sections show compact start–end labels). They are stored as
+    sections show compact start–end labels). Drag a section on the trigger
+    timeline: middle moves it keeping length, white edge handles change
+    start/end; "+ Section" copies the previous section's length (30–60 →
+    60–90, 60–100 → 20–60). They are stored as
     `vibration_segments=30:60:100:100;60:100:180:130` in
     `trigger_profiles.ini` (legacy single-band profiles have no key). The
     trigger bar and timeline show each section in its own colour; the boundary

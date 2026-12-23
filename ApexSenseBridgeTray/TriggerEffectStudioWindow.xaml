@@ -484,7 +484,12 @@
                             <Border x:Name="SingleVisualBorder" Grid.Row="1" Background="#0A1022" BorderBrush="{DynamicResource CardBorder}"
                                     BorderThickness="1" CornerRadius="10" Padding="10,6" Margin="0,0,0,8">
                                 <Canvas x:Name="TriggerBarCanvas" Height="118" SizeChanged="OnTriggerBarSizeChanged"
-                                        ClipToBounds="True"/>
+                                        Background="Transparent" ClipToBounds="True"
+                                        MouseLeftButtonDown="OnTriggerTimelineMouseDown"
+                                        MouseMove="OnTriggerTimelineMouseMove"
+                                        MouseLeftButtonUp="OnTriggerTimelineMouseUp"
+                                        MouseLeave="OnTriggerTimelineMouseLeave"
+                                        LostMouseCapture="OnTriggerTimelineLostMouseCapture"/>
                             </Border>
 
                             <Border x:Name="MultiTrackBorder" Grid.Row="1" Background="#0A1022"

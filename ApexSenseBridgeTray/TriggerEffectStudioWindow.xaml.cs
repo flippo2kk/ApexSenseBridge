@@ -66,6 +66,14 @@ namespace ApexSenseBridgeTray
         private int selectedVibrationSegmentIndex;
         private bool updatingVibrationSegments;
         private byte editorVibrationMode = 0x21;
+        private enum TimelineDragMode { None, Move, ResizeStart, ResizeEnd }
+        private TimelineDragMode timelineDragMode = TimelineDragMode.None;
+        private int timelineDragSegmentIndex = -1;
+        private Point timelineDragOrigin;
+        private double timelineDragTrackWidth = 1.0;
+        private int timelineDragStartStart;
+        private int timelineDragStartEnd;
+        private bool timelineDragMoved;
         private RecordedTriggerEffect selectedRecorded;
         private TriggerKickdownProfile selectedModified;
         private bool editingModified;
@@ -1660,16 +1668,35 @@ namespace ApexSenseBridgeTray
                 ? vibrationSegments[Clamp(selectedVibrationSegmentIndex, 0, vibrationSegments.Count - 1)]
                 : new TriggerVibrationSegment();
             int start, end;
-            if (previous.EndPercent < 99)
+            // Copy the previous section's length (start..end span), place the
+            // new section directly after it; if there is no room after, place
+            // an equally long section directly before it.
+            var length = Math.Max(1, previous.EndPercent - previous.StartPercent);
+            if (previous.EndPercent + length <= 100)
+            {
+                start = previous.EndPercent;
+                end = previous.EndPercent + length;
+            }
+            else if (previous.StartPercent - length >= 0)
+            {
+                start = previous.StartPercent - length;
+                end = previous.StartPercent;
+            }
+            else if (previous.EndPercent < 100)
             {
                 start = previous.EndPercent;
                 end = 100;
             }
+            else if (previous.StartPercent > 0)
+            {
+                start = 0;
+                end = previous.StartPercent;
+            }
             else
             {
-                end = Math.Max(1, Math.Min(100, previous.StartPercent));
-                start = Math.Max(0, end - 30);
-                if (end <= 0) { start = 60; end = 100; }
+                // A 0-100% section leaves no free room; create a 0-50% copy.
+                start = 0;
+                end = 50;
             }
             var created = new TriggerVibrationSegment
             {
@@ -1704,6 +1731,217 @@ namespace ApexSenseBridgeTray
             LoadSelectedVibrationSegmentIntoSliders();
             editorDirty = true;
             UpdateTriggerVisual();
+        }
+
+        // ---------- Dragging vibration sections on the trigger timeline ----------
+
+        private bool CanDragTimelineSegments
+        {
+            get
+            {
+                return SupportsVibrationSegments && EditorEditable && !Busy &&
+                       !playbackRunning && !isLoading && HasEditorSelection &&
+                       vibrationSegments.Count > 0;
+            }
+        }
+
+        private int HitTestTimelineSegment(Point point, double trackWidth,
+                                           out TimelineDragMode mode)
+        {
+            mode = TimelineDragMode.None;
+            if (point.Y < 27.0 || point.Y > 74.0) return -1;
+            var percent = ClampDouble(point.X / Math.Max(20.0, trackWidth) * 100.0, 0.0, 100.0);
+            var edgePercent = Math.Max(0.8, 8.0 / Math.Max(20.0, trackWidth) * 100.0);
+            Func<double, double, bool> nearStart = (value, start) =>
+                Math.Abs(value - start) <= edgePercent;
+            if (selectedVibrationSegmentIndex >= 0 &&
+                selectedVibrationSegmentIndex < vibrationSegments.Count)
+            {
+                var selected = vibrationSegments[selectedVibrationSegmentIndex];
+                if (Math.Abs(percent - selected.StartPercent) <= edgePercent)
+                {
+                    mode = TimelineDragMode.ResizeStart;
+                    return selectedVibrationSegmentIndex;
+                }
+                if (Math.Abs(percent - selected.EndPercent) <= edgePercent)
+                {
+                    mode = TimelineDragMode.ResizeEnd;
+                    return selectedVibrationSegmentIndex;
+                }
+            }
+            for (var index = vibrationSegments.Count - 1; index >= 0; --index)
+            {
+                var segment = vibrationSegments[index];
+                if (percent < segment.StartPercent - edgePercent ||
+                    percent > segment.EndPercent + edgePercent) continue;
+                var closeToStart = nearStart(percent, segment.StartPercent);
+                var closeToEnd = Math.Abs(percent - segment.EndPercent) <= edgePercent;
+                if (closeToStart && (!closeToEnd ||
+                    Math.Abs(percent - segment.StartPercent) <=
+                    Math.Abs(percent - segment.EndPercent)))
+                    mode = TimelineDragMode.ResizeStart;
+                else if (closeToEnd) mode = TimelineDragMode.ResizeEnd;
+                else mode = TimelineDragMode.Move;
+                return index;
+            }
+            return -1;
+        }
+
+        private void OnTriggerTimelineMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!CanDragTimelineSegments) return;
+            var position = e.GetPosition(TriggerBarCanvas);
+            var trackWidth = Math.Max(20.0, TriggerBarCanvas.ActualWidth - 10.0);
+            TimelineDragMode mode;
+            var hit = HitTestTimelineSegment(position, trackWidth, out mode);
+            if (hit < 0 || mode == TimelineDragMode.None) return;
+            if (hit != selectedVibrationSegmentIndex)
+            {
+                CaptureSlidersIntoSelectedSegment();
+                selectedVibrationSegmentIndex = hit;
+                updatingVibrationSegments = true;
+                try
+                {
+                    if (hit < CboVibrationSegments.Items.Count)
+                        CboVibrationSegments.SelectedIndex = hit;
+                }
+                finally
+                {
+                    updatingVibrationSegments = false;
+                }
+                LoadSelectedVibrationSegmentIntoSliders();
+            }
+            timelineDragMode = mode;
+            timelineDragSegmentIndex = hit;
+            timelineDragOrigin = position;
+            timelineDragTrackWidth = trackWidth;
+            timelineDragStartStart = vibrationSegments[hit].StartPercent;
+            timelineDragStartEnd = vibrationSegments[hit].EndPercent;
+            timelineDragMoved = false;
+            TriggerBarCanvas.CaptureMouse();
+            e.Handled = true;
+            UpdateTriggerVisual();
+        }
+
+        private void OnTriggerTimelineMouseMove(object sender, MouseEventArgs e)
+        {
+            if (timelineDragMode == TimelineDragMode.None)
+            {
+                if (!CanDragTimelineSegments)
+                {
+                    TriggerBarCanvas.Cursor = null;
+                    return;
+                }
+                var hover = e.GetPosition(TriggerBarCanvas);
+                var hoverWidth = Math.Max(20.0, TriggerBarCanvas.ActualWidth - 10.0);
+                TimelineDragMode hoverMode;
+                var hoverIndex = HitTestTimelineSegment(hover, hoverWidth, out hoverMode);
+                TriggerBarCanvas.Cursor = hoverIndex < 0 ? null :
+                    (hoverMode == TimelineDragMode.Move ? Cursors.SizeAll : Cursors.SizeWE);
+                return;
+            }
+            var position = e.GetPosition(TriggerBarCanvas);
+            var delta = (int)Math.Round((position.X - timelineDragOrigin.X) /
+                                        Math.Max(20.0, timelineDragTrackWidth) * 100.0);
+            if (!ApplyTimelineDragDelta(delta)) return;
+            e.Handled = true;
+        }
+
+        private bool ApplyTimelineDragDelta(int delta)
+        {
+            if (timelineDragMode == TimelineDragMode.None ||
+                timelineDragSegmentIndex < 0 ||
+                timelineDragSegmentIndex >= vibrationSegments.Count) return false;
+            var newStart = timelineDragStartStart;
+            var newEnd = timelineDragStartEnd;
+            switch (timelineDragMode)
+            {
+                case TimelineDragMode.Move:
+                    var shift = Clamp(delta, -timelineDragStartStart, 100 - timelineDragStartEnd);
+                    newStart = timelineDragStartStart + shift;
+                    newEnd = timelineDragStartEnd + shift;
+                    break;
+                case TimelineDragMode.ResizeStart:
+                    newStart = Clamp(timelineDragStartStart + delta, 0, timelineDragStartEnd - 1);
+                    break;
+                case TimelineDragMode.ResizeEnd:
+                    newEnd = Clamp(timelineDragStartEnd + delta, timelineDragStartStart + 1, 100);
+                    break;
+            }
+            var segment = vibrationSegments[timelineDragSegmentIndex];
+            if (segment.StartPercent == newStart && segment.EndPercent == newEnd) return false;
+            timelineDragMoved = true;
+            segment.StartPercent = newStart;
+            segment.EndPercent = newEnd;
+            isLoading = true;
+            try
+            {
+                SliderStart.Value = newStart;
+                SliderEnd.Value = newEnd;
+            }
+            finally
+            {
+                isLoading = false;
+            }
+            UpdateValueLabels();
+            RefreshSelectedVibrationSegmentText();
+            editorDirty = true;
+            UpdateTriggerVisual();
+            return true;
+        }
+
+        private void SortVibrationSegmentsKeepingSelected(int selectedIndex)
+        {
+            if (selectedIndex < 0 || selectedIndex >= vibrationSegments.Count) return;
+            var selected = vibrationSegments[selectedIndex];
+            vibrationSegments = vibrationSegments
+                .OrderBy(segment => segment.StartPercent)
+                .ThenBy(segment => segment.EndPercent)
+                .ToList();
+            selectedVibrationSegmentIndex = Math.Max(0, vibrationSegments.IndexOf(selected));
+            RebuildVibrationSegmentSelector();
+            LoadSelectedVibrationSegmentIntoSliders();
+        }
+
+        private void FinishTimelineDrag(bool releaseCapture)
+        {
+            if (timelineDragMode == TimelineDragMode.None) return;
+            var moved = timelineDragMoved;
+            var index = timelineDragSegmentIndex;
+            timelineDragMode = TimelineDragMode.None;
+            timelineDragSegmentIndex = -1;
+            timelineDragMoved = false;
+            if (releaseCapture && TriggerBarCanvas.IsMouseCaptured)
+                TriggerBarCanvas.ReleaseMouseCapture();
+            TriggerBarCanvas.Cursor = null;
+            if (moved)
+            {
+                SortVibrationSegmentsKeepingSelected(index);
+                editorDirty = true;
+                UpdateTriggerVisual();
+            }
+        }
+
+        private void OnTriggerTimelineMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (timelineDragMode == TimelineDragMode.None) return;
+            FinishTimelineDrag(true);
+            e.Handled = true;
+        }
+
+        private void OnTriggerTimelineLostMouseCapture(object sender, MouseEventArgs e)
+        {
+            FinishTimelineDrag(false);
+        }
+
+        private void OnTriggerTimelineMouseLeave(object sender, MouseEventArgs e)
+        {
+            if (timelineDragMode == TimelineDragMode.None) TriggerBarCanvas.Cursor = null;
+        }
+
+        private static double ClampDouble(double value, double minimum, double maximum)
+        {
+            return Math.Max(minimum, Math.Min(maximum, value));
         }
 
         private void PopulateEditor(TriggerKickdownProfile profile)
@@ -2650,6 +2888,40 @@ namespace ApexSenseBridgeTray
                         }
                     }
 
+                    if (!weaponMode && SupportsVibrationSegments &&
+                        selectedVibrationSegmentIndex >= 0 &&
+                        selectedVibrationSegmentIndex < bands.Count)
+                    {
+                        var selectedBand = bands[selectedVibrationSegmentIndex];
+                        var selectedLeft = trackWidth *
+                            Clamp(selectedBand.StartPercent, 0, 100) / 100.0;
+                        var selectedRight = trackWidth *
+                            Clamp(selectedBand.EndPercent, 0, 100) / 100.0;
+                        var selectionOutline = new Rectangle
+                        {
+                            Width = Math.Max(2.0, selectedRight - selectedLeft),
+                            Height = trackHeight, RadiusX = 8, RadiusY = 8,
+                            Fill = Brushes.Transparent,
+                            Stroke = TextBrush, StrokeThickness = 1.5
+                        };
+                        Canvas.SetLeft(selectionOutline, selectedLeft);
+                        Canvas.SetTop(selectionOutline, trackY);
+                        canvas.Children.Add(selectionOutline);
+                        foreach (var handleX in new[] { selectedLeft, selectedRight })
+                        {
+                            var grip = new Rectangle
+                            {
+                                Width = 5, Height = trackHeight + 8,
+                                RadiusX = 2.5, RadiusY = 2.5,
+                                Fill = TextBrush,
+                                Stroke = VibrationNumberBrush, StrokeThickness = 1
+                            };
+                            Canvas.SetLeft(grip, handleX - 2.5);
+                            Canvas.SetTop(grip, trackY - 4);
+                            canvas.Children.Add(grip);
+                        }
+                    }
+
                     var positions = (profile.Effects ?? new List<TriggerEffectItem>())
                         .Select(item => Clamp(item.PositionPercent, 1, 100))
                         .OrderBy(position => position)
@@ -2779,6 +3051,9 @@ namespace ApexSenseBridgeTray
                 };
                 canvas.Children.Add(rightLine);
             }
+            // Keep the timeline itself as the single mouse target so section
+            // click/drag and cursor updates work anywhere over the track.
+            foreach (UIElement child in canvas.Children) child.IsHitTestVisible = false;
             RefreshTracksIfNeeded();
         }
 

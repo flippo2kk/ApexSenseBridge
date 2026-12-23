@@ -83,14 +83,14 @@ namespace ApexSenseBridgeTray
                     ++count;
                     var isFix = string.Equals(highlight.Kind, "FIX", StringComparison.OrdinalIgnoreCase);
                     Brush accent = Freeze(isFix ? "#FACC15" : "#7DB7FF");
-                    Brush rowBackground = Freeze(isFix ? "#22F59E0B" : "#222F80FF");
                     Brush badgeBackground = Freeze(isFix ? "#38F59E0B" : "#3D2F80FF");
+                    Brush textBrush = Freeze("#EEF3FF");
                     var row = new Border
                     {
-                        Background = rowBackground,
-                        CornerRadius = new CornerRadius(6),
-                        Padding = new Thickness(8, 5, 8, 5),
-                        Margin = new Thickness(0, 0, 0, 5)
+                        Background = Brushes.Transparent,
+                        CornerRadius = new CornerRadius(0),
+                        Padding = new Thickness(0, 1, 0, 1),
+                        Margin = new Thickness(0, 0, 0, 6)
                     };
                     var grid = new Grid();
                     grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -116,7 +116,7 @@ namespace ApexSenseBridgeTray
                     var text = new TextBlock
                     {
                         Text = highlight.Text,
-                        Foreground = accent,
+                        Foreground = textBrush,
                         TextWrapping = TextWrapping.Wrap,
                         FontSize = 12.5,
                         LineHeight = 19,
@@ -154,7 +154,9 @@ namespace ApexSenseBridgeTray
                     break;
                 case UpdateDialogKind.Update:
                     accent = "#8DB7FF"; halo = "#331E6FE8";
-                    glyph = "M 4,12 A 8,8 0 0 1 20,12 M 20,5 L 20,12 L 13,12 M 20,12 A 8,8 0 0 1 4,12 M 4,19 L 4,12 L 11,12";
+                    // Clear download/install-update arrow instead of the old
+                    // ambiguous circular-arrows sign.
+                    glyph = "M 12,3 L 12,15 M 7,10 L 12,15 L 17,10 M 4,19 L 20,19";
                     break;
                 case UpdateDialogKind.Info:
                 default:
@@ -178,6 +180,15 @@ namespace ApexSenseBridgeTray
         {
             if (e.ButtonState != MouseButtonState.Pressed) return;
             try { DragMove(); } catch { }
+        }
+
+        private void OnHighlightsMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (HighlightsScroll.ScrollableHeight <= 0.0) return;
+            var amount = Math.Max(1.0, Math.Abs(e.Delta) / 3.0);
+            HighlightsScroll.ScrollToVerticalOffset(
+                HighlightsScroll.VerticalOffset - Math.Sign(e.Delta) * amount);
+            e.Handled = true;
         }
 
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
