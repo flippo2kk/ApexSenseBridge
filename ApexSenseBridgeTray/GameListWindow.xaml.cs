@@ -48,6 +48,7 @@ namespace ApexSenseBridgeTray
         private int selectedGameIndex = -1;
         private LearnedItemViewModel selectedLearnedItem;
         private GameItemViewModel selectedLearnedGame;
+        private bool ensuringCustomGameLearnings;
         private string pendingSelectNormalized = string.Empty;
         private string filterPreferredNormalized;
         private GameItemViewModel detailCoverViewModel;
@@ -1078,7 +1079,7 @@ namespace ApexSenseBridgeTray
 
         private void CycleGameFilter()
         {
-            var filters = new[] { RadAll, RadAdaptive, RadHaptic, RadExcluded };
+            var filters = new[] { RadAll, RadMyGames, RadAdaptive, RadHaptic, RadExcluded };
             int current = Array.FindIndex(filters, f => f != null && f.IsChecked == true);
             var next = filters[(current + 1) % filters.Length];
             if (next != null) next.IsChecked = true;
@@ -2404,6 +2405,7 @@ namespace ApexSenseBridgeTray
             bool filterAdaptive = RadAdaptive?.IsChecked == true;
             bool filterHaptic = RadHaptic?.IsChecked == true;
             bool filterExcluded = RadExcluded?.IsChecked == true;
+            bool filterMyGames = RadMyGames?.IsChecked == true;
 
             string preferred = filterPreferredNormalized;
             filterPreferredNormalized = null;
@@ -2415,10 +2417,17 @@ namespace ApexSenseBridgeTray
 
             var matching = allGameViewModels.Where(g =>
             {
-                if (filterExcluded && !g.IsExcluded) return false;
-                if (!filterExcluded && g.IsExcluded && RadAll?.IsChecked != true) return false;
-                if (filterAdaptive && !g.AdaptiveTriggers) return false;
-                if (filterHaptic && !g.HapticFeedback) return false;
+                if (filterMyGames)
+                {
+                    if (!g.IsCustom) return false;
+                }
+                else
+                {
+                    if (filterExcluded && !g.IsExcluded) return false;
+                    if (!filterExcluded && g.IsExcluded && RadAll?.IsChecked != true) return false;
+                    if (filterAdaptive && !g.AdaptiveTriggers) return false;
+                    if (filterHaptic && !g.HapticFeedback) return false;
+                }
 
                 if (!string.IsNullOrEmpty(query))
                 {
@@ -2426,7 +2435,12 @@ namespace ApexSenseBridgeTray
                            g.Normalized.ToLowerInvariant().Contains(query);
                 }
                 return true;
-            }).OrderBy(g => g.Title).ToList();
+            })
+            // "Мои игры" always lead the Certified games list; the rest follow
+            // alphabetically. The RadMyGames filter shows only this first group.
+            .OrderBy(g => g.IsCustom ? 0 : 1)
+            .ThenBy(g => g.Title)
+            .ToList();
 
             filteredGames.Clear();
             foreach (var item in matching)
@@ -2809,6 +2823,9 @@ namespace ApexSenseBridgeTray
             }
 
             settings.Save();
+            // Seed the Learned executables entry now, so the freshly added game
+            // is visible there immediately (and was persisted with its path).
+            LoadLearnedItems();
             // LoadGames consumes this so both the direct reload below and the
             // asynchronous GamesUpdated refresh keep the newly added row selected.
             pendingSelectNormalized = normalized;
@@ -3749,6 +3766,7 @@ namespace ApexSenseBridgeTray
 
         private void LoadLearnedItems()
         {
+            EnsureCustomGameLearnedBindings();
             allLearnedViewModels.Clear();
             var bindings = learningService?.GetBindings() ?? new List<LearnedExecutableBinding>();
 
@@ -3759,6 +3777,47 @@ namespace ApexSenseBridgeTray
 
             ApplyLearnedFilter();
             UpdateTabTitles();
+        }
+
+        // A custom game ("Своя игра") must also be visible in Learned executables
+        // right after it is added, not only after its first validated session.
+        // New custom games get their binding immediately in OnAddCustomGameClick.
+        // Existing custom games saved by an earlier 1.2.5 build lack that binding;
+        // seed it once and persist a per-game flag so a row the user deletes from
+        // Learned executables is not silently recreated on the next window open.
+        private void EnsureCustomGameLearnedBindings()
+        {
+            if (settings == null || learningService == null || ensuringCustomGameLearnings) return;
+            ensuringCustomGameLearnings = true;
+            bool settingsChanged = false;
+            try
+            {
+                var existingBindings = learningService.GetBindings();
+                foreach (var custom in settings.GetCustomGames())
+                {
+                    if (custom == null || custom.LearnedBindingSeeded ||
+                        string.IsNullOrWhiteSpace(custom.Executable)) continue;
+
+                    bool alreadyBound = existingBindings.Any(binding =>
+                        binding != null && PathsReferToSameFile(binding.Path, custom.Executable));
+                    bool bound = alreadyBound ||
+                        learningService.EnsureManualBinding(
+                            custom.Executable, custom.Title, custom.Normalized);
+                    if (bound && settings.MarkCustomGameLearnedBindingSeeded(custom.Normalized))
+                    {
+                        settingsChanged = true;
+                    }
+                }
+                if (settingsChanged) settings.Save();
+            }
+            catch
+            {
+                // Never let a learning-cache glitch hide the rest of the list.
+            }
+            finally
+            {
+                ensuringCustomGameLearnings = false;
+            }
         }
 
         private void ApplyLearnedFilter()
@@ -5003,8 +5062,13 @@ namespace ApexSenseBridgeTray
         public string GameTitle => !string.IsNullOrWhiteSpace(Binding.GameTitle) ? Binding.GameTitle : Binding.GameNormalized;
         public string Executable => Binding.Executable;
         public string Path => Binding.Path;
-        public string DetectionMethod => !string.IsNullOrWhiteSpace(Binding.DetectionMethod) ? Binding.DetectionMethod : LocalizationManager.Get("Loc_DetectionMethodAuto");
-        public string SessionsDisplay => LocalizationManager.Format(Binding.SuccessfulSessions > 1 ? "Loc_SessionCountPlural" : "Loc_SessionCountSingular", Binding.SuccessfulSessions);
+        public bool IsManualCustomBinding => ExecutableLearningService.IsManualCustomBinding(Binding);
+        public string DetectionMethod => IsManualCustomBinding
+            ? LocalizationManager.Get("Loc_DetectionMethodManual")
+            : (!string.IsNullOrWhiteSpace(Binding.DetectionMethod) ? Binding.DetectionMethod : LocalizationManager.Get("Loc_DetectionMethodAuto"));
+        public string SessionsDisplay => IsManualCustomBinding
+            ? LocalizationManager.Get("Loc_BadgeCustomGame")
+            : LocalizationManager.Format(Binding.SuccessfulSessions > 1 ? "Loc_SessionCountPlural" : "Loc_SessionCountSingular", Binding.SuccessfulSessions);
         public string LastSeenDisplay { get; private set; }
 
         private bool isSelected;

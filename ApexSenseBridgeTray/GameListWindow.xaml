@@ -548,6 +548,8 @@
                                     <WrapPanel Orientation="Horizontal">
                                         <RadioButton x:Name="RadAll" Content="{DynamicResource Loc_TabAll}" Style="{StaticResource FilterTabButton}"
                                                      IsChecked="True" Checked="OnFilterTabChanged"/>
+                                        <RadioButton x:Name="RadMyGames" Content="{DynamicResource Loc_TabMyGames}" Style="{StaticResource FilterTabButton}"
+                                                     Checked="OnFilterTabChanged"/>
                                         <RadioButton x:Name="RadAdaptive" Content="{DynamicResource Loc_TabTriggers}" Style="{StaticResource FilterTabButton}"
                                                      Checked="OnFilterTabChanged"/>
                                         <RadioButton x:Name="RadHaptic" Content="{DynamicResource Loc_TabHaptics}" Style="{StaticResource FilterTabButton}"

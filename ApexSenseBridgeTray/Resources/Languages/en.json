@@ -917,5 +917,7 @@
   "Loc_CustomGameDeleteConfirm": "Delete the custom game «{0}» and its settings?",
   "Loc_CustomGameDeleteTitle": "Delete custom game",
   "Loc_CustomGameExecuted": "Custom game is detected by its exact executable path.",
-  "Loc_LearnedDetailSettingsHint": "Settings from Learned executables apply to «{0}» and are shown in the Certified games tab."
+  "Loc_LearnedDetailSettingsHint": "Settings from Learned executables apply to «{0}» and are shown in the Certified games tab.",
+  "Loc_TabMyGames": "My games",
+  "Loc_DetectionMethodManual": "added manually"
 }

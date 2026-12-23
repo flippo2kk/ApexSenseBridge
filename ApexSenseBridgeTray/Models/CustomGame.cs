@@ -11,6 +11,11 @@ namespace ApexSenseBridgeTray.Models
         public string Normalized { get; set; }
         public string Executable { get; set; }
         public string CreatedUtc { get; set; }
+        // True once the automatic/manual learned-executable entry for this
+        // custom game has been created. One-time seeding for custom games that
+        // existed before the learned-file seeding feature avoids recreating a
+        // binding the user intentionally deleted from Learned executables.
+        public bool LearnedBindingSeeded { get; set; }
 
         public CustomGame()
         {
@@ -27,7 +32,8 @@ namespace ApexSenseBridgeTray.Models
                 Title = Title ?? string.Empty,
                 Normalized = Normalized ?? string.Empty,
                 Executable = Executable ?? string.Empty,
-                CreatedUtc = CreatedUtc ?? string.Empty
+                CreatedUtc = CreatedUtc ?? string.Empty,
+                LearnedBindingSeeded = LearnedBindingSeeded
             };
         }
 

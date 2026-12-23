@@ -102,8 +102,12 @@ try {
 
     # View cycles the certified-games filter.
     Call "CycleGameFilter"
+    if ((Get-Control "RadMyGames").IsChecked -ne $true) { throw "View did not advance the filter to My games" }
+    Call "CycleGameFilter"
     if ((Get-Control "RadAdaptive").IsChecked -ne $true) { throw "View did not advance the filter" }
-    Call "CycleGameFilter"; Call "CycleGameFilter"; Call "CycleGameFilter"
+    Call "CycleGameFilter"; Call "CycleGameFilter"
+    if ((Get-Control "RadExcluded").IsChecked -ne $true) { throw "View did not reach the Excluded filter" }
+    Call "CycleGameFilter"
     if ((Get-Control "RadAll").IsChecked -ne $true) { throw "Filter cycle did not wrap" }
     $count++
 

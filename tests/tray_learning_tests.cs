@@ -97,6 +97,7 @@ internal static class TrayLearningTests
             TestCustomGameActivationPolicy();
             TestProcessMonitorCustomGameResolution(testRoot);
             TestCustomGamesStartupWiring();
+            TestManualCustomGameBindings(testRoot);
             TestLearnedSettingsAndCustomGameUiContract();
             TestApex6Rate2kHzSetting();
             TestApex6Rate2kHzLocalization();
@@ -5679,6 +5680,7 @@ internal static class TrayLearningTests
                xaml.Contains("BtnAddCustomGameCertified") &&
                xaml.Contains("BtnAddCustomGameLearned") &&
                xaml.Contains("BadgeDetailCustom") &&
+               xaml.Contains("RadMyGames") &&
                xaml.Contains("IsDetailSelected"),
             "The Learned tab no longer shares the certified detail editor, or custom-game controls are missing.");
         Assert(code.Contains("AttachDetailPanelForTab") &&
@@ -5689,6 +5691,11 @@ internal static class TrayLearningTests
                code.Contains("ValidateCustomGameInput") &&
                code.Contains("OnDeleteCustomGameClick") &&
                code.Contains("TryGetCustomGameForExecutable") &&
+               code.Contains("EnsureCustomGameLearnedBindings") &&
+               code.Contains("EnsureManualBinding") &&
+               code.Contains("MarkCustomGameLearnedBindingSeeded") &&
+               code.Contains("RadMyGames") &&
+               code.Contains(".OrderBy(g => g.IsCustom ? 0 : 1)") &&
                code.Contains("Loc_LearnedDetailSettingsHint"),
             "Learned-file settings are not linked to the certified game view model or custom-game handlers are missing.");
         Assert(dialogXaml.Contains("TxtTitle") &&
@@ -5711,7 +5718,7 @@ internal static class TrayLearningTests
             "Loc_CustomGameDuplicateName", "Loc_CustomGameDuplicateExecutable",
             "Loc_BadgeCustomGame", "Loc_CustomGameDelete", "Loc_CustomGameDeleteConfirm",
             "Loc_CustomGameDeleteTitle", "Loc_CustomGameExecuted",
-            "Loc_LearnedDetailSettingsHint"
+            "Loc_LearnedDetailSettingsHint", "Loc_TabMyGames", "Loc_DetectionMethodManual"
         };
         foreach (var language in new[] { "en", "ru", "es", "fr", "ja", "ko", "pt", "vi", "zh" })
         {
@@ -5722,6 +5729,63 @@ internal static class TrayLearningTests
                 Assert(json.Contains("\"" + key + "\""),
                     "Language " + language + " is missing the 1.2.5 localization key " + key);
             }
+        }
+    }
+
+    private static void TestManualCustomGameBindings(string root)
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings();
+        var custom = new CustomGame
+        {
+            Title = "My Custom Game",
+            Normalized = CloudGameListService.Normalize("My Custom Game"),
+            Executable = @"D:\Games\Custom\MyCustom.exe"
+        };
+        Assert(settings.AddCustomGame(custom), "The custom game for the manual-binding test was rejected.");
+        Assert(!settings.GetCustomGames().Single().LearnedBindingSeeded,
+            "A freshly added custom game must start without the learned-binding seed flag.");
+        Assert(settings.MarkCustomGameLearnedBindingSeeded("mycustomgame"),
+            "The learned-binding seed flag was not set for the custom game.");
+        Assert(!settings.MarkCustomGameLearnedBindingSeeded("mycustomgame"),
+            "Setting the learned-binding seed flag twice must report no change.");
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.GetCustomGames().Single().LearnedBindingSeeded,
+            "The learned-binding seed flag did not survive the settings round-trip.");
+
+        var cachePath = Path.Combine(root, "manual-custom-learning.json");
+        var executable = Path.GetFullPath(@"D:\Games\Custom\MyCustom.exe");
+        using (var service = new ExecutableLearningService(cachePath, TimeSpan.Zero))
+        {
+            Assert(service.EnsureManualBinding(executable, "My Custom Game", "mycustomgame"),
+                "EnsureManualBinding did not create the learned row for the custom game.");
+            Assert(service.Count == 1, "The manual binding was not added exactly once.");
+            var binding = service.GetBindings().Single();
+            Assert(ExecutableLearningService.IsManualCustomBinding(binding) &&
+                   binding.Path == executable &&
+                   binding.Executable == "MyCustom.exe" &&
+                   binding.GameTitle == "My Custom Game" &&
+                   binding.GameNormalized == "mycustomgame" &&
+                   binding.SuccessfulSessions == 0,
+                "The manual custom-game binding had unexpected fields.");
+            Assert(service.EnsureManualBinding(executable, "My Custom Game", "mycustomgame") &&
+                   service.Count == 1,
+                "Repeating EnsureManualBinding duplicated or dropped the existing binding.");
+            Assert(!service.EnsureManualBinding(executable, "Other Game", "othergame"),
+                "EnsureManualBinding reassigned a binding owned by another game.");
+            Assert(!service.EnsureManualBinding(@"D:\Games\Custom\Bad.txt", "Bad", "bad"),
+                "EnsureManualBinding accepted a non-.exe path.");
+        }
+
+        using (var reloaded = new ExecutableLearningService(cachePath, TimeSpan.Zero))
+        {
+            reloaded.InitializeAsync();
+            WaitUntil(() => reloaded.Count == 1, TimeSpan.FromSeconds(2),
+                "The manual custom-game binding did not survive a cache reload.");
+            var binding = reloaded.GetBindings().Single();
+            Assert(ExecutableLearningService.IsManualCustomBinding(binding) &&
+                   binding.SuccessfulSessions == 0,
+                "A reloaded manual binding lost its marker or gained a fake session count.");
         }
     }
 

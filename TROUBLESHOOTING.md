@@ -147,9 +147,11 @@ Use **Add your own game** in Learned executables or Certified games to add a
 game that is not in the certified catalogue: enter a title and choose its
 `.exe` (the title can be suggested from the file). The game appears in
 **Certified games** with a **Custom game** badge and gets the same per-game
-settings. It is activated by its exact executable path, so launching that
-`.exe` starts and learns the game normally. **Delete custom game** removes the
-custom game and its saved per-game settings. Custom games are stored in
+settings. Custom games are listed **first** in Certified games, and the
+**My games** filter shows only them. It is activated by its exact executable
+path, and its executable appears in **Learned executables** right after
+adding the game. **Delete custom game** removes the custom game, its learned
+binding and its saved per-game settings. Custom games are stored in
 `%LOCALAPPDATA%\ApexSenseBridge\tray_settings.json` (`CustomGames`).
 
 ---

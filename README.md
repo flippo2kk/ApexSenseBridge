@@ -116,8 +116,11 @@ remains 1.2.4. Full notes are in [`RELEASE_NOTES_1.2.5.md`](RELEASE_NOTES_1.2.5.
   button in Learned executables (and in Certified games) opens a dialog for a
   game title and its `.exe`. The game appears in Certified games with a
   **Своя игра** (`Custom game`) badge, is detected by its exact executable path
-  and gets the same per-game settings panel. Custom games can be removed with
-  **Удалить свою игру**.
+  and gets the same per-game settings panel. Custom games are listed **first**
+  in Certified games, and the new **Мои игры** (`My games`) filter shows only
+  them. As soon as the game is added, its executable also appears in
+  **Изученные файлы** (`Learned executables`) as a manually added entry.
+  Custom games can be removed with **Удалить свою игру**.
 
 ## What's New in 1.2.4
 

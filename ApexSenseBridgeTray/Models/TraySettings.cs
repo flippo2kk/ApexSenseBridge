@@ -645,10 +645,37 @@ namespace ApexSenseBridgeTray.Models
                     Title = title,
                     Normalized = normalized,
                     Executable = executable,
-                    CreatedUtc = createdUtc
+                    CreatedUtc = createdUtc,
+                    LearnedBindingSeeded = game.LearnedBindingSeeded
                 });
                 return true;
             }
+        }
+
+        // Marks that the learned-executable entry for this custom game was
+        // seeded, so a binding the user later deletes is not recreated on every
+        // dashboard open. Returns true only when the flag actually changed.
+        public bool MarkCustomGameLearnedBindingSeeded(string normalized)
+        {
+            if (string.IsNullOrWhiteSpace(normalized)) return false;
+            var requested = normalized.Trim();
+            lock (this)
+            {
+                if (CustomGames == null) return false;
+                foreach (var game in CustomGames)
+                {
+                    if (game == null) continue;
+                    if (!string.Equals(game.Normalized, requested, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(CloudGameListService.Normalize(game.Title), requested, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    if (game.LearnedBindingSeeded) return false;
+                    game.LearnedBindingSeeded = true;
+                    return true;
+                }
+            }
+            return false;
         }
 
         public bool RemoveCustomGame(string normalized)
@@ -741,7 +768,8 @@ namespace ApexSenseBridgeTray.Models
                     Title = title,
                     Normalized = normalized,
                     Executable = executable,
-                    CreatedUtc = (source.CreatedUtc ?? string.Empty).Trim()
+                    CreatedUtc = (source.CreatedUtc ?? string.Empty).Trim(),
+                    LearnedBindingSeeded = source.LearnedBindingSeeded
                 });
             }
             return result;
