@@ -423,7 +423,7 @@
   "Loc_DefaultRgbColorHint": "Default lightbar color",
   "Loc_DefaultRgbChooseColor": "Change color…",
   "Loc_GameRgb": "Custom RGB color for this game",
-  "Loc_GameRgbHint": "Fixed lightbar color for this game: overrides the default color and the game's own color. Works in the bridge and without it. Color changes apply immediately, including while a bridge is running.",
+  "Loc_GameRgbHint": "Lightbar color for this game when it sends no RGB of its own or sends black. Overrides the default color; when the game transmits a color, the lightbar follows the game. Works in the bridge and without it. Color changes apply immediately, including while a bridge is running.",
   "Loc_GameRgbColor": "Game color",
   "Loc_GameRgbChooseColor": "Choose color…",
   "Loc_RgbColorWindowTitle": "RGB color picker",

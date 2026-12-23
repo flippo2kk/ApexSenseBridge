@@ -1557,7 +1557,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         const bool liveState = !options.lightbarStateFile.empty();
         const std::string description =
             options.lightbarGameColor
-                ? "DualSense lightbar fixed per-game color enabled (brightness "
+                ? "DualSense lightbar per-game fallback color enabled (brightness "
                 : options.syncLightbar
                       ? "DualSense lightbar RGB synchronization enabled (brightness "
                       : (options.lightbarDefaultColor || !liveState)
@@ -1569,8 +1569,11 @@ int commandBridgeTriggers(int argc, char** argv) {
             "%, Space Station stored " +
             std::to_string(lightbarBridge->storedBrightness()) + "%).";
         if (options.lightbarGameColor) {
-            lightbarStartupLine += " Per-game color " +
-                formatLightbarColorHex(*options.lightbarGameColor) + ".";
+            lightbarStartupLine += " Per-game fallback color " +
+                formatLightbarColorHex(*options.lightbarGameColor) +
+                (options.syncLightbar
+                     ? " (non-black game feedback overrides it)."
+                     : " (static).");
         }
         if (options.lightbarDefaultColor) {
             lightbarStartupLine += " Default color " +

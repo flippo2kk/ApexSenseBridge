@@ -43,7 +43,7 @@ struct BridgeCommandOptions {
     // Upper limit for the synchronized lightbar; the saved profile brightness
     // is kept when lower.
     unsigned int lightbarBrightnessPercent = 100;
-    // Optional fixed per-game lightbar override and fallback default color
+    // Optional per-game fallback lightbar color and fallback default color
     // (RRGGBB), applied only on verified RGB-capable controllers.
     std::optional<std::array<std::uint8_t, 3>> lightbarGameColor;
     std::optional<std::array<std::uint8_t, 3>> lightbarDefaultColor;

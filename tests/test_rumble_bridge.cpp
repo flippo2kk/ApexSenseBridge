@@ -503,8 +503,9 @@ void testLightbarColorPolicy() {
     }
 
     {
-        // A fixed per-game color wins over the fallback and ignores all
-        // DualSense feedback (including non-black and black).
+        // A per-game color overrides the default as the fallback, but
+        // non-black game feedback still drives the lightbar; black feedback
+        // returns to the per-game fallback (not the global default).
         auto* transport = new FakeTransport();
         asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
         std::string error;
@@ -515,20 +516,23 @@ void testLightbarColorPolicy() {
         assert(waitForLightbarWrites(lightbar, 1));
         assert((lightbarColor(*transport, lightbar) ==
                 std::array<std::uint8_t, 3>{7, 8, 9}));
-        const auto afterFixedWrite = lightbar.stats().writes;
+        const auto afterFallbackWrite = lightbar.stats().writes;
         DualSenseFeedback feedback{};
         feedback.hasLightbar = true;
         feedback.lightbarRed = 250;
         feedback.lightbarGreen = 240;
         feedback.lightbarBlue = 230;
         lightbar.handle(feedback);
+        assert(waitForLightbarWrites(lightbar, afterFallbackWrite + 1));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{250, 240, 230}));
+        assert(lightbar.stats().updates == 1);
         feedback.lightbarRed = 0;
         feedback.lightbarGreen = 0;
         feedback.lightbarBlue = 0;
         lightbar.handle(feedback);
-        std::this_thread::sleep_for(std::chrono::milliseconds(150));
-        assert(lightbar.stats().writes == afterFixedWrite);
-        assert(lightbar.stats().updates == 0);
+        assert(waitForLightbarWrites(lightbar, afterFallbackWrite + 2));
+        assert(lightbar.stats().updates == 2);
         assert((lightbarColor(*transport, lightbar) ==
                 std::array<std::uint8_t, 3>{7, 8, 9}));
         lightbar.restore();
@@ -650,23 +654,35 @@ void testLightbarLivePolicy() {
         assert(lightbar.stats().originalRestores == 0);
         assert(lightbar.stats().livePolicyUpdates == 1);
 
-        // The active per-game color is a fixed override: feedback is ignored.
+        // The active per-game color is a fallback, not a lock: non-black game
+        // feedback drives the lightbar even when it is configured.
         DualSenseFeedback feedback{};
         feedback.hasLightbar = true;
         feedback.lightbarRed = 200;
         feedback.lightbarGreen = 10;
         feedback.lightbarBlue = 20;
         lightbar.handle(feedback);
-        std::this_thread::sleep_for(std::chrono::milliseconds(150));
-        assert(lightbarColor(*transport, lightbar) == blue);
-        assert(lightbar.stats().writes == 1);
-        assert(lightbar.stats().updates == 0);
-
-        // Changing the live active game color applies without a restart.
-        state.write(livePolicyState(false, "112233", true, "00FF00"));
         assert(waitForWrites(lightbar, 2));
-        assert(lightbarColor(*transport, lightbar) == green);
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{200, 10, 20}));
         assert(lightbar.stats().writes == 2);
+        assert(lightbar.stats().updates == 1);
+
+        // Black feedback returns to the per-game fallback.
+        DualSenseFeedback blackForFallback{};
+        blackForFallback.hasLightbar = true;
+        lightbar.handle(blackForFallback);
+        assert(waitForWrites(lightbar, 3));
+        assert(lightbarColor(*transport, lightbar) == blue);
+        assert(lightbar.stats().writes == 3);
+        assert(lightbar.stats().updates == 2);
+
+        // Changing the live active game color applies to the fallback without
+        // a restart (the fallback is currently displayed).
+        state.write(livePolicyState(false, "112233", true, "00FF00"));
+        assert(waitForWrites(lightbar, 4));
+        assert(lightbarColor(*transport, lightbar) == green);
+        assert(lightbar.stats().writes == 4);
         assert(lightbar.stats().livePolicyUpdates == 2);
         assert(lightbar.stats().originalRestores == 0);
 
@@ -680,7 +696,7 @@ void testLightbarLivePolicy() {
         assert(transport->rgbConfig() == expectedBackup);
         assert(!lightbar.failed());
         const auto writesAfterRestore = lightbar.stats().writes;
-        assert(writesAfterRestore == 2);
+        assert(writesAfterRestore == 4);
         // No stale target is rewritten after the original lighting restore.
         std::this_thread::sleep_for(std::chrono::milliseconds(700));
         assert(lightbar.stats().writes == writesAfterRestore);

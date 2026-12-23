@@ -258,6 +258,14 @@ bool LightbarBridge::applyLiveStateLocked(const LightbarLiveState& state,
         // overwrite a game feedback color that is currently displayed.
         return true;
     }
+    // A per-game (or default) color is a fallback, not a lock: while the game
+    // is actively sending its own non-black RGB feedback, changing the
+    // fallback must not overwrite the color the game is transmitting. The new
+    // fallback takes effect on the next black/no-color feedback or after the
+    // game ends.
+    if (hasTarget_ && !protectTarget_ && !gameEnded) {
+        return true;
+    }
     const LightbarColor& color = gameColor_ ? *gameColor_ : *defaultColor_;
     targetRed_ = color.red;
     targetGreen_ = color.green;
@@ -382,27 +390,29 @@ void LightbarBridge::handle(const DualSenseFeedback& feedback) {
         // Live policy polling mutates gameColor_/defaultColor_ from the worker
         // thread, so fixed/static checks and fallback semantics are evaluated
         // under the same mutex.
-        if (!syncGameColors_ || gameColor_) {
+        if (!syncGameColors_) {
             return;
         }
         const int tolerance = apex6_ ? kApex6ColorTolerance : 3;
-        if (defaultColor_ && !nonBlack) {
+        const std::optional<LightbarColor>& fallback =
+            gameColor_ ? gameColor_ : defaultColor_;
+        if (fallback && !nonBlack) {
             // Black means the game is not currently supplying a lightbar
             // color (many games send black before their first color, or clear
-            // the bar when they do not support RGB at all). With a default
-            // enabled it is the fallback, including after an earlier game
-            // color. Disable the default to follow black feedback instead.
+            // the bar when they do not support RGB at all). A configured
+            // per-game color overrides the default as the fallback; without
+            // any fallback, black feedback is followed.
             protectTarget_ = true;
             if (hasTarget_ &&
-                std::abs(static_cast<int>(defaultColor_->red) - static_cast<int>(targetRed_)) < tolerance &&
-                std::abs(static_cast<int>(defaultColor_->green) - static_cast<int>(targetGreen_)) < tolerance &&
-                std::abs(static_cast<int>(defaultColor_->blue) - static_cast<int>(targetBlue_)) < tolerance) {
+                std::abs(static_cast<int>(fallback->red) - static_cast<int>(targetRed_)) < tolerance &&
+                std::abs(static_cast<int>(fallback->green) - static_cast<int>(targetGreen_)) < tolerance &&
+                std::abs(static_cast<int>(fallback->blue) - static_cast<int>(targetBlue_)) < tolerance) {
                 // The fallback is already shown; ignore repeated black feedback.
                 return;
             }
-            r = defaultColor_->red;
-            g = defaultColor_->green;
-            b = defaultColor_->blue;
+            r = fallback->red;
+            g = fallback->green;
+            b = fallback->blue;
         } else {
             protectTarget_ = false;
         }

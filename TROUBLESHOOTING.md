@@ -771,7 +771,7 @@ part of upstream 1.2.0.
 
     1.2.5 adds **RGB по умолчанию** (a fallback when a game sends no color or
     black; black always falls back to it while enabled, and it can be switched
-    off) and a per-game fixed **Свой цвет RGB для
+    off) and a per-game fallback **Свой цвет RGB для
     этой игры** in each game's detail panel. Both use the Lightbar brightness
     slider. They work during a bridge and outside it: a hidden `lightbar-idle`
     helper applies the color while no bridge is active and restores the
@@ -784,15 +784,20 @@ part of upstream 1.2.0.
     color). A running bridge reads a live policy snapshot, so a per-game color
     applies when its game starts even in a manual bridge that was already
     running, and default/per-game color changes apply immediately without a
-    bridge restart. When a game exits, its per-game color is disabled, or the
+    bridge restart. With SyncLightbar on, the per-game color is the fallback
+    for that game: non-black game feedback still drives the lightbar, and
+    black/missing feedback returns to the per-game color instead of the
+    global default. Disable SyncLightbar to keep a per-game color static.
+    When a game exits, its per-game color is disabled, or the
     default RGB is off and no override remains, the bridge restores the
     original Space Station lighting (Gradient, Streaming, Breathing, etc.)
     instead of leaving the last game color; the idle helper does the same
     after the game exits outside a bridge. With default RGB off, the Space
     Station mode is the baseline; per-game color still works outside a bridge
     while its game is running. If a game's own lightbar color overrides your
-    default, the game is probably sending a non-black color; set a per-game
-    RGB override to force a fixed color for it.
+    default, that is expected: non-black game feedback drives the lightbar.
+    Per-game color is used when the game sends no color/black (or when
+    SyncLightbar is off, making it static).
 
 **How to go back to a single bridge.** Turn **Dual bridge** off
 on the Home tile (this also stops a forced manual dual session) or in

@@ -126,8 +126,10 @@ remains 1.2.4. Full notes are in [`RELEASE_NOTES_1.2.5.md`](RELEASE_NOTES_1.2.5.
   color picker: the lightbar stays lit in that color when a game sends no
   lightbar color or sends black (black always falls back to the default while
   it is enabled). Each game's detail panel has a **Свой
-  цвет RGB для этой игры** toggle and color picker; a per-game color is a fixed
-  override for that game. Both colors use the Lightbar brightness slider and
+  цвет RGB для этой игры** toggle and color picker; a per-game color is the
+  fallback for that game: it overrides the default there, while non-black game
+  RGB feedback still drives the lightbar (black or missing feedback returns to
+  the per-game color). Both colors use the Lightbar brightness slider and
   work in a bridge session and outside it (a background helper applies them to
   the physical APEX 5 / APEX 6 Pro while no bridge is running). The idle helper
   does not blink on the periodic controller identity probes and re-applies a
@@ -755,7 +757,7 @@ brightness is still read and reported for diagnostics, but it no longer caps the
 slider; previously a dimmed profile (for example 28% on the APEX 5) made the
 synced color look almost unlit at a 100% slider. In 1.2.5 the RGB section also
 offers **RGB по умолчанию** (enabled/disabled separately; used when a game
-sends no color or black) and a per-game fixed RGB override in each game's
+sends no color or black) and a per-game fallback RGB color in each game's
 detail panel. Both work during a bridge session and outside it via a small
 `lightbar-idle` helper; it pauses while a bridge or diagnostic command owns
 the controller and restores the original lighting when disabled. It ignores
@@ -770,7 +772,10 @@ pick up a per-game color when the game starts and apply changed colors without
 restart, and on game exit restore the original Space Station lighting mode
 instead of leaving the last game color. Outside a bridge the helper applies
 the per-game color while its game runs and restores the Space Station mode
-after it exits. The APEX 6 Pro keeps what is
+after it exits. With SyncLightbar on, a per-game color is the fallback for
+that game: non-black colors transmitted by the game still drive the lightbar,
+and black or missing feedback returns to the per-game color instead of the
+global default. Disable SyncLightbar to keep a per-game color static. The APEX 6 Pro keeps what is
 written to its lighting setting after a power cycle, so the bridge first saves
 your Space Station lighting in
 `%LOCALAPPDATA%\ApexSenseBridge\apex6_led_backup.bin`, coalesces color changes

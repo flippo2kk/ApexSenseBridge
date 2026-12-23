@@ -55,10 +55,10 @@ public:
     // the controller profile (Flydigi Space Station) is still read and reported
     // (storedBrightness) but no longer caps the Tray slider.
     //
-    // gameColor is a fixed per-game override written immediately (feedback is
-    // ignored). defaultColor is written immediately and is the fallback for
-    // black or missing game color feedback; non-black feedback shows the game
-    // color. syncGameColors=false keeps the configured color static.
+    // gameColor is the per-game fallback: it overrides defaultColor for that
+    // game and is written immediately. With syncGameColors=true, non-black game
+    // feedback drives the lightbar and black/missing feedback returns to the
+    // fallback; syncGameColors=false keeps the configured color static.
     // liveStateFile, when present, is polled while the bridge runs so live
     // default/per-game policy changes apply (and the original Space Station
     // lighting is restored when a static override ends).
