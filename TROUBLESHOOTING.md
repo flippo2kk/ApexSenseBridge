@@ -773,13 +773,15 @@ part of upstream 1.2.0.
     for `[TriggerStudio] Playback started: ... tuningGame=... strength=...`.
     **Resistance or braking feels much weaker than weapon shots.** Custom
     profiles have a per-profile **«Усиление вибрации» / Vibration boost**
-    slider (100–1000%, default 100%). A medium band of 80% is only drive 8 of
-    255, while a 200% click/burst already hits the actuator ceiling; the boost
-    multiplies the continuous band and click drives up to that ceiling without
-    moving the trigger band or changing the global trigger strength. Try
-    400–800% for resistance/braking. Preview uses the value immediately; for
-    the game, save the profile and restart the bridge to reload trigger
-    profiles. `vibration_boost=` is stored in `trigger_profiles.ini`.
+    slider (100–1000%, default 100%). It is level-mapped: 100% is unchanged,
+    1000% drives nonzero band/click drives to the actuator ceiling (96), and
+    intermediate values move smoothly towards it. With medium 35% + 11 Hz +
+    1000%, the band now reaches 96 (previously 35) — 2.7× stronger at trigger
+    strength 100%. Use 800–1000% with low medium/frequency, 300–500% for a
+    moderate lift; zero stays zero and weapon bursts already at the ceiling
+    are unchanged. Preview uses the value immediately; for the game, save the
+    profile and restart the bridge to reload profiles. `vibration_boost=` is
+    stored in `trigger_profiles.ini`.
     **Vibration stops when the trigger is pressed all the way (end at 100%).**
     Fixed in 1.2.5: the band's upper bound at 100% now includes the fully
     pressed position (255) for Feedback and Bow draw; an explicit end below
