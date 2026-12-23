@@ -24,6 +24,9 @@ namespace ApexSenseBridgeTray.Services
         public string CurrentVersion { get; set; }
         public string LatestVersion { get; set; }
         public string ReleaseNotes { get; set; }
+        // Short NEW!/FIX! bullets from the beginning of the GitHub release:
+        // "## Главное в обновлении". Shown in the update prompt.
+        public List<ReleaseHighlight> ReleaseHighlights { get; set; } = new List<ReleaseHighlight>();
         public string ReleaseUrl { get; set; }
         public string InstallerUrl { get; set; }
         public string UpdatePackageUrl { get; set; }
@@ -32,6 +35,149 @@ namespace ApexSenseBridgeTray.Services
         public string PortableZipUrl { get; set; }
         public string ChecksumUrl { get; set; }
         public bool RestartRequested { get; set; }
+    }
+
+    public sealed class ReleaseHighlight
+    {
+        public string Kind { get; set; }    // "NEW" or "FIX"
+        public string Label { get; set; }   // "NEW!" / "FIX!"
+        public string Text { get; set; }
+    }
+
+    // Reads the short "Главное в обновлении" block that release notes start
+    // with. Each bullet starts with NEW! (shown blue) or FIX! (shown yellow).
+    // The API path parses the Markdown release body; the no-API fallback reads
+    // the same block from the public GitHub release page HTML.
+    public static class ReleaseHighlightsParser
+    {
+        private const int MaximumHighlights = 12;
+        private const string SectionPattern =
+            @"^\s{0,3}#{1,6}\s*(?:\d+[\.\)]\s*)?(?:Главное\s+в\s+обновлении|What['’]s\s+new|Release\s+highlights)\s*#*\s*$";
+        private const string HeadingHtmlPattern =
+            @"(?:Главное\s+в\s+обновлении|What['’]s\s+new|Release\s+highlights)";
+        private const string BulletPattern =
+            @"^(NEW|FIX)\s*!\s*[:\-–—]?\s*(.+)$";
+
+        public static List<ReleaseHighlight> ParseMarkdown(string markdown)
+        {
+            var result = new List<ReleaseHighlight>();
+            if (string.IsNullOrWhiteSpace(markdown)) return result;
+            var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            var sectionStart = -1;
+            for (var index = 0; index < lines.Length; ++index)
+            {
+                if (Regex.IsMatch(lines[index], SectionPattern,
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                {
+                    sectionStart = index + 1;
+                    break;
+                }
+            }
+            if (sectionStart >= 0)
+            {
+                for (var index = sectionStart; index < lines.Length; ++index)
+                {
+                    if (Regex.IsMatch(lines[index], @"^\s{0,3}#{1,6}\s+")) break;
+                    TryAddLine(lines[index], result);
+                    if (result.Count >= MaximumHighlights) break;
+                }
+            }
+            if (result.Count == 0)
+            {
+                // Tolerate older/alternative releases where the NEW!/FIX!
+                // bullets are not grouped under a heading yet.
+                foreach (var line in lines)
+                {
+                    TryAddLine(line, result);
+                    if (result.Count >= MaximumHighlights) break;
+                }
+            }
+            return result;
+        }
+
+        public static List<ReleaseHighlight> ParseReleasePageHtml(string html)
+        {
+            var result = new List<ReleaseHighlight>();
+            if (string.IsNullOrWhiteSpace(html)) return result;
+            var bodyMarker = html.IndexOf("data-test-selector=\"body-content\"",
+                StringComparison.OrdinalIgnoreCase);
+            var scopeStart = bodyMarker >= 0 ? bodyMarker : 0;
+            var scopeLength = Math.Min(html.Length - scopeStart, 200000);
+            var scope = html.Substring(scopeStart, scopeLength);
+
+            var heading = Regex.Match(scope, @"<h[1-6][^>]*>(.*?)</h[1-6]>",
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            while (heading.Success)
+            {
+                var headingText = CleanText(heading.Groups[1].Value);
+                if (Regex.IsMatch(headingText, HeadingHtmlPattern,
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                {
+                    var contentStart = heading.Index + heading.Length;
+                    var rest = scope.Substring(contentStart);
+                    var nextHeading = Regex.Match(rest, @"<h[1-6][^>]*>",
+                        RegexOptions.IgnoreCase);
+                    var sectionLength = nextHeading.Success
+                        ? nextHeading.Index : Math.Min(rest.Length, 30000);
+                    var section = rest.Substring(0, sectionLength);
+                    foreach (Match item in Regex.Matches(section,
+                        @"<(?:li|p)[^>]*>(.*?)</(?:li|p)>",
+                        RegexOptions.IgnoreCase | RegexOptions.Singleline))
+                    {
+                        var plain = CleanText(item.Groups[1].Value);
+                        TryAddLine(plain, result);
+                        if (result.Count >= MaximumHighlights) break;
+                    }
+                    break;
+                }
+                heading = heading.NextMatch();
+            }
+            if (result.Count == 0)
+            {
+                foreach (Match item in Regex.Matches(scope,
+                    @"<li[^>]*>(.*?)</li>",
+                    RegexOptions.IgnoreCase | RegexOptions.Singleline))
+                {
+                    TryAddLine(CleanText(item.Groups[1].Value), result);
+                    if (result.Count >= MaximumHighlights) break;
+                }
+            }
+            return result;
+        }
+
+        private static void TryAddLine(string rawLine, List<ReleaseHighlight> result)
+        {
+            if (result.Count >= MaximumHighlights || string.IsNullOrWhiteSpace(rawLine)) return;
+            var line = rawLine.Trim();
+            line = Regex.Replace(line, @"^\s*[-*•]\s+", string.Empty);
+            line = line.Replace("**", string.Empty).Replace("__", string.Empty)
+                .Replace("`", string.Empty).Trim();
+            var match = Regex.Match(line, BulletPattern,
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (!match.Success) return;
+            var kind = match.Groups[1].Value.ToUpperInvariant();
+            var text = CleanText(match.Groups[2].Value);
+            if (text.Length == 0) return;
+            result.Add(new ReleaseHighlight
+            {
+                Kind = kind,
+                Label = kind + "!",
+                Text = text
+            });
+        }
+
+        private static string CleanText(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
+            var text = Regex.Replace(value, @"<br\s*/?>", " ", RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"</(?:p|li|div|h[1-6])>", " ", RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"<[^>]+>", string.Empty);
+            text = WebUtility.HtmlDecode(text);
+            text = Regex.Replace(text, @"\[([^\]]+)\]\([^)]+\)", "$1");
+            text = text.Replace("**", string.Empty).Replace("__", string.Empty)
+                .Replace("`", string.Empty);
+            return Regex.Replace(text, @"\s+", " ").Trim();
+        }
     }
 
     public class UpdateCheckerService
@@ -159,7 +305,8 @@ namespace ApexSenseBridgeTray.Services
             if (info == null || !info.HasUpdate) return false;
             string msg = LocalizationManager.Format("Loc_UpdatePrompt", info.CurrentVersion, info.LatestVersion);
             if (!UpdateDialog.ShowUpdatePrompt(
-                LocalizationManager.Get("Loc_UpdateDialogAvailableTitle"), msg))
+                LocalizationManager.Get("Loc_UpdateDialogAvailableTitle"), msg,
+                info.ReleaseHighlights))
             {
                 return false;
             }
@@ -207,6 +354,8 @@ namespace ApexSenseBridgeTray.Services
                 if (dict.ContainsKey("body") && dict["body"] != null)
                 {
                     info.ReleaseNotes = dict["body"].ToString();
+                    info.ReleaseHighlights =
+                        ReleaseHighlightsParser.ParseMarkdown(info.ReleaseNotes);
                 }
 
                 if (dict.ContainsKey("assets") && dict["assets"] is ArrayList)
@@ -264,11 +413,14 @@ namespace ApexSenseBridgeTray.Services
                 using (HttpResponseMessage response = await client.GetAsync(GitHubLatestReleasePage))
                 {
                     if (!response.IsSuccessStatusCode || response.RequestMessage == null) return false;
+                    string html = await response.Content.ReadAsStringAsync();
                     Uri finalUri = response.RequestMessage.RequestUri;
                     string tagName = ExtractTagFromReleaseUri(finalUri);
                     if (string.IsNullOrWhiteSpace(tagName)) return false;
                     info.LatestVersion = tagName;
                     info.ReleaseUrl = finalUri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+                    info.ReleaseHighlights =
+                        ReleaseHighlightsParser.ParseReleasePageHtml(html);
                 }
                 await ApplyAssetsFromReleasePageAsync(client, info);
                 return true;

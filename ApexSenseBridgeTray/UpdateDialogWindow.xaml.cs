@@ -1,6 +1,9 @@
-﻿using ApexSenseBridgeTray.Common;
+using ApexSenseBridgeTray.Common;
+using ApexSenseBridgeTray.Services;
 using System;
+using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -32,6 +35,13 @@ namespace ApexSenseBridgeTray
 
         public UpdateDialogWindow(string windowTitle, string message, UpdateDialogKind kind,
                                   string primaryText, string secondaryText, string subtitle)
+            : this(windowTitle, message, kind, primaryText, secondaryText, subtitle, null)
+        {
+        }
+
+        public UpdateDialogWindow(string windowTitle, string message, UpdateDialogKind kind,
+                                  string primaryText, string secondaryText, string subtitle,
+                                  IEnumerable<ReleaseHighlight> highlights)
         {
             InitializeComponent();
             WindowCorners.ApplyRounded(this);
@@ -53,7 +63,74 @@ namespace ApexSenseBridgeTray
                 BtnSecondary.Visibility = Visibility.Visible;
             }
             ApplyKind(kind);
+            RenderHighlights(highlights);
             Loaded += delegate { try { Activate(); } catch { } };
+        }
+
+        // NEW! rows are blue, FIX! rows are yellow, both as a tinted row and as
+        // a bright badge/text. Data comes from the "Главное в обновлении"
+        // block at the start of the GitHub release (API body or release page).
+        private void RenderHighlights(IEnumerable<ReleaseHighlight> highlights)
+        {
+            HighlightsPanel.Children.Clear();
+            var count = 0;
+            if (highlights != null)
+            {
+                foreach (var highlight in highlights)
+                {
+                    if (highlight == null || string.IsNullOrWhiteSpace(highlight.Text)) continue;
+                    if (count >= 12) break;
+                    ++count;
+                    var isFix = string.Equals(highlight.Kind, "FIX", StringComparison.OrdinalIgnoreCase);
+                    Brush accent = Freeze(isFix ? "#FACC15" : "#7DB7FF");
+                    Brush rowBackground = Freeze(isFix ? "#22F59E0B" : "#222F80FF");
+                    Brush badgeBackground = Freeze(isFix ? "#38F59E0B" : "#3D2F80FF");
+                    var row = new Border
+                    {
+                        Background = rowBackground,
+                        CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(8, 5, 8, 5),
+                        Margin = new Thickness(0, 0, 0, 5)
+                    };
+                    var grid = new Grid();
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    var badge = new Border
+                    {
+                        Background = badgeBackground,
+                        CornerRadius = new CornerRadius(4),
+                        Padding = new Thickness(6, 1, 6, 1),
+                        Margin = new Thickness(0, 2, 8, 0),
+                        VerticalAlignment = VerticalAlignment.Top,
+                        Child = new TextBlock
+                        {
+                            Text = string.IsNullOrWhiteSpace(highlight.Label)
+                                ? (isFix ? "FIX!" : "NEW!")
+                                : highlight.Label,
+                            Foreground = accent,
+                            FontWeight = FontWeights.Bold,
+                            FontSize = 10.5,
+                            FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI, sans-serif")
+                        }
+                    };
+                    var text = new TextBlock
+                    {
+                        Text = highlight.Text,
+                        Foreground = accent,
+                        TextWrapping = TextWrapping.Wrap,
+                        FontSize = 12.5,
+                        LineHeight = 19,
+                        FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI, sans-serif")
+                    };
+                    Grid.SetColumn(badge, 0);
+                    Grid.SetColumn(text, 1);
+                    grid.Children.Add(badge);
+                    grid.Children.Add(text);
+                    row.Child = grid;
+                    HighlightsPanel.Children.Add(row);
+                }
+            }
+            HighlightsSection.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void ApplyKind(UpdateDialogKind kind)
@@ -157,27 +234,35 @@ namespace ApexSenseBridgeTray
 
         public static bool ShowUpdatePrompt(string title, string message)
         {
+            return ShowUpdatePrompt(title, message, null);
+        }
+
+        public static bool ShowUpdatePrompt(string title, string message,
+                                            IEnumerable<ReleaseHighlight> highlights)
+        {
             return Show(title, message, UpdateDialogKind.Update,
                 LocalizationManager.Get("Loc_UpdateDialogUpdateNow"),
-                LocalizationManager.Get("Loc_UpdateDialogLater")) == true;
+                LocalizationManager.Get("Loc_UpdateDialogLater"), null, highlights) == true;
         }
 
         private static bool? Show(string title, string message, UpdateDialogKind kind,
-                                  string primaryText, string secondaryText, string subtitle = null)
+                                  string primaryText, string secondaryText, string subtitle = null,
+                                  IEnumerable<ReleaseHighlight> highlights = null)
         {
             Application app = Application.Current;
             if (app != null && !app.Dispatcher.CheckAccess())
             {
                 return app.Dispatcher.Invoke(new Func<bool?>(delegate
                 {
-                    return ShowCore(title, message, kind, primaryText, secondaryText, subtitle);
+                    return ShowCore(title, message, kind, primaryText, secondaryText, subtitle, highlights);
                 }));
             }
-            return ShowCore(title, message, kind, primaryText, secondaryText, subtitle);
+            return ShowCore(title, message, kind, primaryText, secondaryText, subtitle, highlights);
         }
 
         private static bool? ShowCore(string title, string message, UpdateDialogKind kind,
-                                      string primaryText, string secondaryText, string subtitle)
+                                      string primaryText, string secondaryText, string subtitle,
+                                      IEnumerable<ReleaseHighlight> highlights = null)
         {
             Window owner = null;
             Application app = Application.Current;
@@ -192,7 +277,7 @@ namespace ApexSenseBridgeTray
                     }
                 }
             }
-            var dialog = new UpdateDialogWindow(title, message, kind, primaryText, secondaryText, subtitle);
+            var dialog = new UpdateDialogWindow(title, message, kind, primaryText, secondaryText, subtitle, highlights);
             if (owner != null && !ReferenceEquals(owner, dialog))
             {
                 dialog.Owner = owner;
@@ -202,4 +287,3 @@ namespace ApexSenseBridgeTray
         }
     }
 }
-

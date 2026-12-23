@@ -835,8 +835,8 @@ bool parseVibrationBandList(const std::string& value,
         const auto item = trimTriggerProfileValue(trimmed.substr(
             offset, separator == std::string::npos ? std::string::npos : separator - offset));
         if (!item.empty()) {
-            if (bands.size() >= 4) {
-                error = "too many vibration segments (maximum 4)";
+            if (bands.size() >= 16) {
+                error = "too many vibration segments (maximum 16)";
                 return false;
             }
             std::vector<std::string> parts;

@@ -92,6 +92,16 @@
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="TxtMessage" TextWrapping="Wrap" FontSize="13.5"
                                    Foreground="{DynamicResource TextPrimary}" LineHeight="21"/>
+                        <StackPanel x:Name="HighlightsSection" Visibility="Collapsed" Margin="0,13,0,0">
+                            <TextBlock Text="{DynamicResource Loc_UpdateHighlightsTitle}" FontSize="11.5"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}"
+                                       Margin="0,0,0,7"/>
+                            <ScrollViewer x:Name="HighlightsScroll" MaxHeight="310"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="HighlightsPanel"/>
+                            </ScrollViewer>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>

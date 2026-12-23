@@ -286,7 +286,7 @@ namespace ApexSenseBridgeTray.Services
     }
 
     // One vibration section on the trigger travel (0..100%). A profile can
-    // contain up to four sections, each with its own strength and frequency.
+    // contain up to 16 sections, each with its own strength and frequency.
     internal sealed class TriggerVibrationSegment
     {
         public int StartPercent = 30;
@@ -650,7 +650,7 @@ namespace ApexSenseBridgeTray.Services
                                     MediumPercent = Math.Max(0, Math.Min(300, segmentMedium)),
                                     Frequency = Math.Max(1, Math.Min(255, segmentFrequency))
                                 });
-                                if (segments.Count >= 4) break;
+                                if (segments.Count >= 16) break;
                             }
                             if (segments.Count > 0) current.VibrationSegments = segments;
                             break;

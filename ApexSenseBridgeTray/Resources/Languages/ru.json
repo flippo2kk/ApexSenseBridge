@@ -206,6 +206,8 @@
   "Loc_UpdateAvailableBadge": "v{0} доступна!",
   "Loc_UpdateDialogTitle": "ApexSenseBridge Extended · Обновления",
   "Loc_UpdateDialogAvailableTitle": "ApexSenseBridge Extended · Доступно обновление",
+
+  "Loc_UpdateHighlightsTitle": "Главное в обновлении",
   "Loc_UpdatePrompt": "Доступна новая версия ApexSenseBridge Extended!\n\nТекущая версия: v{0}\nНовая версия: v{1}\n\nХотите скачать её прямо сейчас?",
   "Loc_UpdateUpToDate": "Установлена последняя версия ApexSenseBridge Extended (v{0}).",
   "Loc_UpdateError": "Ошибка при проверке обновлений: ",
@@ -557,7 +559,7 @@
 
   "Loc_TriggerStudioVibrationRemove": "Удалить",
 
-  "Loc_TriggerStudioVibrationSegmentsHint": "Несколько участков вибрации на ходе триггера: выберите участок и настройте начало, конец, среднюю вибрацию и частоту. Например, 30–60% — одна вибрация, 60–100% — другая. При перекрытии звучит более сильный участок.",
+  "Loc_TriggerStudioVibrationSegmentsHint": "Несколько участков вибрации на ходе триггера (до 16): выберите участок и настройте начало, конец, среднюю вибрацию и частоту. Например, 30–60% — одна вибрация, 60–100% — другая. При перекрытии звучит более сильный участок; номера и цвета идут слева направо.",
   "Loc_TriggerStudioShape": "Характер щелчка",
   "Loc_TriggerStudioShape0": "Кнопка (тик + ток)",
   "Loc_TriggerStudioShape1": "Выстрел",

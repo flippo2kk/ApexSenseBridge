@@ -206,6 +206,8 @@
   "Loc_UpdateAvailableBadge": "v{0} disponível!",
   "Loc_UpdateDialogTitle": "ApexSenseBridge Extended · Atualizações",
   "Loc_UpdateDialogAvailableTitle": "ApexSenseBridge Extended · Atualização disponível",
+
+  "Loc_UpdateHighlightsTitle": "What's new",
   "Loc_UpdatePrompt": "Uma nova versão do ApexSenseBridge Extended está disponível!\n\nVersão atual: v{0}\nÚltima versão: v{1}\n\nDeseja baixá-la agora?",
   "Loc_UpdateUpToDate": "O ApexSenseBridge Extended está atualizado (versão v{0}).",
   "Loc_UpdateError": "Erro ao verificar atualizações: ",
@@ -557,7 +559,7 @@
 
   "Loc_TriggerStudioVibrationRemove": "Remove",
 
-  "Loc_TriggerStudioVibrationSegmentsHint": "Several vibration sections along the trigger travel: pick a section and edit its start, end, medium vibration and frequency. For example 30–60% one vibration, 60–100% another. If sections overlap, the stronger one is heard.",
+  "Loc_TriggerStudioVibrationSegmentsHint": "Several vibration sections along the trigger travel (up to 16): pick a section and edit its start, end, medium vibration and frequency. For example 30–60% one vibration, 60–100% another. If sections overlap, the stronger one is heard; numbers and colours run left to right.",
   "Loc_TriggerStudioShape": "Click character",
   "Loc_TriggerStudioShape0": "Button (tick + thock)",
   "Loc_TriggerStudioShape1": "Shot",

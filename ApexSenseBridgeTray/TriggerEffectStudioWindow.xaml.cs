@@ -87,14 +87,26 @@ namespace ApexSenseBridgeTray
 
         private static readonly Brush TrackBrush = Frozen(Color.FromRgb(42, 53, 82));
         private static readonly Brush GameZoneBrush = Frozen(Color.FromArgb(0x55, 0x2E, 0x6B, 0xFF));
-        // Four distinct section colours: teal, blue, violet, pink. Segment N
-        // uses the same colour on the timeline and in the section dropdown.
+        // 16 distinct section colours (teal, blue, violet, pink, ...).
+        // Segment N uses the same colour on the timeline and in the dropdown.
         private static readonly Brush[] VibrationSegmentBrushes =
         {
             Frozen(Color.FromRgb(0x1D, 0xC8, 0xB8)),
             Frozen(Color.FromRgb(0x4D, 0x8D, 0xFF)),
             Frozen(Color.FromRgb(0xBD, 0x7C, 0xFF)),
-            Frozen(Color.FromRgb(0xFF, 0x6F, 0xAE))
+            Frozen(Color.FromRgb(0xFF, 0x6F, 0xAE)),
+            Frozen(Color.FromRgb(0xFF, 0xB4, 0x54)),
+            Frozen(Color.FromRgb(0xA6, 0xE3, 0x6D)),
+            Frozen(Color.FromRgb(0xFF, 0x6B, 0x6B)),
+            Frozen(Color.FromRgb(0x5A, 0xD1, 0xE6)),
+            Frozen(Color.FromRgb(0xE5, 0xD8, 0x5A)),
+            Frozen(Color.FromRgb(0x8F, 0x7C, 0xFF)),
+            Frozen(Color.FromRgb(0xF7, 0x8F, 0xB3)),
+            Frozen(Color.FromRgb(0x3D, 0xDC, 0x97)),
+            Frozen(Color.FromRgb(0xFF, 0x95, 0x6B)),
+            Frozen(Color.FromRgb(0x9B, 0xB7, 0xFF)),
+            Frozen(Color.FromRgb(0xD9, 0xA7, 0xFF)),
+            Frozen(Color.FromRgb(0xB8, 0xE9, 0x86))
         };
         private static readonly Brush VibrationNumberBrush = Frozen(Color.FromRgb(0x07, 0x12, 0x22));
         private static readonly Brush ClickBrush = Frozen(Color.FromRgb(0xFF, 0xC8, 0x57));
@@ -684,7 +696,7 @@ namespace ApexSenseBridgeTray
                 if (entry.Effect.Mode != 0x25)
                 {
                     hasBand = true;
-                    if (entry.Effect.Mode == 0x21 && merged.VibrationSegments.Count < 4)
+                    if (entry.Effect.Mode == 0x21 && merged.VibrationSegments.Count < 16)
                     {
                         var sourceSegments = profile.VibrationSegments != null &&
                                              profile.VibrationSegments.Count > 0
@@ -701,7 +713,7 @@ namespace ApexSenseBridgeTray
                             };
                         foreach (var segment in sourceSegments)
                         {
-                            if (merged.VibrationSegments.Count >= 4) break;
+                            if (merged.VibrationSegments.Count >= 16) break;
                             merged.VibrationSegments.Add(segment.Clone());
                         }
                     }
@@ -1527,9 +1539,9 @@ namespace ApexSenseBridgeTray
                     Frequency = Clamp(profile.Frequency, 1, 180)
                 });
             }
-            else if (vibrationSegments.Count > 4)
+            else if (vibrationSegments.Count > 16)
             {
-                vibrationSegments = vibrationSegments.Take(4).ToList();
+                vibrationSegments = vibrationSegments.Take(16).ToList();
             }
             // Number and colour sections in trigger-travel order (1 = leftmost).
             vibrationSegments = vibrationSegments
@@ -1623,7 +1635,7 @@ namespace ApexSenseBridgeTray
             VibrationSegmentsBar.Visibility = SupportsVibrationSegments && HasEditorSelection
                 ? Visibility.Visible : Visibility.Collapsed;
             CboVibrationSegments.IsEnabled = editable && vibrationSegments.Count > 0;
-            BtnAddVibrationSegment.IsEnabled = editable && vibrationSegments.Count < 4;
+            BtnAddVibrationSegment.IsEnabled = editable && vibrationSegments.Count < 16;
             BtnRemoveVibrationSegment.IsEnabled = editable && vibrationSegments.Count > 1;
         }
 
@@ -1642,7 +1654,7 @@ namespace ApexSenseBridgeTray
         private void OnAddVibrationSegmentClick(object sender, RoutedEventArgs e)
         {
             if (Busy || !EditorEditable || !SupportsVibrationSegments ||
-                vibrationSegments.Count >= 4) return;
+                vibrationSegments.Count >= 16) return;
             CaptureSlidersIntoSelectedSegment();
             var previous = vibrationSegments.Count > 0
                 ? vibrationSegments[Clamp(selectedVibrationSegmentIndex, 0, vibrationSegments.Count - 1)]
@@ -2696,6 +2708,15 @@ namespace ApexSenseBridgeTray
                                     band.StartPercent.ToString(CultureInfo.InvariantCulture) + "–" +
                                     band.EndPercent.ToString(CultureInfo.InvariantCulture) + "%";
                             }
+                            else if (bands.Count > 4)
+                            {
+                                var labelWidth = trackWidth *
+                                    (Clamp(band.EndPercent, 0, 100) -
+                                     Clamp(band.StartPercent, 0, 100)) / 100.0;
+                                if (labelWidth < 34.0) continue;
+                                bandTextValue = band.StartPercent.ToString(CultureInfo.InvariantCulture) +
+                                    "–" + band.EndPercent.ToString(CultureInfo.InvariantCulture) + "%";
+                            }
                             else
                             {
                                 bandTextValue = string.Format(CultureInfo.InvariantCulture,
@@ -2703,7 +2724,7 @@ namespace ApexSenseBridgeTray
                                     band.StartPercent, band.EndPercent,
                                     band.MediumPercent, band.Frequency);
                             }
-                            var bandText = MakeText(bandTextValue, 11.5,
+                            var bandText = MakeText(bandTextValue, bands.Count > 4 ? 10.5 : 11.5,
                                 VibrationSegmentBrush(bandIndex));
                             bandText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                             var bandLeft = trackWidth * Clamp(band.StartPercent, 0, 100) / 100.0;

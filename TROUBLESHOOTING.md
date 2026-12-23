@@ -785,7 +785,8 @@ part of upstream 1.2.0.
     Feedback profiles have a «Участки вибрации» row in Trigger Effect Studio:
     pick a section with the dropdown, edit start/end/medium/frequency with the
     sliders, and use «+ Участок» to append another (30–60% → adds 60–100%;
-    from 60–100% → adds 30–60%). Up to 4 sections. They are stored as
+    from 60–100% → adds 30–60%). Up to 16 sections (16-colour palette; >4
+    sections show compact start–end labels). They are stored as
     `vibration_segments=30:60:100:100;60:100:180:130` in
     `trigger_profiles.ini` (legacy single-band profiles have no key). The
     trigger bar and timeline show each section in its own colour; the boundary

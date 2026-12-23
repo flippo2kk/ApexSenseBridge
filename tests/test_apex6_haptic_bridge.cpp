@@ -1626,6 +1626,53 @@ void testCustomTriggerMultipleVibrationBands() {
     assert(settledPeak(effect, 150) >= 17 && settledPeak(effect, 150) <= 21);
     assert(settledPeak(effect, 153) >= 32 && settledPeak(effect, 153) <= 37);
     assert(settledPeak(effect, 255) >= 32 && settledPeak(effect, 255) <= 37);
+
+    // Up to 16 sections are supported; each keeps its own strength/frequency.
+    const auto sixteenPath = std::filesystem::current_path() /
+                             "asb-apex6-multiband16-test.ini";
+    std::string sixteenSegments;
+    for (unsigned index = 0; index < 16; ++index) {
+        if (!sixteenSegments.empty()) sixteenSegments += ";";
+        sixteenSegments += std::to_string(index * 100 / 16) + ":" +
+                           std::to_string((index + 1) * 100 / 16) + ":" +
+                           std::to_string(50 + index * 5) + ":" +
+                           std::to_string(90 + index);
+    }
+    {
+        std::ofstream file(sixteenPath, std::ios::out | std::ios::trunc);
+        file << "[profile]\ngame=vodka.exe\nname=Sixteen\nside=rt\nmode=0x21\n"
+                "match=exact\nmask=128\npacked=0\nstart=0\nclick=6\n"
+                "medium=50\nfrequency=90\nburst=0\neffects=\n"
+                "vibration_segments=" << sixteenSegments << "\n";
+    }
+    error.clear();
+    const auto sixteen = loadApex6TriggerProfiles(sixteenPath.string(), error);
+    assert(error.empty() && sixteen.size() == 1);
+    assert(sixteen.front().customization.vibrationBands.size() == 16);
+    const auto many = makeApex6CustomTriggerProfileEffect(sixteen.front());
+    // Position 3 is below the continuous release gate; section 2 (6-12%,
+    // medium 55% -> 11 after the doubled Feedback baseline) is audible at 10.
+    assert(settledPeak(many, 3) == 0);
+    assert(settledPeak(many, 10) >= 9 && settledPeak(many, 10) <= 12);
+    // Raw position 50 is ~20% -> section 4 (18-25%, medium 65% -> 13).
+    assert(settledPeak(many, 50) >= 11 && settledPeak(many, 50) <= 15);
+    // Raw 135 is ~53% -> section 9 (50-56%, medium 90% -> 18).
+    assert(settledPeak(many, 135) >= 15 && settledPeak(many, 135) <= 20);
+    assert(settledPeak(many, 255) >= 22 && settledPeak(many, 255) <= 27);
+
+    // The 17th section is rejected cleanly.
+    {
+        std::ofstream file(sixteenPath, std::ios::out | std::ios::trunc);
+        file << "[profile]\ngame=vodka.exe\nname=Seventeen\nside=rt\nmode=0x21\n"
+                "match=exact\nmask=128\npacked=0\nstart=0\nclick=5\n"
+                "medium=50\nfrequency=90\nburst=0\neffects=\n"
+                "vibration_segments=" << sixteenSegments << ";0:4:50:90\n";
+    }
+    error.clear();
+    const auto rejected = loadApex6TriggerProfiles(sixteenPath.string(), error);
+    assert(rejected.empty());
+    assert(error.find("maximum 16") != std::string::npos);
+    std::filesystem::remove(sixteenPath, ignored);
 }
 
 void testCustomTriggerMultiEffectProfile() {
