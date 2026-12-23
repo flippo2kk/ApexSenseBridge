@@ -83,7 +83,7 @@ void appendPhysicalReleaseLog(const std::string& message) {
 
 void printUsage() {
     std::cout
-        << "ApexSenseBridge Extended 1.2.3\n\n"
+        << "ApexSenseBridge Extended 1.2.4\n\n"
 #ifdef ASB_RELEASE_LABEL
         << "Release: " ASB_RELEASE_LABEL "\n\n"
 #endif
@@ -126,7 +126,7 @@ void printUsage() {
         << "                  [--virtual-backend auto|integrated|sidecar]\n"
         << "                  [--touchpad-profile NAME]\n"
         << "                  [--touchpad-stick-mode off|center|split]\n"
-        << "                  APEX 6: hold LM/RM, M1-M4, FN or TURBO and move a stick to control the virtual touchpad. center = one touch point from the middle; split = left stick left side, right stick right side.\n"
+        << "                  APEX 6: hold LM/RM, M1-M4, FN or TURBO and move a stick to control the virtual touchpad. center = left stick touch 1, right stick touch 2 (both from the centre, usable together); split = left stick left side, right stick right side.\n"
         << "                  [--touchpad-stick-buttons M1,M2,M3,M4,LM,RM,FN,TURBO|all|none]\n"
         << "                  Choose one or several modifier buttons that arm the touchpad (default: all). Pressing L3/R3 while one is held also presses the touchpad.\n"
         << "                  [--apex-profile 1..4]\n"

@@ -60,8 +60,9 @@ struct BridgeCommandOptions {
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
     // APEX 6 only: while LM/RM, M1-M4, FN or TURBO is held, map stick
-    // movement to virtual DualSense touchpad contacts. Center = one touch
-    // point from the middle; Split = left stick left side, right stick right.
+    // movement to virtual DualSense touchpad contacts. Center = left stick
+    // touch 1, right stick touch 2, both from the centre and usable together;
+    // Split = left stick left side, right stick right.
     asb::dualsense::TouchpadStickMode touchpadStickMode =
         asb::dualsense::TouchpadStickMode::Center;
     // Which expansion buttons arm the stick touchpad: one or several of

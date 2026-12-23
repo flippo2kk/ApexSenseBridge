@@ -181,7 +181,11 @@ namespace ApexSenseBridgeTray
 
         private void OnSessionStarted(string game, string profile) => PostToUi(UpdateDashboardStatus);
 
-        private void OnSessionStopped(string reason) => PostToUi(UpdateDashboardStatus);
+        private void OnSessionStopped(string reason) => PostToUi(() =>
+        {
+            UpdateDashboardStatus();
+            _ = TryRestartForcedManualSessionAfterModelChangeAsync();
+        });
 
         private void OnSessionError(string error) => PostToUi(UpdateDashboardStatus);
 
@@ -1943,6 +1947,48 @@ namespace ApexSenseBridgeTray
             int needed = settings.DualBridgeEnabled ? 2 : 1;
             if (ConnectedControllerCount < needed) return;
             await StartForcedManualSessionAsync(false);
+        }
+
+        // A controller swapped for another supported model at runtime ends the
+        // old engine session on purpose (the model-specific trigger/haptic setup
+        // cannot be reused). ControllerDetectionService normally raises
+        // ControllersChanged with the new model, which reaches
+        // TryStartForcedManualSessionWhenReadyAsync, but that notification is
+        // one-shot: it can arrive while the health timer still reports the old
+        // session as active, or before the replacement has been enumerated.
+        // Re-arm the forced-manual start from the stop notification as well so
+        // the dashboard can never stay on "waiting for controller" until a
+        // manual toggle. Only an engine-reported model change sets the flag;
+        // ordinary failures keep their recovery/automatic-start block.
+        private async Task TryRestartForcedManualSessionAfterModelChangeAsync()
+        {
+            if (settings == null || sessionManager == null) return;
+            if (!sessionManager.ConsumeModelChangeRestart()) return;
+            if (!IsForcedManualStandard) return;
+            var deadline = DateTime.UtcNow.AddSeconds(20);
+            while (DateTime.UtcNow < deadline && !windowClosed)
+            {
+                if (!IsForcedManualStandard) return;
+                if (manualForcedStartPending || dualBridgeTogglePending || preparedLaunchPending)
+                {
+                    await Task.Delay(150);
+                    continue;
+                }
+                if (sessionManager.IsSessionActive) return;
+                if (sessionManager.IsBusy)
+                {
+                    await Task.Delay(150);
+                    continue;
+                }
+                int needed = settings.DualBridgeEnabled ? 2 : 1;
+                if (ConnectedControllerCount >= needed)
+                {
+                    if (await StartForcedManualSessionAsync(false)) return;
+                    await Task.Delay(1000);
+                    continue;
+                }
+                await Task.Delay(200);
+            }
         }
 
         private async Task WaitForSessionIdleAsync()

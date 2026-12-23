@@ -1,4 +1,4 @@
-# ApexSenseBridge Extended 1.2.3
+# ApexSenseBridge Extended 1.2.4
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -8,19 +8,21 @@ APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptic
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
-**ApexSenseBridge Extended 1.2.3** is the current feature release of this fork by
+**ApexSenseBridge Extended 1.2.4** is an **unreleased main-branch build** of this fork by
 [flippo2kk](https://github.com/flippo2kk/ApexSenseBridge-Extended), built on the upstream
-ApexSenseBridge 1.2.0 by ReynArts. It adds **automatic portable updates with a progress window and SHA-256 verification**,
-app-themed update and bridge-error dialogs, optional update checks at startup,
-Windows autostart and a **Start bridge** startup option, two-controller waiting in
-Dual bridge mode, and controller-reconnect fixes. It builds on the fork features
-from earlier releases: **APEX 5 / APEX 6 touchpad on the sticks**, multi-select
-activation buttons, touchpad clicks and conflict-free stick input, dual bridge,
-DualSense audio routing, Trigger Effect Editor, charging-dock presets and
+ApexSenseBridge 1.2.0 by ReynArts. It adds automatic handoff to a new controller model
+during a forced manual bridge, two independent centre touchpad contacts (the `dev`
+behaviour) and a move-all-pixels tool in the charging-dock editor. The latest public
+GitHub release remains **1.2.3**; no GitHub release is published for 1.2.4. It builds on
+the fork features from earlier releases: **automatic portable updates**, app-themed
+update and bridge-error dialogs, optional update checks at startup, Windows autostart
+and a **Start bridge** startup option, dual bridge, **APEX 5 / APEX 6 touchpad on the
+sticks**, multi-select activation buttons, touchpad clicks and conflict-free stick
+input, DualSense audio routing, Trigger Effect Editor, charging-dock presets and
 in-bridge gamepad diagnostics. The familiar PlayStation-blue theme is unchanged;
 only the word **Extended** in the app header gets a brighter PlayStation-blue
 gradient. Updates are checked against this fork's GitHub releases. See
-[What's new in 1.2.3](#whats-new-in-123), [What's new in 1.2.2](#whats-new-in-122),
+[What's new in 1.2.4](#whats-new-in-124), [What's new in 1.2.3](#whats-new-in-123), [What's new in 1.2.2](#whats-new-in-122),
 [What's new in 1.2.1](#whats-new-in-121) and [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120).
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
@@ -66,6 +68,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.4](#whats-new-in-124)
 - [What's new in 1.2.3](#whats-new-in-123)
 - [What's new in 1.2.2](#whats-new-in-122)
 - [What's new in 1.2.1](#whats-new-in-121)
@@ -92,6 +95,28 @@ content instead of being folded down. See
 - [License and notices](#license--third-party-notices)
 
 ---
+
+## What's New in 1.2.4 (unreleased)
+
+**1.2.4** is an unreleased main-branch update; the latest public GitHub release
+remains 1.2.3. Full notes are in [`RELEASE_NOTES_1.2.4.md`](RELEASE_NOTES_1.2.4.md).
+
+- **Controller model change during a forced manual bridge.** If the running
+  controller is replaced by another supported APEX model (for example Apex 6 Pro
+  → Apex 5), the engine ends the stale session cleanly and the Tray automatically
+  starts a fresh manual bridge for the new model instead of waiting ten minutes
+  for the old one. Same-model reconnect behaviour and ordinary error recovery are
+  unchanged.
+- **Two sticks at once in the centre touchpad mode.** **По центру** (default) now
+  drives **touch 1** from the left stick and **touch 2** from the right stick:
+  both contacts start at the centre, can travel over the whole pad and work
+  simultaneously. L3/R3 anchor their own contact; **По сторонам** and per-model
+  APEX 5 / APEX 6 settings are unchanged.
+- **Move all pixels of a frame in the charging-dock editor.** The new
+  **Сдвинуть всё** (`Move all`) tool drags every lit pixel of the current frame
+  together in one snapped, clamped block — for example to move a digit 1 up.
+  One undo step, no effect on other frames, and the separate GIF Move mode is
+  untouched.
 
 ## What's New in 1.2.3
 
@@ -221,15 +246,18 @@ one-frame pulse: press it and immediately move a stick; the press is latched for
   (all selected by default); at least one stays selected while the mode is not
   **Выкл**. Changes apply immediately to the running bridge. CLI:
   `--touchpad-stick-buttons M1,M2,LM,RM,FN,TURBO` or `all` / `none`.
-- **Center or split layout.** **По центру** (default) uses one touch point from
-  the middle, driven by the stronger stick. **По сторонам** gives the left stick
-  the left half and the right stick the right half as two independent contacts.
+- **Center or split layout.** **По центру** (default) gives the left stick
+  **touch 1** and the right stick **touch 2** as two independent contacts that
+  both start at the centre; each can travel across the whole pad, and both sticks
+  can be used at the same time. **По сторонам** gives the left stick the left
+  half and the right stick the right half as two independent contacts.
   Switching the mode also applies immediately without restarting the bridge.
   CLI: `--touchpad-stick-mode off|center|split`.
 - **Press the stick to click the touchpad.** While a selected modifier is held,
-  **L3 / R3** emits the virtual DualSense touchpad click and a contact at the
-  anchor (in **По сторонам** L3 anchors the left contact and R3 the right).
-  Releasing it removes the click. Without a held modifier, L3/R3 behave normally.
+  **L3 / R3** emits the virtual DualSense touchpad click and anchors **touch 1 /
+  touch 2** at their starting point (the centre in **По центру**, or the side
+  anchor in **По сторонам**); both stick clicks can be held at once. Releasing
+  them removes the click. Without a held modifier, L3/R3 behave normally.
 - **No camera or stick-click conflict.** While a selected modifier is held and
   the touchpad is enabled, the game receives **centred stick axes and no
   L3/R3** — the stick controls only the touchpad. Other buttons are unaffected;
@@ -359,7 +387,7 @@ The engine options behind the studio are `--trigger-log`,
 - **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as a preset, or the dedicated **«Выкл»** profile when the gamepad is powered off / not connected. Five standard presets draw the digits 1–4 and the Off power symbol; each can be edited (brightness, lit LEDs, per-LED colour), animated with its own frames or an imported GIF/PNG/JPG/BMP, and custom presets can be added and assigned to profiles 1–4 or «Выкл». If no preset is assigned to «Выкл», the dock keeps the last preset shown. A hidden helper updates the preset within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots, and switches to the Off profile while it waits for a powered-off controller. Turn automatic display off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default) or open **Редактор пресетов…** to edit, import animations and preview presets. The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the preset until the next profile change, preset save/preview, bridge start or Tray restart. See [Charging dock presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
 - **🎯 Weapon snaps that no longer get cut.** Games set and clear a trigger effect about sixteen times a second; a clear used to cut a snap in progress and the trigger position was forgotten, so many presses never crossed the break point. A clear no longer cuts a snap, and the position memory survives a new effect.
 - **🧭 Gyroscope and accelerometer.** A bridge session now forwards the motion sensors to the virtual DualSense. The session switches on the controller's raw-data routing when it starts, waits up to 1.5 s for the first motion report and restores the routing when it ends; if no report arrives, it starts without motion and prints a warning. `test-gyro` works on the APEX 6 Pro.
-- **🖐️ Touchpad from the sticks (APEX 5 / 6 / 6 Pro).** Choose one or several modifier buttons (**LM**, **RM**, **M1–M4**, **FN** quick profile switch, **TURBO**; all are selected by default), hold a selected button and move the left or right stick to drive a virtual DualSense touchpad contact. Pressing the stick (L3/R3) while holding a selected button also presses the touchpad. **По центру** (default) uses one touch point from the middle; **По сторонам** gives the left stick the left half and the right stick the right half (two independent contacts). While the touchpad is active, the same stick is hidden from the game: its axes are centred and L3/R3 are not reported, so the camera does not move and a stick press only clicks the touchpad. Configure in **Параметры → Отдача геймпада → Тачпад стиками (APEX 5 / 6)** or with `--touchpad-stick-mode off|center|split` and `--touchpad-stick-buttons LIST|all|none`. The gamepad test window draws the live contacts and X/Y coordinates and lights up the touchpad artwork itself while it is pressed. Holding a modifier alone does not touch the pad.
+- **🖐️ Touchpad from the sticks (APEX 5 / 6 / 6 Pro).** Choose one or several modifier buttons (**LM**, **RM**, **M1–M4**, **FN** quick profile switch, **TURBO**; all are selected by default), hold a selected button and move the left or right stick to drive a virtual DualSense touchpad contact. Pressing the stick (L3/R3) while holding a selected button also presses the touchpad. **По центру** (default) gives the left stick **touch 1** and the right stick **touch 2**: two independent contacts that both start at the centre, can travel across the whole pad and work at the same time; **По сторонам** gives the left stick the left half and the right stick the right half. While the touchpad is active, the same stick is hidden from the game: its axes are centred and L3/R3 are not reported, so the camera does not move and a stick press only clicks the touchpad. Configure in **Параметры → Отдача геймпада → Тачпад стиками (APEX 5 / 6)** or with `--touchpad-stick-mode off|center|split` and `--touchpad-stick-buttons LIST|all|none`. The gamepad test window draws the live contacts and X/Y coordinates and lights up the touchpad artwork itself while it is pressed. Holding a modifier alone does not touch the pad.
 - **🔋 Real battery level and charge state** reach the virtual DualSense instead of a fixed 100 %, refreshed every 15 seconds with self-timing safeguards. A controller that reports nothing keeps showing 100 %.
 - **🗂️ Onboard profile slots 1–4** (`bridge-triggers --apex-profile`, `test-profile-switch`). The original slot is restored and verified when the session ends, and after a crash by the watchdog. `test-profile-switch` compares the slot checksums before and after and fails if they changed.
 - **🎯 Trigger effects translated into vibration by meaning.** The APEX 6 Pro triggers only vibrate, so each DualSense effect becomes a vibration that follows what the effect means instead of a flat buzz: one burst when the trigger crosses the break point for weapon effects, a draw that builds up to a release burst for Bow, smooth transitions between zones for progressive resistance and vibration, and a rhythm for Machine and Galloping. They are tuned by feel, not calibrated against a real DualSense, and they reproduce vibration rather than mechanical resistance.
@@ -1233,9 +1261,11 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
   at the next start). The equivalent CLI option is
   `--touchpad-stick-mode off|center|split`; it works per controller with
   `bridge-dual` too.
-  - **По центру** (default): one touch point that starts in the middle and can
-    travel across the whole pad; the stronger of the left/right sticks drives
-    it.
+  - **По центру** (default): two independent contacts from the centre. The left
+    stick drives **touch 1**, the right stick drives **touch 2**; each contact
+    can travel across the whole pad and both sticks can be used at the same
+    time. L3/R3 anchor touch 1/touch 2 at the centre; clicking both gives both
+    contacts and one touchpad click.
   - **По сторонам**: two independent points. The left stick starts at the left
     side and stays in the left half; the right stick starts at the right side
     and stays in the right half. Either stick can be used alone (then only that
