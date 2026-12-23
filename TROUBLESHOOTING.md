@@ -763,8 +763,11 @@ part of upstream 1.2.0.
     60 ms and the worker's post-write gap to 50 ms, so a color change takes
     roughly 0.3–0.5 s instead of about a second; `lightbar_last_write_ms` and
     `lightbar_max_write_ms` in the summary show the measured write time. Writes
-    remain capped at 300 per session and each is a stored write, so this is not
-    an instantaneous LED path. `test-rgb 1` can be used to check the Apex 6
+    are capped at 20,000 per session (the old 300-write cap stopped dynamic
+    game effects such as police red/blue lights after about ten minutes); each
+    is a stored write, so this is not an instantaneous LED path. If the cap is
+    ever reached, `tray_bridge.log` contains an `Apex 6 Pro stored write limit
+    reached` line. `test-rgb 1` can be used to check the Apex 6
     color/restore path when the bridge is stopped. Make sure "DualSense
     Lightbar sync (RGB)" is on for the detected model and that Space Station
     itself is not overriding the color.

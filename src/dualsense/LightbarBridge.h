@@ -73,6 +73,10 @@ public:
     LightbarBridge(const LightbarBridge&) = delete;
     LightbarBridge& operator=(const LightbarBridge&) = delete;
 
+    // Apex 6 Pro stored lighting writes per bridge session. Dynamic game
+    // lightbar effects (police red/blue etc.) need far more than the old 300.
+    static constexpr std::uint64_t Apex6StoredWriteLimit = 20000;
+
     void handle(const DualSenseFeedback& feedback);
     // Forces the running worker to write a solid color, even when it equals
     // the current target. Used by the idle helper.

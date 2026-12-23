@@ -140,7 +140,10 @@ remains 1.2.4. Full notes are in [`RELEASE_NOTES_1.2.5.md`](RELEASE_NOTES_1.2.5.
   or no override remains, the bridge restores the original Space Station
   lighting (Gradient, Streaming, Breathing, etc.) instead of keeping the last
   game color. With **RGB по умолчанию** off, that Space Station mode is the
-  baseline outside a per-game color. The default color can be turned off.
+  baseline outside a per-game color. The APEX 6 Pro stored-write budget was
+  raised from 300 to 20,000 per session so dynamic game effects (for example
+  police red/blue lights) keep following the game; the old cap froze the last
+  color after about ten minutes. The default color can be turned off.
 - **Learned files Delete button.** Ticking learned-file checkboxes now enables
   **Удалить** immediately (previously the button could stay disabled after the
   row-click/detail change).
@@ -779,7 +782,11 @@ global default. Disable SyncLightbar to keep a per-game color static. The APEX 6
 written to its lighting setting after a power cycle, so the bridge first saves
 your Space Station lighting in
 `%LOCALAPPDATA%\ApexSenseBridge\apex6_led_backup.bin`, coalesces color changes
-with a short 50 ms gap and caps writes at 300 per session. The stored Apex 6
+with a short 50 ms gap and caps writes at 20,000 per session. The previous
+300-write cap was exhausted by dynamic game effects (for example GTA 6 police
+red/blue lights) after about ten minutes and silently froze the last color;
+20,000 covers long sessions, and reaching the cap now writes a diagnostic line
+to `tray_bridge.log` instead of freezing without explanation. The stored Apex 6
 write uses 60 ms spacing between its begin/chunk/commit frames instead of the
 conservative 220 ms used for profile/RAM reads, so a color update takes roughly
 0.3–0.5 s instead of about a second. The summary reports

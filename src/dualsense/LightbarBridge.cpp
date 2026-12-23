@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <string_view>
 #include <system_error>
@@ -19,9 +20,12 @@ namespace {
 
 // A stored Apex 6 lighting write itself takes about one second. The old 1.5 s
 // extra gap made a color change take up to 2.5 s; a short gap keeps the latest
-// color while still limiting stored writes to the same 300-per-session cap.
+// color. The old 300-writes-per-session cap was too low for dynamic game
+// lightbar effects (for example GTA 6 police red/blue lights: 300 writes were
+// reached after about ten minutes), so the safety cap is now 20000 writes per
+// session. The 50 ms pacing still limits the write rate; reaching the cap logs
+// a clear diagnostic instead of silently freezing the last color.
 constexpr auto kApex6MinInterval = std::chrono::milliseconds(50);
-constexpr std::uint64_t kApex6MaximumWrites = 300;
 constexpr int kApex6ColorTolerance = 6;
 constexpr auto kLiveStatePollInterval = std::chrono::milliseconds(500);
 
@@ -564,7 +568,11 @@ void LightbarBridge::workerLoop() noexcept {
         }
 
         if (shouldWrite) {
-            if (apex6_ && writes_.load(std::memory_order_relaxed) >= kApex6MaximumWrites) {
+            if (apex6_ && writes_.load(std::memory_order_relaxed) >= Apex6StoredWriteLimit) {
+                std::cerr << "[lightbar] Apex 6 Pro stored write limit reached ("
+                          << Apex6StoredWriteLimit
+                          << "); keeping the current lightbar color until the session ends."
+                          << std::endl;
                 running_.store(false, std::memory_order_relaxed);
                 break;
             }
@@ -582,7 +590,13 @@ void LightbarBridge::workerLoop() noexcept {
                 lastWriteMilliseconds_ = static_cast<std::uint64_t>((std::max)(0LL, writeMilliseconds));
                 maximumWriteMilliseconds_ =
                     (std::max)(maximumWriteMilliseconds_, lastWriteMilliseconds_);
-                writes_.fetch_add(1, std::memory_order_relaxed);
+                const auto writeCount =
+                    writes_.fetch_add(1, std::memory_order_relaxed) + 1;
+                if (apex6_ && (writeCount == 1 || writeCount % 250 == 0)) {
+                    std::cerr << "[lightbar] Apex 6 Pro stored writes: "
+                              << writeCount << "/" << Apex6StoredWriteLimit
+                              << std::endl;
+                }
                 lastSend = std::chrono::steady_clock::now();
                 nextDriftCheck =
                     std::chrono::steady_clock::now() + kDriftCheckInterval;

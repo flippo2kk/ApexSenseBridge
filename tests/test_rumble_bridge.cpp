@@ -411,6 +411,7 @@ void testLiveRumbleStrength() {
 
 void testLightbarColorPolicy() {
     using namespace asb::dualsense;
+    assert(LightbarBridge::Apex6StoredWriteLimit >= 10000);
     const auto expectedBackup =
         asb::flydigi::buildStaticRgbPayload(32, 48, 64, 70);
     const std::array<std::uint8_t, 3> defaultColor{12, 34, 56};
