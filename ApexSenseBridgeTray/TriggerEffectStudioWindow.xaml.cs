@@ -154,6 +154,8 @@ namespace ApexSenseBridgeTray
         private double presetHeaderStartOffsetY;
         private int presetPreviewVersion;
         private bool presetPreviewRunning;
+        private string presetPreviewPresetId = "";
+        private DispatcherTimer presetPreviewDebounceTimer;
         private int presetPendingStrength = 100;
         private int presetPendingFrequency = 2;
         private RecordedTriggerEffect selectedRecorded;
@@ -240,6 +242,11 @@ namespace ApexSenseBridgeTray
                 .Select(preset => LocalizationManager.Get(preset.LocalizationKey))
                 .ToArray();
             InitializePresetPalette();
+            presetPreviewDebounceTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(220)
+            };
+            presetPreviewDebounceTimer.Tick += OnPresetPreviewDebounceTick;
 
             settings.TriggerStudioGameProcess =
                 TriggerGameDetector.NormalizeProcessName(settings.TriggerStudioGameProcess);
@@ -2269,6 +2276,7 @@ namespace ApexSenseBridgeTray
             if (string.IsNullOrEmpty(id)) return;
             var preset = TriggerEditorPresets.Find(id);
             if (preset == null) return;
+            if (presetPreviewDebounceTimer != null) presetPreviewDebounceTimer.Stop();
             if (preset.IsWeapon) SelectPresetCard(id);
             if (e.ClickCount == 2)
             {
@@ -2320,6 +2328,7 @@ namespace ApexSenseBridgeTray
                 var trackWidth = Math.Max(20.0, TriggerBarCanvas.ActualWidth - 10.0);
                 var percent = Clamp((int)Math.Round(point.X / trackWidth * 100.0), 1, 100);
                 AddTriggerPreset(id, percent);
+                StopPresetPreview();
             }
             else if (!moved && !Busy)
             {
@@ -2460,6 +2469,7 @@ namespace ApexSenseBridgeTray
         {
             if (preset == null || Busy || !EditorEditable) return;
             var version = ++presetPreviewVersion;
+            presetPreviewPresetId = preset.Id;
             var strengthPercent = PresetStrengthPercentValue();
             var periodPercent = PresetHasFrequencyControl(preset)
                 ? PresetFrequencyPeriodPercent() : 100;
@@ -2549,6 +2559,14 @@ namespace ApexSenseBridgeTray
             SetEditorStatus(string.Format(
                 LocalizationManager.Get("Loc_TriggerStudioPresetPreviewing"),
                 LocalizationManager.Get(preset.NameKey)));
+            if (version == presetPreviewVersion &&
+                (PresetStrengthPercentValue() != strengthPercent ||
+                 (PresetHasFrequencyControl(preset) &&
+                  PresetFrequencyPeriodPercent() != periodPercent)))
+            {
+                // Sliders moved while a bridge stop or the start was in flight.
+                SchedulePresetPreviewRefresh();
+            }
             try
             {
                 AppLog.WriteLine("tray_detection.log",
@@ -2558,9 +2576,34 @@ namespace ApexSenseBridgeTray
             catch { }
         }
 
+        private void SchedulePresetPreviewRefresh()
+        {
+            if (presetPreviewDebounceTimer == null) return;
+            // Debounce slider ticks: restart the audition once the user pauses.
+            presetPreviewDebounceTimer.Stop();
+            presetPreviewDebounceTimer.Start();
+        }
+
+        private void OnPresetPreviewDebounceTick(object sender, EventArgs e)
+        {
+            if (presetPreviewDebounceTimer != null) presetPreviewDebounceTimer.Stop();
+            if (string.IsNullOrEmpty(presetPreviewPresetId)) return;
+            if (PresetPopup == null || !PresetPopup.IsOpen) return;
+            if (Busy)
+            {
+                if (sessionOperationPending) SchedulePresetPreviewRefresh();
+                return;
+            }
+            if (!EditorEditable) return;
+            var preset = TriggerEditorPresets.Find(presetPreviewPresetId);
+            if (preset != null) _ = PreviewPresetOnGamepadAsync(preset);
+        }
+
         private void StopPresetPreview()
         {
             presetPreviewVersion++;
+            presetPreviewPresetId = "";
+            if (presetPreviewDebounceTimer != null) presetPreviewDebounceTimer.Stop();
             if (!presetPreviewRunning) return;
             presetPreviewRunning = false;
             try { testService.StopCustomTriggerPlayback(); } catch { }
@@ -2685,6 +2728,9 @@ namespace ApexSenseBridgeTray
             if (SliderPresetStrength != null)
                 presetPendingStrength = Clamp((int)Math.Round(SliderPresetStrength.Value), 25, 150);
             UpdatePresetSliderLabels();
+            if (PresetPopup != null && PresetPopup.IsOpen &&
+                !string.IsNullOrEmpty(presetPreviewPresetId))
+                SchedulePresetPreviewRefresh();
         }
 
         private void UpdatePresetSliderLabels()
