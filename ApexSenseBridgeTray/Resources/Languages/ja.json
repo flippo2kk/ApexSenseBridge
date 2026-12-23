@@ -74,6 +74,10 @@
   "Loc_TrayControlPanel": "コントロール パネル...",
   "Loc_TrayLanguage": "言語",
   "Loc_TrayExit": "終了",
+
+  "Loc_TrayRestartFailed": "Could not restart ApexSenseBridge:",
+
+  "Loc_TrayRestart": "Restart",
   "Loc_NotificationActivated": "ApexSenseBridge Extendedがアクティブ化されました",
   "Loc_NotificationGameProfile": "{0}\nプロファイル: {1}",
   "Loc_NotificationGame": "ゲーム",

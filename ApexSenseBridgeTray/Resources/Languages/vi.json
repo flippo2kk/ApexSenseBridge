@@ -74,6 +74,10 @@
   "Loc_TrayControlPanel": "Bảng điều khiển...",
   "Loc_TrayLanguage": "Ngôn ngữ",
   "Loc_TrayExit": "Thoát",
+
+  "Loc_TrayRestartFailed": "Could not restart ApexSenseBridge:",
+
+  "Loc_TrayRestart": "Restart",
   "Loc_NotificationActivated": "ApexSenseBridge Extended đã kích hoạt",
   "Loc_NotificationGameProfile": "{0}\nCấu hình: {1}",
   "Loc_NotificationGame": "Trò chơi",
