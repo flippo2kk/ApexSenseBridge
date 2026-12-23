@@ -18,6 +18,15 @@ using System.Windows.Threading;
 
 namespace ApexSenseBridgeTray
 {
+    // Dropdown item for a vibration section: its text and the exact colour the
+    // section uses on the trigger timeline.
+    public sealed class TriggerVibrationSegmentChoice
+    {
+        public string Text { get; set; }
+        public Brush Brush { get; set; }
+        public override string ToString() { return Text; }
+    }
+
     internal sealed class TriggerTimelineEntry : INotifyPropertyChanged
     {
         private bool isSelected;
@@ -78,14 +87,28 @@ namespace ApexSenseBridgeTray
 
         private static readonly Brush TrackBrush = Frozen(Color.FromRgb(42, 53, 82));
         private static readonly Brush GameZoneBrush = Frozen(Color.FromArgb(0x55, 0x2E, 0x6B, 0xFF));
-        private static readonly Brush BandBrush = Frozen(Color.FromArgb(0xCC, 0x1E, 0x6F, 0xE8));
-        private static readonly Brush BandAltBrush = Frozen(Color.FromArgb(0xCC, 0x17, 0x9A, 0xA8));
+        // Four distinct section colours: teal, blue, violet, pink. Segment N
+        // uses the same colour on the timeline and in the section dropdown.
+        private static readonly Brush[] VibrationSegmentBrushes =
+        {
+            Frozen(Color.FromRgb(0x1D, 0xC8, 0xB8)),
+            Frozen(Color.FromRgb(0x4D, 0x8D, 0xFF)),
+            Frozen(Color.FromRgb(0xBD, 0x7C, 0xFF)),
+            Frozen(Color.FromRgb(0xFF, 0x6F, 0xAE))
+        };
+        private static readonly Brush VibrationNumberBrush = Frozen(Color.FromRgb(0x07, 0x12, 0x22));
         private static readonly Brush ClickBrush = Frozen(Color.FromRgb(0xFF, 0xC8, 0x57));
         private static readonly Brush MutedBrush = Frozen(Color.FromRgb(0x6E, 0x79, 0x95));
         private static readonly Brush TextBrush = Frozen(Color.FromRgb(0xF4, 0xF6, 0xFB));
         private static readonly Brush SoftTextBrush = Frozen(Color.FromRgb(0xAA, 0xB4, 0xCC));
         private static readonly Brush LeftIndicatorBrush = Frozen(Color.FromRgb(0x8D, 0xB7, 0xFF));
         private static readonly Brush RightIndicatorBrush = Frozen(Color.FromRgb(0xFF, 0xFF, 0xFF));
+
+        private static Brush VibrationSegmentBrush(int index)
+        {
+            if (index < 0) index = 0;
+            return VibrationSegmentBrushes[index % VibrationSegmentBrushes.Length];
+        }
 
         public TriggerEffectStudioWindow(TraySettings settings, EngineSessionManager sessionManager,
                                          ProcessMonitorService monitorService = null)
@@ -560,15 +583,28 @@ namespace ApexSenseBridgeTray
                 {
                     var bandLeft = trackWidth * Clamp(bands[bandIndex].StartPercent, 0, 100) / 100.0;
                     var bandRight = trackWidth * Clamp(bands[bandIndex].EndPercent, 0, 100) / 100.0;
+                    var bandWidth = Math.Max(2.0, bandRight - bandLeft);
                     var band = new Rectangle
                     {
-                        Width = Math.Max(2.0, bandRight - bandLeft),
+                        Width = bandWidth,
                         Height = trackHeight, RadiusX = 6, RadiusY = 6,
-                        Fill = bandIndex % 2 == 0 ? BandBrush : BandAltBrush
+                        Fill = VibrationSegmentBrush(bandIndex)
                     };
                     Canvas.SetLeft(band, left + bandLeft);
                     Canvas.SetTop(band, trackY);
                     canvas.Children.Add(band);
+                    if (bandWidth >= 14.0)
+                    {
+                        var numberLabel = MakeText(
+                            (bandIndex + 1).ToString(CultureInfo.InvariantCulture),
+                            9.5, VibrationNumberBrush, FontWeights.Bold);
+                        numberLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        Canvas.SetLeft(numberLabel, left + bandLeft +
+                            (bandWidth - numberLabel.DesiredSize.Width) / 2.0);
+                        Canvas.SetTop(numberLabel, trackY +
+                            (trackHeight - numberLabel.DesiredSize.Height) / 2.0);
+                        canvas.Children.Add(numberLabel);
+                    }
                 }
             }
             var positions = (profile.Effects ?? new List<TriggerEffectItem>())
@@ -1463,6 +1499,16 @@ namespace ApexSenseBridgeTray
                 segment.MediumPercent, segment.Frequency);
         }
 
+        private TriggerVibrationSegmentChoice MakeVibrationSegmentChoice(
+            int index, TriggerVibrationSegment segment)
+        {
+            return new TriggerVibrationSegmentChoice
+            {
+                Text = FormatVibrationSegment(index, segment),
+                Brush = VibrationSegmentBrush(index)
+            };
+        }
+
         private void InitializeVibrationSegments(TriggerKickdownProfile profile)
         {
             vibrationSegments = new List<TriggerVibrationSegment>();
@@ -1485,6 +1531,11 @@ namespace ApexSenseBridgeTray
             {
                 vibrationSegments = vibrationSegments.Take(4).ToList();
             }
+            // Number and colour sections in trigger-travel order (1 = leftmost).
+            vibrationSegments = vibrationSegments
+                .OrderBy(segment => segment.StartPercent)
+                .ThenBy(segment => segment.EndPercent)
+                .ToList();
             selectedVibrationSegmentIndex = 0;
             RebuildVibrationSegmentSelector();
             LoadSelectedVibrationSegmentIntoSliders();
@@ -1498,7 +1549,8 @@ namespace ApexSenseBridgeTray
             {
                 CboVibrationSegments.Items.Clear();
                 for (var index = 0; index < vibrationSegments.Count; ++index)
-                    CboVibrationSegments.Items.Add(FormatVibrationSegment(index, vibrationSegments[index]));
+                    CboVibrationSegments.Items.Add(
+                        MakeVibrationSegmentChoice(index, vibrationSegments[index]));
                 if (vibrationSegments.Count > 0)
                     CboVibrationSegments.SelectedIndex =
                         Clamp(selectedVibrationSegmentIndex, 0, vibrationSegments.Count - 1);
@@ -1519,7 +1571,7 @@ namespace ApexSenseBridgeTray
             try
             {
                 CboVibrationSegments.Items[selectedVibrationSegmentIndex] =
-                    FormatVibrationSegment(selectedVibrationSegmentIndex,
+                    MakeVibrationSegmentChoice(selectedVibrationSegmentIndex,
                         vibrationSegments[selectedVibrationSegmentIndex]);
                 CboVibrationSegments.SelectedIndex = selectedVibrationSegmentIndex;
             }
@@ -1607,14 +1659,19 @@ namespace ApexSenseBridgeTray
                 start = Math.Max(0, end - 30);
                 if (end <= 0) { start = 60; end = 100; }
             }
-            vibrationSegments.Add(new TriggerVibrationSegment
+            var created = new TriggerVibrationSegment
             {
                 StartPercent = start,
                 EndPercent = end,
                 MediumPercent = previous.MediumPercent,
                 Frequency = previous.Frequency
-            });
-            selectedVibrationSegmentIndex = vibrationSegments.Count - 1;
+            };
+            vibrationSegments.Add(created);
+            vibrationSegments = vibrationSegments
+                .OrderBy(segment => segment.StartPercent)
+                .ThenBy(segment => segment.EndPercent)
+                .ToList();
+            selectedVibrationSegmentIndex = vibrationSegments.IndexOf(created);
             RebuildVibrationSegmentSelector();
             LoadSelectedVibrationSegmentIntoSliders();
             editorDirty = true;
@@ -2553,18 +2610,31 @@ namespace ApexSenseBridgeTray
                     {
                         var bandLeft = trackWidth * Clamp(bands[bandIndex].StartPercent, 0, 100) / 100.0;
                         var bandRight = trackWidth * Clamp(bands[bandIndex].EndPercent, 0, 100) / 100.0;
+                        var bandWidth = Math.Max(2.0, bandRight - bandLeft);
                         var band = new Rectangle
                         {
-                            Width = Math.Max(2.0, bandRight - bandLeft),
+                            Width = bandWidth,
                             Height = trackHeight,
                             RadiusX = 8, RadiusY = 8,
-                            Fill = bandIndex % 2 == 0 ? BandBrush : BandAltBrush
+                            Fill = VibrationSegmentBrush(bandIndex)
                         };
                         if (!weaponMode)
                         {
                             Canvas.SetLeft(band, bandLeft);
                             Canvas.SetTop(band, trackY);
                             canvas.Children.Add(band);
+                            if (bandWidth >= 18.0)
+                            {
+                                var numberLabel = MakeText(
+                                    (bandIndex + 1).ToString(CultureInfo.InvariantCulture),
+                                    11.5, VibrationNumberBrush, FontWeights.Bold);
+                                numberLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                                Canvas.SetLeft(numberLabel, bandLeft +
+                                    (bandWidth - numberLabel.DesiredSize.Width) / 2.0);
+                                Canvas.SetTop(numberLabel, trackY +
+                                    (trackHeight - numberLabel.DesiredSize.Height) / 2.0);
+                                canvas.Children.Add(numberLabel);
+                            }
                         }
                     }
 
@@ -2634,7 +2704,7 @@ namespace ApexSenseBridgeTray
                                     band.MediumPercent, band.Frequency);
                             }
                             var bandText = MakeText(bandTextValue, 11.5,
-                                bandIndex % 2 == 0 ? TextBrush : BandAltBrush);
+                                VibrationSegmentBrush(bandIndex));
                             bandText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                             var bandLeft = trackWidth * Clamp(band.StartPercent, 0, 100) / 100.0;
                             var bandX = Math.Min(Math.Max(2.0, bandLeft),

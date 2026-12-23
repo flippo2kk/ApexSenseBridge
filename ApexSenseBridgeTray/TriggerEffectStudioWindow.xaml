@@ -560,7 +560,18 @@
                                                Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
                                     <ComboBox x:Name="CboVibrationSegments" Grid.Column="1" Style="{StaticResource StudioCombo}"
                                               Height="26" SelectionChanged="OnVibrationSegmentSelectionChanged"
-                                              ToolTip="{DynamicResource Loc_TriggerStudioVibrationSegmentsHint}"/>
+                                              ToolTip="{DynamicResource Loc_TriggerStudioVibrationSegmentsHint}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Width="9" Height="9" Fill="{Binding Brush}"
+                                                             Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}"
+                                                               FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                     <Button x:Name="BtnAddVibrationSegment" Grid.Column="2" Content="{DynamicResource Loc_TriggerStudioVibrationAdd}"
                                             Style="{StaticResource BtnSecondary}" Padding="8,0" FontSize="11" Height="26"
                                             Margin="6,0,0,0" Click="OnAddVibrationSegmentClick"

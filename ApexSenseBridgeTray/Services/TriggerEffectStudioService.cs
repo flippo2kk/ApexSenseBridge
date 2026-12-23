@@ -440,7 +440,10 @@ namespace ApexSenseBridgeTray.Services
             if (VibrationSegments != null && VibrationSegments.Count > 1)
             {
                 builder.AppendLine("vibration_segments=" + string.Join(";",
-                    VibrationSegments.Select(segment =>
+                    VibrationSegments
+                        .OrderBy(segment => segment.StartPercent)
+                        .ThenBy(segment => segment.EndPercent)
+                        .Select(segment =>
                         segment.StartPercent.ToString(CultureInfo.InvariantCulture) + ":" +
                         segment.EndPercent.ToString(CultureInfo.InvariantCulture) + ":" +
                         segment.MediumPercent.ToString(CultureInfo.InvariantCulture) + ":" +
@@ -518,6 +521,12 @@ namespace ApexSenseBridgeTray.Services
                         }
                         else
                         {
+                            // Number/colour sections left-to-right regardless of
+                            // the order in which the user added them.
+                            current.VibrationSegments = current.VibrationSegments
+                                .OrderBy(segment => segment.StartPercent)
+                                .ThenBy(segment => segment.EndPercent)
+                                .ToList();
                             var firstSegment = current.VibrationSegments[0];
                             current.StartPercent = firstSegment.StartPercent;
                             current.ClickPercent = firstSegment.EndPercent;
