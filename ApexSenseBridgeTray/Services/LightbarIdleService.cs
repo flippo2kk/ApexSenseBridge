@@ -35,6 +35,30 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        // The bridge engine polls this sibling file of the live state file.
+        // Controller tests write a fresh token here after their temporary RGB
+        // feedback so the engine restores the active fallback or the original
+        // Space Station lighting instead of leaving the test's PS blue on.
+        internal static string RestoreRequestFilePath
+        {
+            get
+            {
+                return Path.Combine(TriggerStudioPaths.DataDirectory,
+                                    "lightbar_restore.request");
+            }
+        }
+
+        internal static void RequestBridgeLightbarRestore()
+        {
+            try
+            {
+                Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                File.WriteAllText(RestoreRequestFilePath,
+                                  Guid.NewGuid().ToString("N"));
+            }
+            catch { }
+        }
+
         // Exact command line contract with src/cli/LightbarIdle.cpp.
         internal static string BuildHelperArguments(int ownerPid, string stopFile, string stateFile)
         {

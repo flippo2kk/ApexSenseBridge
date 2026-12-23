@@ -801,6 +801,11 @@ part of upstream 1.2.0.
     default, that is expected: non-black game feedback drives the lightbar.
     Per-game color is used when the game sends no color/black (or when
     SyncLightbar is off, making it static).
+    A bridge-mode RGB test or "Reset all effects" temporarily sends the
+    standard PlayStation blue `#003791` through the virtual DualSense; when
+    the test finishes, the Tray requests a policy restore and the engine puts
+    the per-game/default fallback or original Space Station lighting back, so
+    the test blue does not stay on the desktop.
 
 **How to go back to a single bridge.** Turn **Dual bridge** off
 on the Home tile (this also stops a forced manual dual session) or in

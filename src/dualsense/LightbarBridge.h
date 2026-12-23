@@ -107,6 +107,7 @@ private:
     bool applyLiveStateLocked(const LightbarLiveState& state,
                               bool& restoreOriginal);
     bool restoreOriginalLighting(std::string& error);
+    bool reapplyPolicyAfterTestLocked();
     void recordFailure(std::string error) noexcept;
 
     flydigi::Apex5Device& device_;
@@ -116,6 +117,8 @@ private:
     std::optional<LightbarColor> defaultColor_;
     bool syncGameColors_ = true;
     std::filesystem::path liveStateFile_;
+    std::filesystem::path restoreRequestFile_;
+    std::string lastRestoreRequestToken_;
     std::optional<LightbarColor> startupGameColor_;
     std::optional<LightbarColor> startupDefaultColor_;
     LightbarLiveState liveState_;

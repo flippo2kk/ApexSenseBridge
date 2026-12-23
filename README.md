@@ -786,7 +786,11 @@ with a short 50 ms gap and caps writes at 20,000 per session. The previous
 300-write cap was exhausted by dynamic game effects (for example GTA 6 police
 red/blue lights) after about ten minutes and silently froze the last color;
 20,000 covers long sessions, and reaching the cap now writes a diagnostic line
-to `tray_bridge.log` instead of freezing without explanation. The stored Apex 6
+to `tray_bridge.log` instead of freezing without explanation. A bridge-mode
+RGB test (or "Reset all effects") sends a temporary PlayStation-blue lightbar
+report; after the test the Tray asks the engine to re-apply the active
+per-game/default fallback or restore the original Space Station lighting, so
+the test's blue does not stay on the desktop. The stored Apex 6
 write uses 60 ms spacing between its begin/chunk/commit frames instead of the
 conservative 220 ms used for profile/RAM reads, so a color update takes roughly
 0.3–0.5 s instead of about a second. The summary reports

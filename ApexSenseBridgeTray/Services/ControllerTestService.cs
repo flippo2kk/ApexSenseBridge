@@ -644,13 +644,14 @@ namespace ApexSenseBridgeTray.Services
                 {
                     Thread.Sleep(50);
                 }
-                // A game normally owns the lightbar again after a test; leave
-                // the controller on the same standard blue as the Reset button.
-                return bridge.Send(VirtualDualSenseProtocol.BuildRgbFeedback(0, 55, 145));
+                return true;
             }
             finally
             {
-                bridge.Send(VirtualDualSenseProtocol.BuildRgbFeedback(0, 55, 145));
+                // A test must not leave the controller on the standard PS blue:
+                // ask the bridge engine to restore the active per-game/default
+                // fallback or the original Space Station lighting.
+                LightbarIdleService.RequestBridgeLightbarRestore();
             }
         }
 
@@ -675,6 +676,7 @@ namespace ApexSenseBridgeTray.Services
                         return false;
                     }
                     Thread.Sleep(60);
+                    LightbarIdleService.RequestBridgeLightbarRestore();
                     return true;
                 });
             }

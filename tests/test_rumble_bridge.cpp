@@ -210,12 +210,24 @@ public:
         std::error_code error;
         std::filesystem::remove(path_, error);
         std::filesystem::remove(tempPath(), error);
+        std::filesystem::remove(restoreRequestPath(), error);
     }
     LiveStateFile(const LiveStateFile&) = delete;
     LiveStateFile& operator=(const LiveStateFile&) = delete;
 
     [[nodiscard]] const std::filesystem::path& path() const noexcept {
         return path_;
+    }
+
+    [[nodiscard]] std::filesystem::path restoreRequestPath() const {
+        return path_.parent_path() / "lightbar_restore.request";
+    }
+
+    void writeRestoreRequest(const std::string& token) const {
+        std::ofstream output(restoreRequestPath(),
+                             std::ios::binary | std::ios::trunc);
+        output.write(token.data(), static_cast<std::streamsize>(token.size()));
+        assert(output.good());
     }
 
     void write(const std::string& text) const {
@@ -800,6 +812,55 @@ void testLightbarLivePolicy() {
         assert(transport->rgbConfig() == expectedBackup);
         assert(lightbar.stats().writes == 1);
         assert(!lightbar.failed());
+
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // A controller-test restore request clears temporary RGB feedback
+        // while idle: with no configured fallback it restores the original
+        // Space Station lighting; with a default it returns to that default.
+        LiveStateFile state;
+        state.write(livePolicyState(false, "112233", false, nullptr));
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 100, std::nullopt, std::nullopt, true,
+                                state.path());
+        assert(!lightbar.failed());
+        assert(lightbar.stats().writes == 0);
+
+        DualSenseFeedback testBlue{};
+        testBlue.hasLightbar = true;
+        testBlue.lightbarRed = 0;
+        testBlue.lightbarGreen = 55;
+        testBlue.lightbarBlue = 145;
+        lightbar.handle(testBlue);
+        assert(waitForWrites(lightbar, 1));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{0, 55, 145}));
+        state.writeRestoreRequest("controller-test-1");
+        assert(waitUntil(
+            [&] { return lightbar.stats().originalRestores >= 1; }, kLiveWait));
+        (void)lightbar.stats();
+        assert(transport->rgbConfig() == expectedBackup);
+        assert(lightbar.stats().writes == 1);
+        assert(!std::filesystem::exists(state.restoreRequestPath()));
+
+        state.write(livePolicyState(true, "112233", false, nullptr));
+        assert(waitForWrites(lightbar, 2));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        lightbar.handle(testBlue);
+        assert(waitForWrites(lightbar, 3));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{0, 55, 145}));
+        state.writeRestoreRequest("controller-test-2");
+        assert(waitForWrites(lightbar, 4));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        assert(lightbar.stats().originalRestores == 1);
 
         lightbar.restore();
         assert(!lightbar.failed());

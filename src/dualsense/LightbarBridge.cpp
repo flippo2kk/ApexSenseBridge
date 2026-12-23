@@ -149,6 +149,10 @@ LightbarBridge::LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot,
       liveStateFile_(std::move(liveStateFile)),
       startupGameColor_(gameColor),
       startupDefaultColor_(defaultColor) {
+    if (!liveStateFile_.empty()) {
+        restoreRequestFile_ =
+            liveStateFile_.parent_path() / L"lightbar_restore.request";
+    }
     const auto initializeLivePolicy = [this] {
         if (liveStateFile_.empty()) return;
         LightbarLiveState initial;
@@ -326,6 +330,30 @@ bool LightbarBridge::restoreOriginalLighting(std::string& error) {
     return true;
 }
 
+bool LightbarBridge::reapplyPolicyAfterTestLocked() {
+    // The controller test sends a temporary RGB color through the virtual
+    // DualSense. When it finishes, put the current policy back: replay the
+    // configured per-game/default fallback, or return to the original Space
+    // Station lighting when there is no fallback. The caller executes the
+    // actual original-lighting restore outside the mutex.
+    if (gameColor_ || defaultColor_) {
+        const LightbarColor& color = gameColor_ ? *gameColor_ : *defaultColor_;
+        targetRed_ = color.red;
+        targetGreen_ = color.green;
+        targetBlue_ = color.blue;
+        hasTarget_ = true;
+        protectTarget_ = true;
+        hasWritten_ = false;
+        ++writeRequests_;
+        return false;
+    }
+    hasTarget_ = false;
+    protectTarget_ = false;
+    hasWritten_ = false;
+    acknowledgedWriteRequests_ = writeRequests_;
+    return true;
+}
+
 LightbarBridge::~LightbarBridge() {
     restore();
 }
@@ -467,26 +495,55 @@ void LightbarBridge::workerLoop() noexcept {
     while (running_.load(std::memory_order_relaxed)) {
         if (!liveStateFile_.empty() &&
             std::chrono::steady_clock::now() >= nextLivePoll) {
+            bool restoreRequested = false;
+            if (!restoreRequestFile_.empty()) {
+                std::string trimmed;
+                {
+                    std::ifstream requestInput(restoreRequestFile_,
+                                               std::ios::binary);
+                    if (requestInput) {
+                        const std::string token(
+                            (std::istreambuf_iterator<char>(requestInput)),
+                            std::istreambuf_iterator<char>());
+                        trimmed = std::string(trimLiveStateText(token));
+                    }
+                }
+                if (!trimmed.empty()) {
+                    if (trimmed != lastRestoreRequestToken_) {
+                        lastRestoreRequestToken_ = trimmed;
+                        restoreRequested = true;
+                    }
+                    // Close the input above first: Windows refuses to delete a
+                    // file that still has an open handle.
+                    std::error_code removeError;
+                    std::filesystem::remove(restoreRequestFile_, removeError);
+                }
+            }
             LightbarLiveState snapshot;
             const bool snapshotRead = readLiveStateFile(liveStateFile_, snapshot);
             nextLivePoll =
                 std::chrono::steady_clock::now() + kLiveStatePollInterval;
+            bool restoreOriginal = false;
             if (snapshotRead) {
-                bool restoreOriginal = false;
                 {
                     std::lock_guard lock(mutex_);
                     applyLiveStateLocked(snapshot, restoreOriginal);
                 }
-                if (restoreOriginal) {
-                    std::string restoreError;
-                    if (!restoreOriginalLighting(restoreError)) {
-                        recordFailure(std::move(restoreError));
-                        running_.store(false, std::memory_order_relaxed);
-                        break;
-                    }
-                    originalRestores_.fetch_add(
-                        1, std::memory_order_release);
+            }
+            if (restoreRequested) {
+                std::lock_guard lock(mutex_);
+                restoreOriginal =
+                    reapplyPolicyAfterTestLocked() || restoreOriginal;
+            }
+            if (restoreOriginal) {
+                std::string restoreError;
+                if (!restoreOriginalLighting(restoreError)) {
+                    recordFailure(std::move(restoreError));
+                    running_.store(false, std::memory_order_relaxed);
+                    break;
                 }
+                originalRestores_.fetch_add(
+                    1, std::memory_order_release);
             }
         }
 
