@@ -136,7 +136,7 @@
   "Loc_SyncLightbar": "Đồng bộ thanh sáng DualSense (RGB)",
   "Loc_SyncLightbarHint": "Đồng bộ đèn LED tay cầm với màu sắc thanh sáng DualSense trong trò chơi",
   "Loc_LightbarBrightness": "Lightbar brightness",
-  "Loc_LightbarBrightnessHint": "Brightness of the synchronized LEDs (0 to 100%, default 100%). The color follows the game; brightness is set by this slider, while the Space Station value is still reported but no longer caps it. Applies to the next session.",
+  "Loc_LightbarBrightnessHint": "Lightbar brightness for game RGB sync, default RGB and per-game colors (0 to 100%, default 100%). Applies immediately, including in a running bridge; the Space Station brightness value is still reported but no longer caps it.",
   "Loc_ZoneEmulation": "Mô phỏng hiệu ứng cò",
   "Loc_ZoneEmulationHint": "Tái tạo trên APEX 5 lực theo vùng, rung và các hiệu ứng nhịp của cò DualSense. Tắt để quay lại hành vi trước đây",
   "Loc_Apex6Rate2kHz": "Xúc giác tay cầm 2 kHz (thử nghiệm)",

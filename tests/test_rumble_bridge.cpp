@@ -260,7 +260,9 @@ private:
 };
 
 std::string livePolicyState(bool defaultEnabled, const char* defaultColor,
-                            bool gameRunning, const char* activeGameColor) {
+                            bool gameRunning, const char* activeGameColor,
+                            int apex5Brightness = 100,
+                            int apex6Brightness = 100) {
     std::string text = "version=1\ndefaultEnabled=";
     text += defaultEnabled ? "1" : "0";
     text += "\n";
@@ -269,7 +271,8 @@ std::string livePolicyState(bool defaultEnabled, const char* defaultColor,
         text += defaultColor;
         text += "\n";
     }
-    text += "apex5Brightness=100\napex6Brightness=100\n";
+    text += "apex5Brightness=" + std::to_string(apex5Brightness) +
+            "\napex6Brightness=" + std::to_string(apex6Brightness) + "\n";
     text += gameRunning ? "gameRunning=1\n" : "gameRunning=0\n";
     if (activeGameColor != nullptr) {
         text += "activeGameColor=";
@@ -861,6 +864,48 @@ void testLightbarLivePolicy() {
         assert(waitForWrites(lightbar, 4));
         assert(lightbarColor(*transport, lightbar) == defaultColor);
         assert(lightbar.stats().originalRestores == 1);
+
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // The Lightbar brightness slider is live for the running bridge too:
+        // it re-renders the default/per-game fallback and the current game
+        // feedback with the new brightness.
+        LiveStateFile state;
+        state.write(livePolicyState(true, "112233", false, nullptr, 40, 100));
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 100, std::nullopt, std::nullopt, true,
+                                state.path());
+        assert(!lightbar.failed());
+        assert(waitForWrites(lightbar, 1));
+        assert(transport->rgbConfig()[asb::flydigi::kRgbBrightnessOffset] == 40);
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+
+        state.write(livePolicyState(true, "112233", false, nullptr, 70, 100));
+        assert(waitForWrites(lightbar, 2));
+        assert(transport->rgbConfig()[asb::flydigi::kRgbBrightnessOffset] == 70);
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+
+        DualSenseFeedback feedback{};
+        feedback.hasLightbar = true;
+        feedback.lightbarRed = 0xAA;
+        feedback.lightbarGreen = 0xBB;
+        feedback.lightbarBlue = 0xCC;
+        lightbar.handle(feedback);
+        assert(waitForWrites(lightbar, 3));
+        assert(lightbarColor(*transport, lightbar) == liveFeedback);
+        assert(transport->rgbConfig()[asb::flydigi::kRgbBrightnessOffset] == 70);
+
+        state.write(livePolicyState(true, "112233", false, nullptr, 30, 100));
+        assert(waitForWrites(lightbar, 4));
+        assert(lightbarColor(*transport, lightbar) == liveFeedback);
+        assert(transport->rgbConfig()[asb::flydigi::kRgbBrightnessOffset] == 30);
 
         lightbar.restore();
         assert(!lightbar.failed());

@@ -6359,7 +6359,7 @@ internal static class TrayLearningTests
         {
             "TileSettingDefaultRgb", "BadgeSettingDefaultRgb", "DotSettingDefaultRgb",
             "RowDefaultRgbColor", "SwatchDefaultRgbColor", "TxtDefaultRgbColor",
-            "BtnDefaultRgbColor", "TxtDefaultRgbHint"
+            "BtnDefaultRgbColor"
         };
         foreach (var name in defaultRgbNames)
             Assert(CountOf(xaml, "x:Name=\"" + name + "\"") == 1,
@@ -6385,7 +6385,6 @@ internal static class TrayLearningTests
                code.Contains("TileSettingDefaultRgb.IsEnabled = TileSettingSyncLightbar.IsEnabled;") &&
                code.Contains("RowDefaultRgbColor.Visibility = TileSettingSyncLightbar.Visibility;") &&
                code.Contains("RowDefaultRgbColor.IsEnabled = TileSettingSyncLightbar.IsEnabled;") &&
-               code.Contains("TxtDefaultRgbHint.Visibility = TileSettingSyncLightbar.Visibility;") &&
                code.Contains("UpdateRgbSettingViews();") &&
                code.Contains("ApplyRgbSwatch(SwatchDefaultRgbColor, TxtDefaultRgbColor, defaultColor);") &&
                code.Contains("settings.DefaultRgbColor = normalized;") &&
@@ -6418,11 +6417,15 @@ internal static class TrayLearningTests
         string[] gameRgbNames =
         {
             "PnlGameRgb", "TileGameRgb", "BadgeGameRgb", "DotGameRgb", "RowGameRgbColor",
-            "SwatchGameRgbColor", "TxtGameRgbColor", "BtnGameRgbColor", "TxtGameRgbHint"
+            "SwatchGameRgbColor", "TxtGameRgbColor", "BtnGameRgbColor"
         };
         foreach (var name in gameRgbNames)
             Assert(CountOf(xaml, "x:Name=\"" + name + "\"") == 1,
                 "GameListWindow.xaml must declare " + name + " exactly once.");
+        Assert(!xaml.Contains("x:Name=\"TxtDefaultRgbHint\"") &&
+               !xaml.Contains("x:Name=\"TxtGameRgbHint\"") &&
+               !code.Contains("TxtDefaultRgbHint") && !code.Contains("TxtGameRgbHint"),
+            "The visible RGB color descriptions under the default and per-game controls must be removed (including Learned files).");
         int detailIndex = xaml.IndexOf("x:Name=\"DetailPanel\"", StringComparison.Ordinal);
         int gameRgbIndex = xaml.IndexOf("x:Name=\"PnlGameRgb\"", StringComparison.Ordinal);
         int learnedHostIndex = xaml.IndexOf("x:Name=\"LearnedDetailHost\"", StringComparison.Ordinal);

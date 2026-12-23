@@ -4113,7 +4113,6 @@ namespace ApexSenseBridgeTray
             RowDefaultRgbColor.IsEnabled = TileSettingSyncLightbar.IsEnabled;
             RowDefaultRgbColor.Visibility = TileSettingSyncLightbar.Visibility;
             BtnDefaultRgbColor.IsEnabled = TileSettingSyncLightbar.IsEnabled;
-            TxtDefaultRgbHint.Visibility = TileSettingSyncLightbar.Visibility;
             TileSettingZoneEmulation.IsEnabled = lastControllerStatus == "apex5";
             TileSettingZoneEmulation.Visibility = TileSettingZoneEmulation.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
             TileSettingApex6Rate2kHz.IsEnabled = lastControllerStatus == "apex6";

@@ -45,6 +45,8 @@ struct LightbarLiveState {
     std::optional<LightbarColor> defaultColor;
     bool gameRunning = false;
     std::optional<LightbarColor> activeGameColor;
+    std::optional<std::uint8_t> apex5Brightness;
+    std::optional<std::uint8_t> apex6Brightness;
 
     bool operator==(const LightbarLiveState&) const noexcept = default;
 };

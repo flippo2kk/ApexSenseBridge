@@ -136,7 +136,7 @@
   "Loc_SyncLightbar": "Synchronisation barre lumineuse (RVB)",
   "Loc_SyncLightbarHint": "Synchronise les bandes LED de la manette avec les couleurs du jeu",
   "Loc_LightbarBrightness": "Lightbar brightness",
-  "Loc_LightbarBrightnessHint": "Brightness of the synchronized LEDs (0 to 100%, default 100%). The color follows the game; brightness is set by this slider, while the Space Station value is still reported but no longer caps it. Applies to the next session.",
+  "Loc_LightbarBrightnessHint": "Lightbar brightness for game RGB sync, default RGB and per-game colors (0 to 100%, default 100%). Applies immediately, including in a running bridge; the Space Station brightness value is still reported but no longer caps it.",
   "Loc_ZoneEmulation": "Émulation des effets de gâchette",
   "Loc_ZoneEmulationHint": "Reproduit sur l'APEX 5 la force par zone, la vibration et les effets rythmés des gâchettes DualSense. Désactiver pour revenir au comportement précédent",
   "Loc_Apex6Rate2kHz": "Haptique des poignées à 2 kHz (expérimental)",

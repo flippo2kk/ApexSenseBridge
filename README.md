@@ -143,7 +143,10 @@ remains 1.2.4. Full notes are in [`RELEASE_NOTES_1.2.5.md`](RELEASE_NOTES_1.2.5.
   baseline outside a per-game color. The APEX 6 Pro stored-write budget was
   raised from 300 to 20,000 per session so dynamic game effects (for example
   police red/blue lights) keep following the game; the old cap froze the last
-  color after about ten minutes. The default color can be turned off.
+  color after about ten minutes. The Lightbar brightness slider applies to the
+  default RGB, the color selected for a game and game feedback, and changes
+  take effect immediately, including in a running bridge. The default color can
+  be turned off.
 - **Learned files Delete button.** Ticking learned-file checkboxes now enables
   **Удалить** immediately (previously the button could stay disabled after the
   row-click/detail change).

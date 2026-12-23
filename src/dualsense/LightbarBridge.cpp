@@ -59,6 +59,19 @@ std::optional<LightbarColor> parseLiveStateColor(std::string_view text) noexcept
         static_cast<std::uint8_t>((values[4] << 4) | values[5])};
 }
 
+std::optional<std::uint8_t> parseLiveStateBrightness(
+    std::string_view text) noexcept {
+    text = trimLiveStateText(text);
+    if (text.empty()) return std::nullopt;
+    unsigned value = 0;
+    for (const char ch : text) {
+        if (ch < '0' || ch > '9') return std::nullopt;
+        value = value * 10U + static_cast<unsigned>(ch - '0');
+        if (value > 100U) return std::nullopt;
+    }
+    return static_cast<std::uint8_t>(value);
+}
+
 // Reads the live Tray policy snapshot. Returns false without touching `state`
 // on a missing/unreadable file or an incomplete/malformed snapshot, so a
 // transient read failure never clears the policy currently in effect.
@@ -125,6 +138,15 @@ bool readLiveStateFile(const std::filesystem::path& path,
                 if (!color) return false;
                 parsed.activeGameColor = *color;
             }
+        } else if (key == "apex5Brightness" || key == "apex6Brightness") {
+            recognized = true;
+            const auto brightness = parseLiveStateBrightness(value);
+            if (!brightness) return false;
+            if (key == "apex5Brightness") {
+                parsed.apex5Brightness = *brightness;
+            } else {
+                parsed.apex6Brightness = *brightness;
+            }
         }
     }
     if (versionUnsupported || !recognized) return false;
@@ -159,6 +181,9 @@ LightbarBridge::LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot,
         if (readLiveStateFile(liveStateFile_, initial)) {
             liveState_ = initial;
             liveStateSeen_ = true;
+            const auto& liveBrightness =
+                apex6_ ? initial.apex6Brightness : initial.apex5Brightness;
+            if (liveBrightness) maxBrightness_ = *liveBrightness;
             // Count the initial snapshot too: the summary then shows that the
             // bridge is actually driven by a live state file.
             livePolicyUpdates_.fetch_add(1, std::memory_order_relaxed);
@@ -233,10 +258,21 @@ bool LightbarBridge::applyLiveStateLocked(const LightbarLiveState& state,
     const auto oldDefault = defaultColor_;
     const bool oldStatic = oldGame.has_value() || oldDefault.has_value();
     const bool oldGameRunning = liveStateSeen_ && liveState_.gameRunning;
+    const std::uint8_t oldBrightness = maxBrightness_;
 
     liveState_ = state;
     liveStateSeen_ = true;
     refreshEffectiveColorsFromLive();
+    const auto& liveBrightness =
+        apex6_ ? state.apex6Brightness : state.apex5Brightness;
+    if (liveBrightness) maxBrightness_ = *liveBrightness;
+    const bool brightnessChanged = maxBrightness_ != oldBrightness;
+    const auto queueBrightnessRewrite = [&] {
+        if (brightnessChanged && hasTarget_) {
+            hasWritten_ = false;
+            ++writeRequests_;
+        }
+    };
 
     const bool newStatic = gameColor_.has_value() || defaultColor_.has_value();
     const bool gameEnded = oldGameRunning && !state.gameRunning;
@@ -250,12 +286,14 @@ bool LightbarBridge::applyLiveStateLocked(const LightbarLiveState& state,
         protectTarget_ = false;
         hasWritten_ = false;
         acknowledgedWriteRequests_ = writeRequests_;
+        queueBrightnessRewrite();
         return true;
     }
     if (!newStatic) {
         // Feedback-only mode: keep following DualSense feedback (if enabled),
         // but do not protect a static target.
         protectTarget_ = false;
+        queueBrightnessRewrite();
         return true;
     }
     const bool effectiveChanged =
@@ -264,6 +302,7 @@ bool LightbarBridge::applyLiveStateLocked(const LightbarLiveState& state,
         // A snapshot change that does not touch the static policy (for
         // example gameRunning 0->1 without an active per-game color) must not
         // overwrite a game feedback color that is currently displayed.
+        queueBrightnessRewrite();
         return true;
     }
     // A per-game (or default) color is a fallback, not a lock: while the game
@@ -272,6 +311,7 @@ bool LightbarBridge::applyLiveStateLocked(const LightbarLiveState& state,
     // fallback takes effect on the next black/no-color feedback or after the
     // game ends.
     if (hasTarget_ && !protectTarget_ && !gameEnded) {
+        queueBrightnessRewrite();
         return true;
     }
     const LightbarColor& color = gameColor_ ? *gameColor_ : *defaultColor_;
@@ -280,6 +320,7 @@ bool LightbarBridge::applyLiveStateLocked(const LightbarLiveState& state,
     targetBlue_ = color.blue;
     hasTarget_ = true;
     protectTarget_ = true;
+    queueBrightnessRewrite();
     return true;
 }
 

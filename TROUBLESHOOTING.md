@@ -776,7 +776,10 @@ part of upstream 1.2.0.
     black; black always falls back to it while enabled, and it can be switched
     off) and a per-game fallback **Свой цвет RGB для
     этой игры** in each game's detail panel. Both use the Lightbar brightness
-    slider. They work during a bridge and outside it: a hidden `lightbar-idle`
+    slider: it applies live to default RGB, per-game color and game feedback,
+    including in a running bridge (no restart needed); outside a bridge the
+    helper applies the brightness immediately. They work during a bridge and
+    outside it: a hidden `lightbar-idle`
     helper applies the color while no bridge is active and restores the
     original lighting when disabled. The helper ignores short periodic
     `identify`/`list` checks, so the color does not blink off and on every

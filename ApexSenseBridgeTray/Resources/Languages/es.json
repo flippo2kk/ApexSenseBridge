@@ -136,7 +136,7 @@
   "Loc_SyncLightbar": "Sincronización de barra de luz (RGB)",
   "Loc_SyncLightbarHint": "Sincroniza las tiras LED del mando con los colores del juego",
   "Loc_LightbarBrightness": "Lightbar brightness",
-  "Loc_LightbarBrightnessHint": "Brightness of the synchronized LEDs (0 to 100%, default 100%). The color follows the game; brightness is set by this slider, while the Space Station value is still reported but no longer caps it. Applies to the next session.",
+  "Loc_LightbarBrightnessHint": "Lightbar brightness for game RGB sync, default RGB and per-game colors (0 to 100%, default 100%). Applies immediately, including in a running bridge; the Space Station brightness value is still reported but no longer caps it.",
   "Loc_ZoneEmulation": "Emulación de efectos de gatillo",
   "Loc_ZoneEmulationHint": "Reproduce en el APEX 5 la fuerza por zonas, la vibración y los efectos rítmicos de los gatillos del DualSense. Desactívalo para volver al comportamiento anterior",
   "Loc_Apex6Rate2kHz": "Háptica de las empuñaduras a 2 kHz (experimental)",

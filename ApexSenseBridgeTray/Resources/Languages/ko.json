@@ -136,7 +136,7 @@
   "Loc_SyncLightbar": "DualSense 라이트바 동기화 (RGB)",
   "Loc_SyncLightbarHint": "게임 내 DualSense 라이트바 색상 변화에 맞춰 컨트롤러 LED 동기화",
   "Loc_LightbarBrightness": "Lightbar brightness",
-  "Loc_LightbarBrightnessHint": "Brightness of the synchronized LEDs (0 to 100%, default 100%). The color follows the game; brightness is set by this slider, while the Space Station value is still reported but no longer caps it. Applies to the next session.",
+  "Loc_LightbarBrightnessHint": "Lightbar brightness for game RGB sync, default RGB and per-game colors (0 to 100%, default 100%). Applies immediately, including in a running bridge; the Space Station brightness value is still reported but no longer caps it.",
   "Loc_ZoneEmulation": "트리거 효과 에뮬레이션",
   "Loc_ZoneEmulationHint": "APEX 5에서 DualSense의 구간별 강도, 진동, 리듬형 트리거 효과를 재현합니다. 끄면 이전 동작으로 돌아갑니다",
   "Loc_Apex6Rate2kHz": "2 kHz 그립 햅틱 (실험적)",
