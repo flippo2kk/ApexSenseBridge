@@ -764,6 +764,13 @@ part of upstream 1.2.0.
     threshold is read at session start. If the global vibration switch was off
     and no game override existed when the bridge started, restart the bridge
     once after configuring the game so rumble routing can initialize.
+    **Trigger Effect Studio preview has no vibration.** The preview uses the
+    per-game trigger strength of the game to which the effect belongs (for
+    example GTA 6's 200%) even when the global slider is 0; it falls back to
+    the global value only when that game has no override. Stopping a manual
+    bridge for preview reconnects the physical controller immediately, even
+    though the Studio window is in the foreground. Check `tray_detection.log`
+    for `[TriggerStudio] Playback started: ... tuningGame=... strength=...`.
 12. **RGB lightbar is dim or changes slowly.** The Tray's **Lightbar
     brightness** slider (0–100%, default 100%) is now the actual LED brightness;
     the value saved in Space Station is still shown in the summary but no

@@ -727,12 +727,9 @@ namespace ApexSenseBridgeTray
                     LocalizationManager.Get("Loc_TriggerStudioSimulateFailed"), ex.Message));
                 return;
             }
-            var strength = 100;
-            try
-            {
-                strength = settings.GetControllerCalibration("apex6").TriggerStrengthPercent;
-            }
-            catch { }
+            string playbackGame = selected[0].Effect.GameProcess;
+            string resolvedTuningGame;
+            var strength = ResolvePlaybackTriggerStrength(playbackGame, out resolvedTuningGame);
             if (!testService.StartMixedTriggerPlayback(
                     TriggerStudioPaths.PreviewProfilePath, strength))
             {
@@ -748,6 +745,15 @@ namespace ApexSenseBridgeTray
             leftPosition = 0;
             rightPosition = 0;
             UpdateEditorEnabledState();
+            try
+            {
+                AppLog.WriteLine("tray_detection.log",
+                    "[TriggerStudio] Playback started (mix): gameProcess='" +
+                    (playbackGame ?? string.Empty) + "' tuningGame='" +
+                    (resolvedTuningGame ?? string.Empty) + "' strength=" + strength +
+                    " count=" + selected.Count + " stoppedBridge=" + hadBridge);
+            }
+            catch { }
             SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioSimulatingSelected"));
             UpdateTriggerVisual();
             UpdateMultiTrackTracks();
@@ -1799,6 +1805,88 @@ namespace ApexSenseBridgeTray
 
         // ---------- Playback ----------
 
+        // Preview playback runs after the bridge is stopped, so it cannot rely
+        // on the engine's live per-game tuning. Resolve the game behind the
+        // recorded process and use its per-game trigger strength; otherwise a
+        // disabled global slider (0%) would silently mute every preview even
+        // though the game itself has an enabled override.
+        private GameTuning ResolvePlaybackGameTuning(string gameProcess, out string resolvedGame)
+        {
+            resolvedGame = null;
+            if (settings == null) return null;
+            string process = TriggerGameDetector.NormalizeProcessName(gameProcess);
+            string stem = string.IsNullOrWhiteSpace(process)
+                ? string.Empty
+                : System.IO.Path.GetFileNameWithoutExtension(process);
+            lock (settings)
+            {
+                if (settings.CustomGames != null && !string.IsNullOrWhiteSpace(process))
+                {
+                    foreach (var custom in settings.CustomGames)
+                    {
+                        if (custom == null || string.IsNullOrWhiteSpace(custom.Executable)) continue;
+                        string exeName = TriggerGameDetector.NormalizeProcessName(custom.Executable);
+                        if (!string.Equals(exeName, process, StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(System.IO.Path.GetFileNameWithoutExtension(exeName), stem,
+                                           StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var customTuning = settings.GetGameTuning(custom.Normalized) ??
+                                           settings.GetGameTuning(custom.Title);
+                        if (customTuning != null)
+                        {
+                            resolvedGame = custom.Title;
+                            return customTuning;
+                        }
+                    }
+                }
+                if (!string.IsNullOrWhiteSpace(process))
+                {
+                    var direct = settings.GetGameTuning(process);
+                    if (direct == null && !string.IsNullOrWhiteSpace(stem))
+                        direct = settings.GetGameTuning(stem);
+                    if (direct != null)
+                    {
+                        resolvedGame = process;
+                        return direct;
+                    }
+                }
+                if (monitorService != null)
+                {
+                    try
+                    {
+                        IntPtr handle;
+                        string running;
+                        if (monitorService.TryGetRunningGameWindow(out handle, out running) &&
+                            !string.IsNullOrWhiteSpace(running))
+                        {
+                            var runningTuning = settings.GetGameTuning(running.Trim());
+                            if (runningTuning != null)
+                            {
+                                resolvedGame = running.Trim();
+                                return runningTuning;
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            return null;
+        }
+
+        private int ResolvePlaybackTriggerStrength(string gameProcess, out string resolvedGame)
+        {
+            var tuning = ResolvePlaybackGameTuning(gameProcess, out resolvedGame);
+            if (tuning != null)
+                return Math.Max(0, Math.Min(200, tuning.TriggerStrengthPercent));
+            int strength = 100;
+            try
+            {
+                strength = settings.GetControllerCalibration("apex6").TriggerStrengthPercent;
+            }
+            catch { }
+            return Math.Max(0, Math.Min(200, strength));
+        }
+
         private async void OnPlayClick(object sender, RoutedEventArgs e)
         {
             if (Busy || !EditorEditable) return;
@@ -1847,12 +1935,9 @@ namespace ApexSenseBridgeTray
                 }
             }
 
-            var strength = 100;
-            try
-            {
-                strength = settings.GetControllerCalibration("apex6").TriggerStrengthPercent;
-            }
-            catch { }
+            string playbackGame = !string.IsNullOrWhiteSpace(profile.Game) ? profile.Game : SelectedGame;
+            string resolvedTuningGame;
+            var strength = ResolvePlaybackTriggerStrength(playbackGame, out resolvedTuningGame);
             // "Apply to both triggers" is honoured by the live preview: when it
             // is off, play only on the recorded/edited trigger; when on, send
             // the effect to both L and R.
@@ -1884,6 +1969,15 @@ namespace ApexSenseBridgeTray
             leftPosition = 0;
             rightPosition = 0;
             UpdateEditorEnabledState();
+            try
+            {
+                AppLog.WriteLine("tray_detection.log",
+                    "[TriggerStudio] Playback started: gameProcess='" + (playbackGame ?? string.Empty) +
+                    "' tuningGame='" + (resolvedTuningGame ?? string.Empty) +
+                    "' strength=" + strength + " side=" + playbackSide +
+                    " native=" + useNativeRecorded + " stoppedBridge=" + hadBridge);
+            }
+            catch { }
             SetEditorStatus(LocalizationManager.Get(useNativeRecorded
                 ? "Loc_TriggerStudioSimulatingNative"
                 : "Loc_TriggerStudioSimulating"));
@@ -2010,6 +2104,18 @@ namespace ApexSenseBridgeTray
                 }
                 catch { }
                 return false;
+            }
+            if (string.Equals(previousForced, "standard", StringComparison.OrdinalIgnoreCase))
+            {
+                // A manual bridge stops with a deferred physical reconnect.
+                // Wait for the immediate playback reconnect (see App's
+                // SessionStopped handler) so the preview CLI sees the pad.
+                for (var attempt = 0; attempt < 60; ++attempt)
+                {
+                    if (ControllerDetectionService.ReadConnectedControllerCount() > 0) break;
+                    await Task.Delay(250);
+                }
+                await Task.Delay(500);
             }
             try { monitorService?.ForceCheck(); } catch { }
             return true;

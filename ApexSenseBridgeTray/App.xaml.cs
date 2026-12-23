@@ -265,8 +265,28 @@ namespace ApexSenseBridgeTray
                     manualBridgeActive = false;
                     if (wasManual && !sessionEnding)
                     {
+                        bool playbackStop = string.Equals(reason, "Trigger effect playback",
+                            StringComparison.OrdinalIgnoreCase);
                         ThreadPool.QueueUserWorkItem(_ =>
-                            ReconnectPhysicalAfterManualStopWhenForeground(generation));
+                        {
+                            if (playbackStop)
+                            {
+                                // Trigger Effect Studio is in the foreground while
+                                // previewing, so waiting for the game window would
+                                // leave the physical controller hidden and the
+                                // preview CLI would fail with "Device index is out
+                                // of range". Reconnect it immediately for preview.
+                                bool reconnected = false;
+                                try { reconnected = RunPhysicalReconnectHelper(); } catch { }
+                                AppLog.WriteLine("tray_detection.log",
+                                    "[ManualBridge] Playback controller reconnect " +
+                                    (reconnected ? "completed." : "failed."));
+                            }
+                            else
+                            {
+                                ReconnectPhysicalAfterManualStopWhenForeground(generation);
+                            }
+                        });
                     }
                     if (sessionEnding) return;
                     Dispatcher.BeginInvoke(new Action(() =>
