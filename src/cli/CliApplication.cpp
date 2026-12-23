@@ -83,7 +83,7 @@ void appendPhysicalReleaseLog(const std::string& message) {
 
 void printUsage() {
     std::cout
-        << "ApexSenseBridge Extended 1.2.4\n\n"
+        << "ApexSenseBridge Extended 1.2.5\n\n"
 #ifdef ASB_RELEASE_LABEL
         << "Release: " ASB_RELEASE_LABEL "\n\n"
 #endif

@@ -55,6 +55,9 @@
     <Compile Include="..\ApexSenseBridgeTray\Models\SupportedGame.cs">
       <Link>Production\SupportedGame.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Models\CustomGame.cs">
+      <Link>Production\CustomGame.cs</Link>
+    </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Models\TraySettings.cs">
       <Link>Production\TraySettings.cs</Link>
     </Compile>

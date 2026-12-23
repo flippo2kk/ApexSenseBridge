@@ -92,6 +92,12 @@ internal static class TrayLearningTests
             TestMultipleControllerDetection();
             TestControllerSelection();
             TestGameExecutableSettings();
+            TestCustomGamesSettings();
+            TestCloudGameListCustomGamesOverlay();
+            TestCustomGameActivationPolicy();
+            TestProcessMonitorCustomGameResolution(testRoot);
+            TestCustomGamesStartupWiring();
+            TestLearnedSettingsAndCustomGameUiContract();
             TestApex6Rate2kHzSetting();
             TestApex6Rate2kHzLocalization();
             TestSessionStatusDiscovery();
@@ -1847,6 +1853,518 @@ internal static class TrayLearningTests
         settings.ZoneEmulation = false;
         var disabledEmulation = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(!disabledEmulation.ZoneEmulation, "Disabled trigger emulation did not survive serialization.");
+    }
+
+    private static void TestCustomGamesSettings()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings();
+        Assert(settings.CustomGames != null && settings.CustomGames.Count == 0 &&
+               settings.GetCustomGames().Count == 0,
+            "New settings did not start with an empty custom-game list.");
+
+        var empty = new CustomGame();
+        Assert(empty.Title == string.Empty && empty.Normalized == string.Empty &&
+               empty.Executable == string.Empty && empty.CreatedUtc == string.Empty,
+            "A new CustomGame did not initialize its strings to empty values.");
+        var emptySupported = empty.ToSupportedGame();
+        Assert(emptySupported.IsCustom && emptySupported.CustomExecutable == string.Empty &&
+               emptySupported.Title == string.Empty && emptySupported.Normalized == string.Empty &&
+               emptySupported.Profile == "standard" && emptySupported.IconUrl == string.Empty &&
+               emptySupported.Executables != null && emptySupported.Executables.Length == 0 &&
+               !emptySupported.AdaptiveTriggers && !emptySupported.HapticFeedback &&
+               !emptySupported.AdaptiveTriggersManualFix && !emptySupported.HapticFeedbackManualFix &&
+               emptySupported.SteamAppId == 0 && !emptySupported.SteamAppIdVerified &&
+               !emptySupported.AddedAt.HasValue,
+            "CustomGame.ToSupportedGame() did not produce an empty standard custom game.");
+
+        const string firstPath = @"D:\Games\Custom\My Game.EXE";
+        var first = new CustomGame
+        {
+            Title = "  My Game  ",
+            Normalized = CloudGameListService.Normalize("My Game"),
+            Executable = firstPath,
+            CreatedUtc = "2026-12-23T12:00:00.0000000Z"
+        };
+        Assert(settings.AddCustomGame(first), "A valid custom game was rejected.");
+        Assert(settings.CustomGames.Count == 1 && settings.CustomGames[0].Title == "My Game" &&
+               settings.CustomGames[0].Normalized == "mygame" &&
+               settings.CustomGames[0].Executable == firstPath &&
+               settings.CustomGames[0].CreatedUtc == "2026-12-23T12:00:00.0000000Z",
+            "The custom game was not stored in normalized form.");
+        Assert(!ReferenceEquals(settings.CustomGames[0], first),
+            "The custom game was stored by reference instead of cloned.");
+
+        var supported = settings.CustomGames[0].ToSupportedGame();
+        Assert(supported.IsCustom && supported.CustomExecutable == firstPath &&
+               supported.Title == "My Game" && supported.Normalized == "mygame" &&
+               supported.Profile == "standard" && supported.Executables.Length == 0 &&
+               supported.IconUrl == string.Empty && !supported.AdaptiveTriggers && !supported.HapticFeedback,
+            "The stored custom game did not project to a custom SupportedGame.");
+
+        var listed = settings.GetCustomGames();
+        listed[0].Title = "Mutated";
+        Assert(settings.CustomGames[0].Title == "My Game", "GetCustomGames() did not return clones.");
+
+        Assert(!settings.AddCustomGame(null), "A null custom game was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame { Title = "Invalid", Normalized = "invalid", Executable = "" }),
+            "A custom game without an executable was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame { Title = "Invalid", Normalized = "invalid", Executable = "relative.exe" }),
+            "A custom game with a relative executable path was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame { Title = "Invalid", Normalized = "invalid", Executable = @"D:\Games\Invalid\note.txt" }),
+            "A custom game with a non-.exe executable was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame { Title = "No Normalized", Normalized = "", Executable = @"D:\Games\No\No.exe" }),
+            "A custom game without a normalized identity was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame { Title = " ", Normalized = "x", Executable = @"D:\Games\X\X.exe" }),
+            "A custom game without a title was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame
+            {
+                Title = "my  game!",
+                Normalized = "mygame",
+                Executable = @"D:\Other\Another.exe"
+            }), "A duplicate normalized identity was accepted (case-insensitively).");
+        Assert(!settings.AddCustomGame(new CustomGame
+            {
+                Title = "Other Game",
+                Normalized = "othergame",
+                Executable = @"d:\games\custom\MY GAME.exe"
+            }), "A duplicate executable path was accepted (case-insensitively).");
+        Assert(settings.CustomGames.Count == 1, "Rejected custom games changed the list.");
+
+        var second = new CustomGame
+        {
+            Title = "Zeta Custom",
+            Normalized = CloudGameListService.Normalize("Zeta Custom"),
+            Executable = @"D:\Games\Zeta\Zeta.exe"
+        };
+        Assert(settings.AddCustomGame(second), "A second distinct custom game was rejected.");
+        Assert(settings.GetCustomGames().Select(game => game.Title).SequenceEqual(new[] { "My Game", "Zeta Custom" }),
+            "GetCustomGames() was not sorted by title (ordinal ignore case).");
+
+        CustomGame lookedUp;
+        Assert(settings.TryGetCustomGameForExecutable(@"d:\games\custom\my game.exe", out lookedUp) &&
+               lookedUp != null && lookedUp.Title == "My Game" && lookedUp.Normalized == "mygame",
+            "TryGetCustomGameForExecutable did not match a differently cased path.");
+        Assert(settings.TryGetCustomGameForExecutable(@"D:\Games\Custom\..\Custom\My Game.exe", out lookedUp) &&
+               lookedUp != null && lookedUp.Normalized == "mygame",
+            "TryGetCustomGameForExecutable did not normalize a relative path segment.");
+        lookedUp.Title = "Mutated";
+        Assert(settings.CustomGames[0].Title == "My Game",
+            "TryGetCustomGameForExecutable did not return a clone.");
+        Assert(!settings.TryGetCustomGameForExecutable(@"D:\Games\Custom\My Game2.exe", out lookedUp) && lookedUp == null,
+            "TryGetCustomGameForExecutable matched by prefix or basename.");
+        Assert(!settings.TryGetCustomGameForExecutable("My Game.exe", out lookedUp) && lookedUp == null,
+            "TryGetCustomGameForExecutable accepted a non-absolute path.");
+        Assert(!settings.TryGetCustomGameForExecutable(null, out lookedUp) && lookedUp == null,
+            "TryGetCustomGameForExecutable accepted a null path.");
+
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored != null && restored.CustomGames != null && restored.CustomGames.Count == 2,
+            "Custom games did not survive the Save()/Load() serialization round-trip.");
+        CustomGame roundTripped;
+        Assert(restored.TryGetCustomGameForExecutable(@"D:\Games\Custom\My Game.exe", out roundTripped) &&
+               roundTripped.Title == "My Game" && roundTripped.Normalized == "mygame" &&
+               roundTripped.Executable == firstPath &&
+               roundTripped.CreatedUtc == "2026-12-23T12:00:00.0000000Z",
+            "A round-tripped custom game lost fields or executable matching.");
+        Assert(restored.GetCustomGames().Select(game => game.Title)
+                   .SequenceEqual(new[] { "My Game", "Zeta Custom" }),
+            "Round-tripped custom games lost their sorted order.");
+
+        // Load() migration: null list, malformed entries and non-canonical values.
+        var legacy = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true,\"CustomGames\":null}");
+        Assert(legacy.CustomGames == null, "The migration fixture did not deserialize a null custom-game list.");
+        legacy.CustomGames = TraySettings.NormalizeCustomGames(legacy.CustomGames);
+        Assert(legacy.CustomGames != null && legacy.CustomGames.Count == 0,
+            "The Load() custom-game migration did not replace a null list with an empty list.");
+        var messy = TraySettings.NormalizeCustomGames(new List<CustomGame>
+        {
+            null,
+            new CustomGame(),
+            new CustomGame
+            {
+                Title = "  Messy Game ",
+                Normalized = "not-the-canonical-id",
+                Executable = @"d:\games\messy\messy.exe"
+            },
+            new CustomGame { Title = "Messy Game", Normalized = "messy", Executable = @"D:\Games\Messy\Messy.exe" },
+            new CustomGame { Title = "Messy Game", Normalized = "messygame", Executable = @"D:\Games\Messy\Other.exe" },
+            new CustomGame { Title = "Bad Exe", Normalized = "badexe", Executable = "Bad.exe" }
+        });
+        Assert(messy.Count == 1 && messy[0].Title == "Messy Game" &&
+               messy[0].Normalized == "messygame" &&
+               messy[0].Executable == @"d:\games\messy\messy.exe" &&
+               messy[0].CreatedUtc == string.Empty,
+            "The Load() custom-game migration did not canonicalize, deduplicate and drop invalid entries.");
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var traySettingsSource = File.ReadAllText(Path.Combine(
+            root, "ApexSenseBridgeTray", "Models", "TraySettings.cs"), Encoding.UTF8);
+        Assert(traySettingsSource.Contains("if (settings.CustomGames == null) settings.CustomGames = new List<CustomGame>();") &&
+               traySettingsSource.Contains("settings.CustomGames = NormalizeCustomGames(settings.CustomGames);"),
+            "TraySettings.Load() does not null-guard and migrate the persisted custom games.");
+
+        // RemoveCustomGame cleans the custom entry and all per-game settings keyed
+        // by either its normalized identity or its display title.
+        var cleanup = new TraySettings();
+        Assert(cleanup.AddCustomGame(new CustomGame { Title = "Keep Me", Normalized = "keepme", Executable = @"D:\Games\Keep\Keep.exe" }) &&
+               cleanup.AddCustomGame(new CustomGame { Title = "Remove Me", Normalized = "removeme", Executable = @"D:\Games\Remove\Remove.exe" }),
+            "The custom-game cleanup fixture could not be added.");
+        cleanup.SetGameTuning("removeme", "Remove Me", new GameTuning { TriggerStrengthPercent = 33 });
+        cleanup.SetGameTuning("keepme", "Keep Me", new GameTuning { TriggerStrengthPercent = 77 });
+        cleanup.SetGameTuning("certified", "Certified Game", new GameTuning { TriggerStrengthPercent = 88 });
+        cleanup.SetApexProfileSlot("removeme", 2);
+        cleanup.SetApexProfileSlot("Remove Me", 3);
+        cleanup.SetApexProfileSlot("keepme", 4);
+        cleanup.SetApexProfileSlot("certified", 1);
+        cleanup.SetGameExcludedAliases("removeme", "Remove Me", true);
+        cleanup.SetGameExcluded("keepme", true);
+        cleanup.SetGameExcluded("certified", true);
+        cleanup.SetManualFixAllowed("removeme", true);
+        cleanup.SetManualFixAllowed("Remove Me", true);
+        cleanup.SetManualFixAllowed("keepme", true);
+        cleanup.SetManualFixAllowed("certified", true);
+        cleanup.SetGameExecutable("removeme", @"D:\Games\Remove\Remove.exe");
+        cleanup.SetGameExecutable("Remove Me", @"D:\Games\Remove\RemoveAlt.exe");
+        cleanup.SetGameExecutable("keepme", @"D:\Games\Keep\Keep.exe");
+        cleanup.SetGameExecutable("certified", @"D:\Games\Certified\Certified.exe");
+
+        Assert(cleanup.GameTunings.ContainsKey("removeme") &&
+               cleanup.GameTunings.ContainsKey("Remove Me") &&
+               cleanup.ApexProfileSlots.ContainsKey("Remove Me") &&
+               cleanup.GameExecutables.ContainsKey("Remove Me"),
+            "The cleanup fixture did not store title-keyed aliases.");
+
+        Assert(!cleanup.RemoveCustomGame("certified"),
+            "RemoveCustomGame reported removing a certified game.");
+        Assert(cleanup.GameTunings.ContainsKey("certified") &&
+               cleanup.ApexProfileSlots.ContainsKey("certified") &&
+               cleanup.IsGameExcluded("certified") &&
+               cleanup.IsManualFixAllowed("certified") &&
+               cleanup.GetGameExecutable("certified") == @"D:\Games\Certified\Certified.exe",
+            "Trying to remove a non-custom game disturbed its per-game settings.");
+
+        Assert(cleanup.RemoveCustomGame("REMOVEME"),
+            "RemoveCustomGame did not accept a case-insensitive normalized identity.");
+        Assert(cleanup.CustomGames.Count == 1 && cleanup.CustomGames[0].Normalized == "keepme",
+            "RemoveCustomGame removed the wrong custom game.");
+        Assert(!cleanup.RemoveCustomGame("removeme"),
+            "Removing an already removed custom game returned true.");
+        Assert(cleanup.GameTunings.Keys.All(key =>
+                   !key.Equals("removeme", StringComparison.OrdinalIgnoreCase) &&
+                   !key.Equals("Remove Me", StringComparison.OrdinalIgnoreCase)) &&
+               cleanup.GameTunings.ContainsKey("keepme") &&
+               cleanup.GameTunings.ContainsKey("certified"),
+            "RemoveCustomGame did not clean GameTunings for the custom game's normalized identity and title.");
+        Assert(cleanup.ApexProfileSlots.Keys.All(key =>
+                   !key.Equals("removeme", StringComparison.OrdinalIgnoreCase) &&
+                   !key.Equals("Remove Me", StringComparison.OrdinalIgnoreCase)) &&
+               cleanup.ApexProfileSlots.ContainsKey("keepme") &&
+               cleanup.ApexProfileSlots.ContainsKey("certified"),
+            "RemoveCustomGame did not clean ApexProfileSlots for the custom game's normalized identity and title.");
+        Assert(!cleanup.IsGameExcluded("removeme") && !cleanup.IsGameExcluded("Remove Me") &&
+               cleanup.IsGameExcluded("keepme") && cleanup.IsGameExcluded("certified"),
+            "RemoveCustomGame did not clean ExcludedGames for the custom game's normalized identity and title.");
+        Assert(!cleanup.IsManualFixAllowed("removeme") && !cleanup.IsManualFixAllowed("Remove Me") &&
+               cleanup.IsManualFixAllowed("keepme") && cleanup.IsManualFixAllowed("certified"),
+            "RemoveCustomGame did not clean ManualFixAllowedGames for the custom game's normalized identity and title.");
+        Assert(cleanup.GetGameExecutable("removeme") == string.Empty &&
+               cleanup.GetGameExecutable("Remove Me") == string.Empty &&
+               cleanup.GetGameExecutable("keepme") == @"D:\Games\Keep\Keep.exe" &&
+               cleanup.GetGameExecutable("certified") == @"D:\Games\Certified\Certified.exe" &&
+               cleanup.GameExecutables.Count == 2,
+            "RemoveCustomGame did not clean GameExecutables for the custom game's normalized identity and title.");
+        Assert(!cleanup.RemoveCustomGame(null) && !cleanup.RemoveCustomGame("") && !cleanup.RemoveCustomGame("unknown"),
+            "RemoveCustomGame accepted an empty or unknown normalized identity.");
+    }
+
+    private static void TestCloudGameListCustomGamesOverlay()
+    {
+        const string catalogJson = "{\"games\":[" +
+            "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"adaptiveTriggers\":true,\"hapticFeedback\":true," +
+            "\"profile\":\"standard\",\"steamAppId\":10,\"steamAppIdVerified\":true,\"executables\":[\"AlphaGame.exe\"]}," +
+            "{\"title\":\"Gamma Game\",\"normalized\":\"gammagame\",\"hapticFeedback\":true," +
+            "\"profile\":\"standard\",\"steamAppId\":30,\"steamAppIdVerified\":true,\"executables\":[\"GammaGame.exe\"]}]}";
+        var service = CreateGameList(catalogJson);
+        int updated = 0;
+        service.GamesUpdated += () => updated++;
+
+        var zeta = new CustomGame
+        {
+            Title = "Zeta Custom",
+            Normalized = CloudGameListService.Normalize("Zeta Custom"),
+            Executable = @"D:\Custom\Zeta\Zeta.exe",
+            CreatedUtc = "2026-01-01T00:00:00Z"
+        };
+        var beta = new CustomGame
+        {
+            Title = "Beta Custom",
+            Normalized = CloudGameListService.Normalize("Beta Custom"),
+            Executable = @"D:\Custom\Beta\Beta.exe",
+            CreatedUtc = "2026-01-02T00:00:00Z"
+        };
+
+        service.SetCustomGames(new[]
+        {
+            null, zeta,
+            new CustomGame(),
+            new CustomGame { Title = "No Executable", Normalized = "noexecutable" },
+            new CustomGame { Title = "No Normalized", Executable = @"D:\Custom\No\No.exe" },
+            beta
+        });
+        Assert(updated == 1, "Setting a new custom-game overlay did not raise GamesUpdated exactly once.");
+
+        SupportedGame game;
+        Assert(service.TryFindExactGame("Zeta Custom", out game) &&
+               game != null && game.Title == "Zeta Custom" && game.Normalized == "zetacustom" &&
+               game.IsCustom && game.CustomExecutable == zeta.Executable &&
+               game.Profile == "standard" && !game.AdaptiveTriggers && !game.HapticFeedback &&
+               game.Executables.Length == 0 && game.IconUrl == string.Empty,
+            "TryFindExactGame did not see the custom game as a custom SupportedGame.");
+        Assert(service.TryFindExactGame("beta custom", out game) && game.IsCustom && game.Title == "Beta Custom",
+            "TryFindExactGame did not normalize the custom lookup.");
+        Assert(service.TryFindGame("Zeta Custom", out game) && game.IsCustom && game.Title == "Zeta Custom",
+            "TryFindGame did not see the custom game overlay.");
+        Assert(service.TryFindGame("Beta Custom Deluxe Edition", out game) && game.IsCustom &&
+               game.Title == "Beta Custom",
+            "Fuzzy TryFindGame did not include custom games.");
+        Assert(!service.TryFindByExecutable(zeta.Executable, out game) &&
+               !service.TryFindByExecutable("Zeta.exe", out game),
+            "A custom game was indexed by its bare executable name.");
+        Assert(service.TryFindByExecutable("AlphaGame.exe", out game) && !game.IsCustom,
+            "The certified executable index was disturbed by the custom overlay.");
+
+        var titles = service.GetAllGames().Select(item => item.Title).ToArray();
+        Assert(titles.SequenceEqual(new[] { "Alpha Game", "Beta Custom", "Gamma Game", "Zeta Custom" }),
+            "GetAllGames() did not merge and sort custom games by title: " + string.Join(", ", titles));
+        Assert(service.TotalGamesLoaded == 4 && service.GetAllGames().Count(item => item.IsCustom) == 2,
+            "GetAllGames()/TotalGamesLoaded did not include the custom games.");
+
+        service.SetCustomGames(new[] { beta, zeta });
+        Assert(updated == 1, "Re-setting the same custom-game overlay raised GamesUpdated.");
+        service.SetCustomGames(new[] { zeta, beta, new CustomGame(), null });
+        Assert(updated == 1, "Invalid custom entries alone changed the effective overlay.");
+
+        service.SetCustomGames(null);
+        Assert(updated == 2, "Clearing the custom-game overlay did not raise GamesUpdated exactly once.");
+        Assert(!service.TryFindExactGame("Zeta Custom", out game) &&
+               service.GetAllGames().All(item => !item.IsCustom) &&
+               service.GetAllGames().Count == 2,
+            "Clearing the overlay left custom games in the lookups.");
+        service.SetCustomGames(new CustomGame[0]);
+        Assert(updated == 2, "Clearing an already empty overlay raised GamesUpdated.");
+
+        service.SetCustomGames(new[] { zeta, beta });
+        Assert(updated == 3, "Re-adding custom games after a clear did not raise GamesUpdated.");
+        const string replacementJson = "{\"games\":[{" +
+            "\"title\":\"Delta Game\",\"normalized\":\"deltagame\",\"hapticFeedback\":true," +
+            "\"profile\":\"standard\",\"steamAppId\":40,\"steamAppIdVerified\":true," +
+            "\"executables\":[\"DeltaGame.exe\"]}]}";
+        ReloadGameList(service, replacementJson);
+        Assert(service.TryFindExactGame("Zeta Custom", out game) && game.IsCustom &&
+               service.TryFindExactGame("Beta Custom", out game) && game.IsCustom,
+            "A custom game did not survive a catalogue reload.");
+        Assert(service.GetAllGames().Select(item => item.Title)
+                   .SequenceEqual(new[] { "Beta Custom", "Delta Game", "Zeta Custom" }),
+            "GetAllGames() after a reload lost custom games or their title order.");
+        Assert(service.TryFindByExecutable("DeltaGame.exe", out game) && game.Title == "Delta Game" &&
+               !service.TryFindByExecutable("Zeta.exe", out game),
+            "A reload published the wrong executable index alongside the custom overlay.");
+
+        // A custom entry colliding with a certified normalized identity is skipped.
+        var collisionService = CreateGameList(catalogJson);
+        int collisionEvents = 0;
+        collisionService.GamesUpdated += () => collisionEvents++;
+        collisionService.SetCustomGames(new[]
+        {
+            new CustomGame
+            {
+                Title = "Alpha Game",
+                Normalized = "alphagame",
+                Executable = @"D:\Custom\Alpha\Alpha.exe"
+            },
+            zeta
+        });
+        Assert(collisionEvents == 1, "Adding a custom game beside a colliding entry did not raise GamesUpdated once.");
+        Assert(collisionService.TryFindExactGame("Alpha Game", out game) &&
+               !game.IsCustom && game.SteamAppId == 10,
+            "A colliding custom game replaced the certified game.");
+        Assert(collisionService.TotalGamesLoaded == 3 &&
+               collisionService.GetAllGames().Count(item => item.Normalized == "alphagame") == 1,
+            "A colliding custom game was added to GetAllGames().");
+        Assert(collisionService.TryFindExactGame("Zeta Custom", out game) && game.IsCustom,
+            "A non-colliding custom entry was lost while skipping a collision.");
+
+        // A custom entry that starts colliding after a catalogue reload is hidden.
+        collisionService.SetCustomGames(new[] { zeta, beta });
+        ReloadGameList(collisionService,
+            "{\"games\":[{\"title\":\"Beta Custom\",\"normalized\":\"betacustom\"," +
+            "\"hapticFeedback\":true,\"profile\":\"standard\"}]}");
+        Assert(collisionService.TryFindExactGame("Beta Custom", out game) && !game.IsCustom,
+            "A custom game shadowed a newly certified game after a catalogue reload.");
+        Assert(collisionService.GetAllGames().Select(item => item.Title)
+                   .SequenceEqual(new[] { "Beta Custom", "Zeta Custom" }) &&
+               collisionService.GetAllGames().Count(item => item.IsCustom) == 1,
+            "A newly colliding custom game was duplicated or removed after a reload.");
+    }
+
+    private static void TestCustomGameActivationPolicy()
+    {
+        var settings = new TraySettings();
+        var custom = new CustomGame
+        {
+            Title = "My Custom Game",
+            Normalized = "mycustomgame",
+            Executable = @"D:\Games\MyCustom\MyCustom.exe"
+        }.ToSupportedGame();
+        Assert(settings.TriggerOnAdaptiveTriggers && settings.TriggerOnHapticFeedback,
+            "New settings must keep both trigger criteria enabled by default.");
+        Assert(custom.IsCustom && !custom.AdaptiveTriggers && !custom.HapticFeedback,
+            "The custom-game fixture unexpectedly carries certified feature flags.");
+        Assert(GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game did not activate with the default trigger criteria.");
+        Assert(!GameActivationPolicy.IsBlockedByManualFix(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe") &&
+               !GameActivationPolicy.CanToggleManualFix(custom, false),
+            "A custom game was blocked by the certified manual-fix gate.");
+
+        settings.TriggerOnAdaptiveTriggers = false;
+        Assert(GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game stopped activating while haptic feedback was still enabled.");
+        settings.TriggerOnHapticFeedback = false;
+        Assert(!GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game activated with both trigger criteria disabled.");
+        settings.TriggerOnAdaptiveTriggers = true;
+        Assert(GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game did not activate when adaptive triggers alone was enabled.");
+
+        settings.TriggerOnHapticFeedback = true;
+        settings.SetGameExcluded(custom.Normalized, true);
+        Assert(!GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "An excluded custom game still activated.");
+        settings.SetGameExcluded(custom.Normalized, false);
+        settings.SetGameExcludedAliases(custom.Normalized, custom.Title, true);
+        Assert(!GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game excluded by its display title still activated.");
+        settings.SetGameExcludedAliases(custom.Normalized, custom.Title, false);
+        settings.SetGameExcluded("MyCustom", true);
+        Assert(!GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game excluded by its executable title still activated.");
+        settings.SetGameExcluded("MyCustom", false);
+
+        var certified = new SupportedGame
+        {
+            Title = "Certified Game",
+            Normalized = "certifiedgame",
+            AdaptiveTriggers = true,
+            HapticFeedback = false
+        };
+        Assert(GameActivationPolicy.ShouldActivate(certified, settings, "Certified", "Certified", "Certified.exe"),
+            "The certified activation behaviour changed.");
+        settings.TriggerOnAdaptiveTriggers = false;
+        Assert(!GameActivationPolicy.ShouldActivate(certified, settings, "Certified", "Certified", "Certified.exe"),
+            "A certified game activated with its only enabled feature criterion turned off.");
+        Assert(GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "The custom game lost its independent activation criterion.");
+    }
+
+    private static void TestProcessMonitorCustomGameResolution(string root)
+    {
+        var exePath = Path.GetFullPath(Path.Combine(root, "Custom Games", "My Custom Game.exe"));
+        var otherPath = Path.GetFullPath(Path.Combine(root, "Custom Games", "Unrelated.exe"));
+        Directory.CreateDirectory(Path.GetDirectoryName(exePath));
+        File.WriteAllText(exePath, "custom-game-test");
+        File.WriteAllText(otherPath, "unrelated-test");
+
+        var settings = new TraySettings();
+        var custom = new CustomGame
+        {
+            Title = "My Custom Game",
+            Normalized = CloudGameListService.Normalize("My Custom Game"),
+            Executable = exePath
+        };
+        Assert(settings.AddCustomGame(custom), "The custom-game detection fixture was rejected.");
+        Assert(settings.GetGameExecutable("mycustomgame") == string.Empty &&
+               settings.GetGameExecutable("My Custom Game") == string.Empty,
+            "The custom-game fixture unexpectedly uses the GameExecutables map.");
+
+        var catalog = CreateGameList("{\"games\":[{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\"," +
+            "\"profile\":\"standard\",\"adaptiveTriggers\":true,\"hapticFeedback\":true}]}");
+        catalog.SetCustomGames(settings.GetCustomGames());
+
+        var manager = new EngineSessionManager(
+            () => null, "Local\\ASB.CustomGameTest." + Guid.NewGuid().ToString("N"), () => false);
+        try
+        {
+            using (var monitor = new ProcessMonitorService(catalog, manager, null, settings, false))
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var resolve = typeof(ProcessMonitorService).GetMethod("TryResolveGame", flags);
+                Assert(resolve != null, "The private TryResolveGame method was not found.");
+
+                var lookupPath = exePath.ToUpperInvariant();
+                var args = new object[] { lookupPath, "My Custom Game", "Custom Games", "My Custom Game.exe", null, null };
+                bool resolved = (bool)resolve.Invoke(monitor, args);
+                var game = args[4] as SupportedGame;
+                var matchedBy = args[5] as string;
+                Assert(resolved && game != null && game.IsCustom && game.Title == "My Custom Game" &&
+                       game.Normalized == "mycustomgame" && game.CustomExecutable == exePath,
+                    "TryResolveGame did not resolve the custom game by its exact executable path.");
+                Assert(matchedBy == "custom game exact path '" + lookupPath + "'",
+                    "The custom-game match evidence changed: " + matchedBy);
+
+                // A different executable must not resolve to the custom game by name.
+                args = new object[] { otherPath, "Unrelated", "Custom Games", "Unrelated.exe", null, null };
+                Assert(!(bool)resolve.Invoke(monitor, args),
+                    "A different executable resolved to the custom game without a path match.");
+
+                // The custom exact-path branch precedes the configured GameExecutables branch.
+                settings.SetGameExecutable("alphagame", exePath);
+                args = new object[] { exePath, "My Custom Game", "Custom Games", "My Custom Game.exe", null, null };
+                resolved = (bool)resolve.Invoke(monitor, args);
+                game = args[4] as SupportedGame;
+                matchedBy = args[5] as string;
+                Assert(resolved && game != null && game.IsCustom && game.Title == "My Custom Game" &&
+                       matchedBy == "custom game exact path '" + exePath + "'",
+                    "The configured GameExecutables mapping took priority over the custom exact path.");
+
+                // The certified configured-exact-path branch still works when no custom game matches.
+                settings.SetGameExecutable("alphagame", otherPath);
+                args = new object[] { otherPath, "Unrelated", "Custom Games", "Unrelated.exe", null, null };
+                resolved = (bool)resolve.Invoke(monitor, args);
+                game = args[4] as SupportedGame;
+                matchedBy = args[5] as string;
+                Assert(resolved && game != null && !game.IsCustom && game.Title == "Alpha Game" &&
+                       matchedBy == "configured exact path '" + otherPath + "'",
+                    "The certified configured-exact-path resolution changed for non-custom games.");
+            }
+        }
+        finally
+        {
+            manager.Dispose();
+        }
+    }
+
+    private static void TestCustomGamesStartupWiring()
+    {
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var app = File.ReadAllText(Path.Combine(
+            root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        const string initialize = "gameListService.Initialize();";
+        const string overlay = "gameListService.SetCustomGames(settings.GetCustomGames());";
+        int initializeIndex = app.IndexOf(initialize, StringComparison.Ordinal);
+        int overlayIndex = app.IndexOf(overlay, StringComparison.Ordinal);
+        Assert(initializeIndex >= 0 && overlayIndex > initializeIndex &&
+               app.Substring(initializeIndex + initialize.Length,
+                   overlayIndex - initializeIndex - initialize.Length).Trim().Length == 0,
+            "The Tray does not apply the custom-game overlay right after initializing the game list.");
+
+        var monitor = File.ReadAllText(Path.Combine(
+            root, "ApexSenseBridgeTray", "Services", "ProcessMonitorService.cs"), Encoding.UTF8);
+        Assert(monitor.Contains("settings.TryGetCustomGameForExecutable(exePath, out customGame)") &&
+               monitor.Contains("matchedBy = \"custom game exact path '\" + exePath + \"'\";") &&
+               monitor.Contains("gameListService.TryFindExactGame(customGame.Normalized, out game)"),
+            "TryResolveGame does not contain the custom exact-path branch.");
     }
 
     private static void TestApex6Rate2kHzSetting()
@@ -5136,6 +5654,75 @@ internal static class TrayLearningTests
                cpp.Contains("already shown on the charging dock by the editor preview") &&
                cpp.Contains("editorPreviewFile"),
             "The in-bridge dock sync does not honor the editor pause/preview receipt.");
+    }
+
+    private static void TestLearnedSettingsAndCustomGameUiContract()
+    {
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var xaml = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        var code = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var dialogXaml = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "CustomGameWindow.xaml"), Encoding.UTF8);
+        var dialogCode = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "CustomGameWindow.xaml.cs"), Encoding.UTF8);
+        var project = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
+
+        Assert(xaml.Contains("CertifiedDetailHost") &&
+               xaml.Contains("LearnedDetailHost") &&
+               xaml.Contains("x:Name=\"DetailPanel\"") &&
+               xaml.Contains("PnlDetailLearnedHint") &&
+               xaml.Contains("BtnDeleteCustomGame") &&
+               xaml.Contains("BtnAddCustomGameCertified") &&
+               xaml.Contains("BtnAddCustomGameLearned") &&
+               xaml.Contains("BadgeDetailCustom") &&
+               xaml.Contains("IsDetailSelected"),
+            "The Learned tab no longer shares the certified detail editor, or custom-game controls are missing.");
+        Assert(code.Contains("AttachDetailPanelForTab") &&
+               code.Contains("selectedLearnedGame") &&
+               code.Contains("ResolveLearnedGame") &&
+               code.Contains("currentTabIndex == 2") &&
+               code.Contains("OnAddCustomGameClick") &&
+               code.Contains("ValidateCustomGameInput") &&
+               code.Contains("OnDeleteCustomGameClick") &&
+               code.Contains("TryGetCustomGameForExecutable") &&
+               code.Contains("Loc_LearnedDetailSettingsHint"),
+            "Learned-file settings are not linked to the certified game view model or custom-game handlers are missing.");
+        Assert(dialogXaml.Contains("TxtTitle") &&
+               dialogXaml.Contains("TxtExecutable") &&
+               dialogXaml.Contains("TxtError") &&
+               dialogXaml.Contains("BtnBrowse") &&
+               dialogCode.Contains("Validator") &&
+               dialogCode.Contains("SuggestTitleFromExecutable") &&
+               project.Contains("CustomGameWindow.xaml") &&
+               project.Contains("CustomGameWindow.xaml.cs"),
+            "The Add custom game dialog is missing or not part of the Tray project.");
+
+        string[] newKeys =
+        {
+            "Loc_AddCustomGame", "Loc_AddCustomGameHint", "Loc_CustomGameDialogHint",
+            "Loc_CustomGameTitleLabel", "Loc_CustomGameTitlePlaceholder",
+            "Loc_CustomGameExecutableLabel", "Loc_CustomGameExecutablePlaceholder",
+            "Loc_CustomGameBrowse", "Loc_CustomGameAdd", "Loc_CustomGameTitleRequired",
+            "Loc_CustomGameExecutableRequired", "Loc_CustomGameExecutableInvalid",
+            "Loc_CustomGameDuplicateName", "Loc_CustomGameDuplicateExecutable",
+            "Loc_BadgeCustomGame", "Loc_CustomGameDelete", "Loc_CustomGameDeleteConfirm",
+            "Loc_CustomGameDeleteTitle", "Loc_CustomGameExecuted",
+            "Loc_LearnedDetailSettingsHint"
+        };
+        foreach (var language in new[] { "en", "ru", "es", "fr", "ja", "ko", "pt", "vi", "zh" })
+        {
+            var json = File.ReadAllText(Path.Combine(root,
+                "ApexSenseBridgeTray", "Resources", "Languages", language + ".json"), Encoding.UTF8);
+            foreach (var key in newKeys)
+            {
+                Assert(json.Contains("\"" + key + "\""),
+                    "Language " + language + " is missing the 1.2.5 localization key " + key);
+            }
+        }
     }
 
     private static void Assert(bool condition, string message)

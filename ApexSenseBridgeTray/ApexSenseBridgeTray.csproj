@@ -86,6 +86,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="CustomGameWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="DockPresetWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -126,6 +130,10 @@
       <DependentUpon>ExtendedVibrationWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="CustomGameWindow.xaml.cs">
+      <DependentUpon>CustomGameWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="DockPresetWindow.xaml.cs">
       <DependentUpon>DockPresetWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -145,6 +153,7 @@
     <Compile Include="Models\LearnedExecutableBinding.cs" />
     <Compile Include="Models\AudioDeviceOption.cs" />
     <Compile Include="Models\SupportedGame.cs" />
+    <Compile Include="Models\CustomGame.cs" />
     <Compile Include="Models\TraySettings.cs" />
     <Compile Include="Services\CloudGameListService.cs" />
     <Compile Include="Services\ControllerDetectionService.cs" />

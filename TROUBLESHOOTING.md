@@ -131,6 +131,27 @@ the Tray dashboard. Detection diagnostics are stored in:
 The log and exported learned-executable list omit local absolute paths when
 shared through the dashboard export workflow.
 
+### Editing settings of a learned executable and adding your own game (1.2.5)
+
+In **Learned executables**, click the body of a row (not its checkbox) to open
+the same detail panel as in **Certified games** on the right. The panel edits
+the game linked to that learned file: APEX profile, per-game trigger strength /
+vibration strength / haptic threshold, exclusion, manual fix and executable
+association. Because that linked game *is* the certified entry, its settings
+also appear and change in **Certified games**. Switching from Learned
+executables to Certified games keeps the edited game selected. The checkboxes,
+search, **Select all**, **Export** and **Delete** still manage learned files
+themselves.
+
+Use **Add your own game** in Learned executables or Certified games to add a
+game that is not in the certified catalogue: enter a title and choose its
+`.exe` (the title can be suggested from the file). The game appears in
+**Certified games** with a **Custom game** badge and gets the same per-game
+settings. It is activated by its exact executable path, so launching that
+`.exe` starts and learns the game normally. **Delete custom game** removes the
+custom game and its saved per-game settings. Custom games are stored in
+`%LOCALAPPDATA%\ApexSenseBridge\tray_settings.json` (`CustomGames`).
+
 ---
 
 ### Issue E: Steam Shows Both the Physical Controller and the Virtual DualSense

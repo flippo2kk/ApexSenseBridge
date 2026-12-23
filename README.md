@@ -1,4 +1,4 @@
-# ApexSenseBridge Extended 1.2.4
+# ApexSenseBridge Extended 1.2.5
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -8,13 +8,16 @@ APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptic
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
-**ApexSenseBridge Extended 1.2.4** is the current feature release of this fork by
+**ApexSenseBridge Extended 1.2.5** is an **unreleased main-branch build** of this fork by
 [flippo2kk](https://github.com/flippo2kk/ApexSenseBridge-Extended), built on the upstream
-ApexSenseBridge 1.2.0 by ReynArts. It adds automatic handoff to a new controller model
-during a forced manual bridge, two independent centre touchpad contacts (the `dev`
-behaviour), a move-all-pixels tool in the charging-dock editor and a fix that keeps an
-animated active-preset dock preview from being restarted by the in-bridge dock sync.
-It builds on the fork features from earlier releases: **automatic portable updates**, app-themed
+ApexSenseBridge 1.2.0 by ReynArts. It adds **settings editing for learned executables** —
+the same detail panel as certified games, with changes reflected in the **Certified games**
+tab — and lets you **add your own game** with a title and executable and configure the same
+per-game settings; custom games participate in exact-path detection.
+The latest public GitHub release remains **1.2.4**; no GitHub release is published for 1.2.5.
+It builds on the fork features from earlier releases: automatic controller-model handoff in
+a forced manual bridge, two independent centre touchpad contacts, the charging-dock
+move-all tool and animation-safe editor sync, **automatic portable updates**, app-themed
 update and bridge-error dialogs, optional update checks at startup, Windows autostart
 and a **Start bridge** startup option, dual bridge, **APEX 5 / APEX 6 touchpad on the
 sticks**, multi-select activation buttons, touchpad clicks and conflict-free stick
@@ -22,7 +25,7 @@ input, DualSense audio routing, Trigger Effect Editor, charging-dock presets and
 in-bridge gamepad diagnostics. The familiar PlayStation-blue theme is unchanged;
 only the word **Extended** in the app header gets a brighter PlayStation-blue
 gradient. Updates are checked against this fork's GitHub releases. See
-[What's new in 1.2.4](#whats-new-in-124), [What's new in 1.2.3](#whats-new-in-123), [What's new in 1.2.2](#whats-new-in-122),
+[What's new in 1.2.5](#whats-new-in-125), [What's new in 1.2.4](#whats-new-in-124), [What's new in 1.2.3](#whats-new-in-123), [What's new in 1.2.2](#whats-new-in-122),
 [What's new in 1.2.1](#whats-new-in-121) and [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120).
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
@@ -68,6 +71,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.5](#whats-new-in-125)
 - [What's new in 1.2.4](#whats-new-in-124)
 - [What's new in 1.2.3](#whats-new-in-123)
 - [What's new in 1.2.2](#whats-new-in-122)
@@ -96,9 +100,28 @@ content instead of being folded down. See
 
 ---
 
+## What's New in 1.2.5
+
+**1.2.5** is an unreleased main-branch update; the latest public GitHub release
+remains 1.2.4. Full notes are in [`RELEASE_NOTES_1.2.5.md`](RELEASE_NOTES_1.2.5.md).
+
+- **Edit settings directly from Learned executables.** Clicking a learned file
+  opens the same detail panel as in Certified games: its linked game's APEX
+  profile, per-game trigger strength / vibration strength / haptic threshold,
+  exclusion, manual-fix and executable-association settings. The settings
+  belong to the linked certified game, so they also appear and change in the
+  **Certified games** tab. The learned file list keeps its search, bulk
+  selection, export and delete actions.
+- **Add your own game.** The new **Добавить свою игру** (`Add your own game`)
+  button in Learned executables (and in Certified games) opens a dialog for a
+  game title and its `.exe`. The game appears in Certified games with a
+  **Своя игра** (`Custom game`) badge, is detected by its exact executable path
+  and gets the same per-game settings panel. Custom games can be removed with
+  **Удалить свою игру**.
+
 ## What's New in 1.2.4
 
-**1.2.4** is the current feature release. Full notes are in
+**1.2.4** is the latest public feature release. Full notes are in
 [`RELEASE_NOTES_1.2.4.md`](RELEASE_NOTES_1.2.4.md).
 
 - **Controller model change during a forced manual bridge.** If the running
