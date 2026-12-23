@@ -556,7 +556,7 @@
   "Loc_TriggerStudioPresets": "Presets",
 
 
-  "Loc_TriggerStudioPresetsHint": "Controller-Test presets 1:1: Snap and weapons (pistol, shotgun, sniper, sword, blade, dagger, axe, club) add the “Выстрел” click effect with strength 64/82/100/100% by level at 60% (drag to move). Machine gun, rifle, SMG, LMG and tactile pulsation add 130 Hz vibration (10–100%, medium 100/200/300/400%); resistance adds 9 zones (85 Hz, 40–320%); bow adds a 10–70% ramp (up to 240% at 85 Hz) plus a Snap click at 70% with strength 91/100/100/100%. Drag onto the timeline or double-click.",
+  "Loc_TriggerStudioPresetsHint": "Controller-Test presets 1:1. The 12 weapons add detailed native test effects: machine gun/rifle/SMG/LMG — a burst train (not endless vibration), sniper — shot with an echo tail, shotgun/pistol/blades/axe/club — multi-segment waveforms; start is the native test position (pistol/shotgun/dagger 50, sniper 178, others 80) or the drop point; level 1–4 scales force. Snap adds the “Выстрел” click (64/82/100/100%), resistance 9 zones, pulsation 130 Hz, bow ramp + Snap. Drag onto the timeline or double-click.",
 
 
 
@@ -579,6 +579,22 @@
 
 
   "Loc_TriggerStudioPresetAddedEffect": "Preset “{0}” added: “Выстрел” click at {1}%, strength {2}% (1:1 with Controller Test).",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedWeaponHint": "“{0}” — detailed native weapon preset (level {1}); drag onto the timeline or double-click to add.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedWeapon": "Preset “{0}” added: detailed weapon effect, level {1}, start {2}% ({3}/255) — 1:1 with Controller Test. Level and position are editable.",
 
 
 

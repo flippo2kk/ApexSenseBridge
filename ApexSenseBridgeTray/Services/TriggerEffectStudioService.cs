@@ -1,4 +1,4 @@
-﻿using ApexSenseBridgeTray.Common;
+using ApexSenseBridgeTray.Common;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -285,6 +285,26 @@ namespace ApexSenseBridgeTray.Services
         }
     }
 
+    // Detailed Controller-Test weapon preset placed on the timeline:
+    // engine-side makeApex6WeaponPreset(name, level, startRaw). Stored as
+    // name:level:startRaw (0..255) in weapon_presets=.
+    internal sealed class TriggerWeaponPresetEffect
+    {
+        public string Preset = "machinegun";
+        public int Level = 2;
+        public int StartRaw = 80;
+
+        public TriggerWeaponPresetEffect Clone()
+        {
+            return new TriggerWeaponPresetEffect
+            {
+                Preset = Preset,
+                Level = Level,
+                StartRaw = StartRaw
+            };
+        }
+    }
+
     // One vibration section on the trigger travel (0..100%). A profile can
     // contain up to 16 sections, each with its own strength and frequency.
     internal sealed class TriggerVibrationSegment
@@ -389,6 +409,8 @@ namespace ApexSenseBridgeTray.Services
         public List<TriggerVibrationSegment> VibrationSegments = new List<TriggerVibrationSegment>();
         public int Frequency = 85;
         public List<TriggerEffectItem> Effects = new List<TriggerEffectItem>();
+        // Native detailed weapon presets from Controller Test (8 max).
+        public List<TriggerWeaponPresetEffect> WeaponPresets = new List<TriggerWeaponPresetEffect>();
 
         public TriggerKickdownProfile Clone()
         {
@@ -403,6 +425,12 @@ namespace ApexSenseBridgeTray.Services
             {
                 foreach (var segment in VibrationSegments)
                     if (segment != null) copy.VibrationSegments.Add(segment.Clone());
+            }
+            copy.WeaponPresets = new List<TriggerWeaponPresetEffect>();
+            if (WeaponPresets != null)
+            {
+                foreach (var preset in WeaponPresets)
+                    if (preset != null) copy.WeaponPresets.Add(preset.Clone());
             }
             return copy;
         }
@@ -447,7 +475,17 @@ namespace ApexSenseBridgeTray.Services
                         segment.StartPercent.ToString(CultureInfo.InvariantCulture) + ":" +
                         segment.EndPercent.ToString(CultureInfo.InvariantCulture) + ":" +
                         segment.MediumPercent.ToString(CultureInfo.InvariantCulture) + ":" +
-                        segment.Frequency.ToString(CultureInfo.InvariantCulture))));
+                            segment.Frequency.ToString(CultureInfo.InvariantCulture))));
+            }
+            if (WeaponPresets != null && WeaponPresets.Count > 0)
+            {
+                builder.AppendLine("weapon_presets=" + string.Join(";",
+                    WeaponPresets.OrderBy(preset => preset.StartRaw)
+                        .ThenBy(preset => preset.Preset, StringComparer.OrdinalIgnoreCase)
+                        .Select(preset =>
+                            preset.Preset + ":" +
+                            Math.Max(1, Math.Min(4, preset.Level)).ToString(CultureInfo.InvariantCulture) + ":" +
+                            Math.Max(0, Math.Min(255, preset.StartRaw)).ToString(CultureInfo.InvariantCulture))));
             }
             builder.AppendLine("burst=" + (first != null ? first.StrengthPercent : 0).ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("shape=" + TriggerEffectPreset.IniNameFor(first != null ? first.Shape : 0));
@@ -653,6 +691,44 @@ namespace ApexSenseBridgeTray.Services
                                 if (segments.Count >= 16) break;
                             }
                             if (segments.Count > 0) current.VibrationSegments = segments;
+                            break;
+                        case "weapon_presets":
+                        case "weapon_effects":
+                            var weaponPresets = new List<TriggerWeaponPresetEffect>();
+                            foreach (var rawWeaponPreset in value.Split(';'))
+                            {
+                                var weaponPiece = rawWeaponPreset.Trim();
+                                if (weaponPiece.Length == 0) continue;
+                                var weaponParts = weaponPiece.Split(':');
+                                if (weaponParts.Length < 3) continue;
+                                var weaponName = weaponParts[0].Trim().ToLowerInvariant();
+                                if (weaponName == "submachinegun") weaponName = "smg";
+                                if (weaponName == "lightmachinegun") weaponName = "lmg";
+                                switch (weaponName)
+                                {
+                                    case "machinegun": case "rifle": case "smg": case "lmg":
+                                    case "pistol": case "shotgun": case "sniperrifle":
+                                    case "sword": case "blade": case "dagger": case "axe":
+                                    case "club":
+                                        break;
+                                    default:
+                                        continue;
+                                }
+                                int weaponLevel, weaponStart;
+                                if (!int.TryParse(weaponParts[1].Trim(), NumberStyles.Integer,
+                                        CultureInfo.InvariantCulture, out weaponLevel) ||
+                                    !int.TryParse(weaponParts[2].Trim(), NumberStyles.Integer,
+                                        CultureInfo.InvariantCulture, out weaponStart))
+                                    continue;
+                                weaponPresets.Add(new TriggerWeaponPresetEffect
+                                {
+                                    Preset = weaponName,
+                                    Level = Math.Max(1, Math.Min(4, weaponLevel)),
+                                    StartRaw = Math.Max(0, Math.Min(255, weaponStart))
+                                });
+                                if (weaponPresets.Count >= 8) break;
+                            }
+                            if (weaponPresets.Count > 0) current.WeaponPresets = weaponPresets;
                             break;
                         case "frequency":
                             current.Frequency = ParseInt(value, 1, 255, 85);
@@ -1405,4 +1481,3 @@ namespace ApexSenseBridgeTray.Services
         }
     }
 }
-

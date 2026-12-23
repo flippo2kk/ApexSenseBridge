@@ -1693,6 +1693,65 @@ void testCustomTriggerMultipleVibrationBands() {
     std::filesystem::remove(sixteenPath, ignored);
 }
 
+void testCustomTriggerNativeWeaponPresetIsOneToOne() {
+    using namespace asb::dualsense;
+    struct Case { const char* name; Apex6WeaponPreset preset; unsigned level; unsigned start; };
+    const Case cases[] = {
+        {"machinegun", Apex6WeaponPreset::MachineGun, 2, 80},
+        {"rifle", Apex6WeaponPreset::Rifle, 3, 80},
+        {"smg", Apex6WeaponPreset::SubmachineGun, 2, 80},
+        {"lmg", Apex6WeaponPreset::LightMachineGun, 4, 80},
+        {"pistol", Apex6WeaponPreset::Pistol, 2, 50},
+        {"shotgun", Apex6WeaponPreset::Shotgun, 4, 50},
+        {"sniperrifle", Apex6WeaponPreset::SniperRifle, 2, 178},
+        {"sword", Apex6WeaponPreset::Sword, 3, 70},
+        {"blade", Apex6WeaponPreset::Blade, 4, 80},
+        {"dagger", Apex6WeaponPreset::Dagger, 2, 50},
+        {"axe", Apex6WeaponPreset::Axe, 4, 80},
+        {"club", Apex6WeaponPreset::Club, 2, 80},
+    };
+    std::vector<int> positions;
+    for (int position = 0; position <= 255; ++position) positions.push_back(position);
+    for (int frame = 0; frame < 90; ++frame) positions.push_back(255);
+    for (int position = 255; position >= 0; --position) positions.push_back(position);
+    for (int frame = 0; frame < 20; ++frame) positions.push_back(0);
+    for (int position = 0; position <= 255; ++position) positions.push_back(position);
+
+    const auto path = std::filesystem::current_path() /
+                      "asb-apex6-native-weapon-preset-test.ini";
+    for (const auto& item : cases) {
+        {
+            std::ofstream file(path, std::ios::out | std::ios::trunc);
+            file << "[profile]\ngame=vodka.exe\nname=Native preset\nside=rt\n"
+                    "mode=0x21\nmatch=exact\nmask=128\npacked=0\nstart=0\n"
+                    "click=100\nmedium=0\nfrequency=85\nburst=0\neffects=\n"
+                    "weapon_presets=" << item.name << ":" << item.level << ":"
+                 << item.start << "\n";
+        }
+        std::string error;
+        const auto loaded = loadApex6TriggerProfiles(path.string(), error);
+        assert(error.empty() && loaded.size() == 1);
+        assert(loaded.front().customization.weaponPresets.size() == 1);
+        const auto custom = makeApex6CustomTriggerProfileEffect(loaded.front());
+        const auto native = makeApex6WeaponPreset(
+            item.preset, item.level, static_cast<std::uint8_t>(item.start));
+        Player customPlayer{custom};
+        Player nativePlayer{native};
+        for (std::size_t frame = 0; frame < positions.size(); ++frame) {
+            const auto customFrame = customPlayer.next(positions[frame]);
+            const auto nativeFrame = nativePlayer.next(positions[frame]);
+            if (customFrame != nativeFrame) {
+                std::fprintf(stderr,
+                    "native preset mismatch %s frame=%zu pos=%d\n",
+                    item.name, frame, positions[frame]);
+                assert(customFrame == nativeFrame);
+            }
+        }
+    }
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+}
+
 void testCustomTriggerMultiEffectProfile() {
     using namespace asb::dualsense;
     const auto path = std::filesystem::current_path() /
@@ -3267,6 +3326,7 @@ int main() {
     testCustomTriggerProfileKickdown();
     testCustomTriggerBandAtFullPress();
     testCustomTriggerMultipleVibrationBands();
+    testCustomTriggerNativeWeaponPresetIsOneToOne();
     testCustomTriggerMultiEffectProfile();
     testDiagnosticEffectsDecodeAsNativeEffects();
     testDiagnosticSweepPosition();

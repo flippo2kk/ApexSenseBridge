@@ -181,6 +181,18 @@ struct Apex6VibrationBand {
 };
 
 // A Tray-recorded, user-edited kickdown rendering for one Feedback effect.
+// Detailed APEX 6 weapon preset (same table as Controller Test's direct
+// --mode name): machinegun/rifle/smg/lmg trains, multi-segment impact
+// waveforms including the sniper tail/echo, etc. Stored as preset index/level/
+// raw start position (0..255) so the editor can place it on the timeline.
+struct Apex6WeaponPresetSetting {
+    std::uint8_t preset = 0;
+    std::uint8_t level = 2;
+    std::uint8_t start = 80;
+
+    bool operator==(const Apex6WeaponPresetSetting&) const = default;
+};
+
 struct Apex6KickdownCustomization {
     bool enabled = false;
     double startPercent = 65.0;
@@ -193,6 +205,8 @@ struct Apex6KickdownCustomization {
     // Optional multi-section vibration (Feedback). Empty keeps the legacy
     // single start/click/medium/frequency band above.
     std::vector<Apex6VibrationBand> vibrationBands;
+    // Native detailed weapon presets overlaid on a Feedback/Weapon profile.
+    std::vector<Apex6WeaponPresetSetting> weaponPresets;
     bool effectsSpecified = false;
     // Per-profile "Vibration boost" from the Trigger Effect Studio (1.0 = 100%).
     // Multiplies the generated band/click drives so continuous resistance or

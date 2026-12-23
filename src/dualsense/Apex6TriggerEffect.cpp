@@ -877,6 +877,56 @@ bool parseVibrationBandList(const std::string& value,
     return true;
 }
 
+bool parseWeaponPresetList(const std::string& value,
+                           std::vector<Apex6WeaponPresetSetting>& presets,
+                           std::string& error) {
+    presets.clear();
+    const auto trimmed = trimTriggerProfileValue(value);
+    if (trimmed.empty()) return true;
+    std::size_t offset = 0;
+    while (offset <= trimmed.size()) {
+        const auto separator = trimmed.find(';', offset);
+        const auto item = trimTriggerProfileValue(trimmed.substr(
+            offset, separator == std::string::npos ? std::string::npos : separator - offset));
+        if (!item.empty()) {
+            if (presets.size() >= 8) {
+                error = "too many weapon presets (maximum 8)";
+                return false;
+            }
+            std::vector<std::string> parts;
+            std::size_t partOffset = 0;
+            while (partOffset <= item.size()) {
+                const auto partSeparator = item.find(':', partOffset);
+                parts.push_back(trimTriggerProfileValue(item.substr(
+                    partOffset, partSeparator == std::string::npos
+                        ? std::string::npos : partSeparator - partOffset)));
+                if (partSeparator == std::string::npos) break;
+                partOffset = partSeparator + 1;
+            }
+            if (parts.size() != 3) {
+                error = "weapon preset must be name:level:start";
+                return false;
+            }
+            const auto preset = apex6WeaponPresetFromName(parts[0]);
+            unsigned long level = 0, start = 0;
+            if (!preset ||
+                !parseTriggerProfileUnsigned(parts[1], level) || level < 1 || level > 4 ||
+                !parseTriggerProfileUnsigned(parts[2], start) || start > 255) {
+                error = "invalid weapon preset";
+                return false;
+            }
+            Apex6WeaponPresetSetting setting{};
+            setting.preset = static_cast<std::uint8_t>(*preset);
+            setting.level = static_cast<std::uint8_t>(level);
+            setting.start = static_cast<std::uint8_t>(start);
+            presets.push_back(setting);
+        }
+        if (separator == std::string::npos) break;
+        offset = separator + 1;
+    }
+    return true;
+}
+
 } // namespace
 
 std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
@@ -1019,6 +1069,13 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
                 if (pendingError.empty())
                     pendingError = bandError + " on line " + std::to_string(lineNumber);
             }
+        } else if (key == "weapon_presets" || key == "weapon_effects") {
+            std::string presetError;
+            if (!parseWeaponPresetList(value, current.customization.weaponPresets,
+                                       presetError)) {
+                if (pendingError.empty())
+                    pendingError = presetError + " on line " + std::to_string(lineNumber);
+            }
         } else if (key == "start" || key == "click" || key == "end" || key == "medium" ||
                    key == "burst" || key == "frequency") {
             if (!parseTriggerProfileUnsigned(value, number)) {
@@ -1061,6 +1118,12 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
     std::array<std::int8_t, 8> output{};
     Envelope envelope;
     double rhythmDrive = effect.rhythm.drive;
+    // Detailed native weapon presets overlaid on a custom Feedback profile:
+    // Impact presets use the shared burst state (incl. multi-segment waveforms
+    // and the sniper tail); train presets drive the Rhythm renderer state.
+    Apex6RhythmShape nativeTrainShape{};
+    const Apex6RhythmShape* nativeTrain = nullptr;
+    double nativeTrainDrive = 0.0;
     state.burstInFrame = false;
     const double current = position;
 
@@ -1155,6 +1218,39 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
                     startCustomClickBurst(state, apex6KickdownClickShapeForId(effect.custom.shape),
                                           static_cast<unsigned>((std::clamp)(
                                               effect.custom.clickDrive, 0.0, 255.0)));
+                }
+            }
+            // Detailed native APEX 6 weapon presets from Controller Test:
+            // same makeApex6WeaponPreset table/waveforms/drives. Impact presets
+            // (pistol, shotgun, sniper echo, sword...) use the shared burst
+            // path; train presets (machinegun/rifle/smg/lmg) use Rhythm state.
+            for (const auto& setting : effect.custom.weaponPresets) {
+                const auto native = makeApex6WeaponPreset(
+                    static_cast<Apex6WeaponPreset>(setting.preset),
+                    setting.level, setting.start);
+                if (native.type == Apex6TriggerType::Rhythm) {
+                    const double from = native.rhythm.activeFrom;
+                    const double to = native.rhythm.activeTo;
+                    const bool inside = current >= from && current <= to;
+                    const double margin = kApex6TriggerRhythmReleaseMargin;
+                    const bool staying = current + margin >= from &&
+                                         current <= to + margin;
+                    if (!state.trainActive && inside) {
+                        state.trainActive = true;
+                        state.trainElapsed = 0;
+                    } else if (state.trainActive && !staying) {
+                        state.trainActive = false;
+                    }
+                    if (state.trainActive) {
+                        nativeTrainShape = native.rhythm;
+                        nativeTrain = &nativeTrainShape;
+                        nativeTrainDrive = native.rhythm.drive;
+                    }
+                } else if (native.type == Apex6TriggerType::Impact) {
+                    if (crossedBreakPoint(state, current,
+                                          native.rearmPosition, native.triggerPosition)) {
+                        startBurst(state, native.impact, native.impactDrive);
+                    }
                 }
             }
             break;
@@ -1347,6 +1443,12 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
     for (std::size_t index = 0; index < output.size(); ++index) {
         if (state.burstLength != 0) {
             output[index] = burstSample(state);
+            rampStart = 0.0;
+            continue;
+        }
+        if (nativeTrain != nullptr && state.trainActive) {
+            output[index] = rhythmSample(*nativeTrain, state.trainElapsed++,
+                                         nativeTrainDrive);
             rampStart = 0.0;
             continue;
         }
