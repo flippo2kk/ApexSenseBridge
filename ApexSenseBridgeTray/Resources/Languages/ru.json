@@ -556,7 +556,7 @@
   "Loc_TriggerStudioPresets": "Пресеты",
 
 
-  "Loc_TriggerStudioPresetsHint": "Пресеты из «Диагностики геймпада» 1:1. Оружие (12 шт.) добавляет детальный нативный эффект из теста: Пулемёт/Винтовка/ПМ/РПМ — очередь выстрелов (не бесконечная вибрация), Снайперская — выстрел с эхом-хвостом, Дробовик/Пистолет/клинки/топор/дубинка — многосегментные волны; старт — родная позиция теста (Пистолет/Дробовик/Кинжал 50, Снайпер 178, остальные 80) или точка drop; уровень 1–4 меняет силу. «Оружейный срыв (Snap)» — эффект «Выстрел» (64/82/100/100%), Сопротивление — 9 зон, Пульсация — 130 Гц, Лук — рампа + Snap. Перетащите на таймлайн или дважды кликните.",
+  "Loc_TriggerStudioPresetsHint": "Пресеты 1:1 с тестом. Выберите карточку оружия и настройте: Частота триггера (для пулемётов/автоматики: Низкая/Средняя/Высокая = период ×1.5/×1.25/×1.0), Сила 25–150% (100% = нативный максимум). Перетащите карточку на таймлайн — старт в точке drop; двойной клик — родной старт теста (Пистолет/Дробовик/Кинжал 50, Снайпер 178, остальные 80). Позицию и силу потом можно менять в строке эффекта. Снайпер — выстрел + эхо, Дробовик — залп, остальные — нативные формы; «Оружейный срыв» и режимы — ниже.",
 
 
 
@@ -586,7 +586,7 @@
 
 
 
-  "Loc_TriggerStudioPresetAddedWeaponHint": "«{0}» — детальный нативный пресет оружия (уровень {1}); перетащите на таймлайн или дважды кликните, чтобы добавить.",
+  "Loc_TriggerPresetDescClub": "Тупой удар",
 
 
 
@@ -594,7 +594,239 @@
 
 
 
-  "Loc_TriggerStudioPresetAddedWeapon": "Пресет «{0}» добавлен: детальный эффект оружия, уровень {1}, старт {2}% ({3}/255) — 1:1 с тестом. Уровень и позицию можно менять.",
+  "Loc_TriggerPresetDescAxe": "Тяжёлый рубящий удар",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescDagger": "Быстрый укол вблизи",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescBlade": "Быстрое режущее движение",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSword": "Чистый рубящий отскок",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSniperRifle": "Мощный размеренный удар",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescShotgun": "Мощная отдача залпа",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescPistol": "Чёткий одиночный выстрел",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescLightMachineGun": "Длительный подавляющий огонь",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSubmachineGun": "Частые короткие выстрелы",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescRifle": "Стабильная автоматическая стрельба",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescMachineGun": "Быстрый повторный огонь",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetStrengthHint": "Сила эффекта (100% = нативный максимум теста)",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPositionHint": "Позиция эффекта на ходе триггера (0–100%; внутри raw 0–255)",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModesTitle": "Дополнительные режимы",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetStrength": "Сила",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqHigh": "Высокая",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqMedium": "Средняя",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqLow": "Низкая",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFrequency": "Частота триггера",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelLong": "Длинный",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelMedium": "Средний",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelShort": "Короткий",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravel": "Ход триггера",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetCardsHint": "Выберите карточку оружия, настройте частоту и силу и перетащите её на таймлайн (или дважды кликните — старт как в тесте).",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetRegularHint": "Выберите пресет отклика триггера",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetRegular": "Обычный",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModeHint": "Выберите обычный отклик или тактильный пресет триггера.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModeTitle": "Режим триггера",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedWeaponHint": "«{0}» — детальный нативный пресет (сила {1}%); позицию и силу можно менять в строке эффекта.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedWeapon": "Пресет «{0}» добавлен: оружие, старт {1}% ({2}/255), сила {3}% — 1:1 с тестом.",
 
 
 

@@ -1690,6 +1690,27 @@ void testCustomTriggerMultipleVibrationBands() {
     const auto highEffect = makeApex6CustomTriggerProfileEffect(high.front());
     assert(highEffect.custom.vibrationBands[0].mediumDrive == 80.0);
     assert(settledPeak(highEffect, 180) >= 72);
+
+    // Explicitly empty vibration_segments= means "no band" (the editor allows
+    // deleting the last section); legacy medium/start/click must not revive it.
+    {
+        std::ofstream file(sixteenPath, std::ios::out | std::ios::trunc);
+        file << "[profile]\ngame=vodka.exe\nname=NoBands\nside=rt\nmode=0x21\n"
+                "match=exact\nmask=128\npacked=0\nstart=10\nclick=100\n"
+                "medium=100\nfrequency=85\nburst=0\neffects=\n"
+                "vibration_segments=\n";
+    }
+    error.clear();
+    const auto emptyBands = loadApex6TriggerProfiles(sixteenPath.string(), error);
+    assert(error.empty() && emptyBands.size() == 1);
+    assert(emptyBands.front().customization.vibrationBands.empty());
+    assert(emptyBands.front().customization.vibrationBandsSpecified);
+    const auto emptyEffect = makeApex6CustomTriggerProfileEffect(emptyBands.front());
+    Player emptyPlayer{emptyEffect};
+    for (int position = 0; position <= 255; ++position) {
+        const auto frame = emptyPlayer.next(position);
+        for (auto sample : frame) assert(sample == 0);
+    }
     std::filesystem::remove(sixteenPath, ignored);
 }
 
@@ -1745,6 +1766,64 @@ void testCustomTriggerNativeWeaponPresetIsOneToOne() {
                     "native preset mismatch %s frame=%zu pos=%d\n",
                     item.name, frame, positions[frame]);
                 assert(customFrame == nativeFrame);
+            }
+        }
+    }
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+}
+
+void testCustomTriggerNativeWeaponPresetStrengthFrequency() {
+    using namespace asb::dualsense;
+    struct Case {
+        const char* name; Apex6WeaponPreset preset; unsigned start;
+        unsigned strength; unsigned period; unsigned expectedStrength; unsigned expectedPeriod;
+    };
+    const Case cases[] = {
+        {"machinegun", Apex6WeaponPreset::MachineGun, 80, 70, 150, 105, 141},
+        {"rifle", Apex6WeaponPreset::Rifle, 80, 50, 125, 75, 105},
+        {"smg", Apex6WeaponPreset::SubmachineGun, 80, 120, 150, 180, 90},
+        {"lmg", Apex6WeaponPreset::LightMachineGun, 80, 85, 100, 128, 94},
+        {"shotgun", Apex6WeaponPreset::Shotgun, 50, 120, 100, 0, 100},
+    };
+    std::vector<int> positions;
+    for (int position = 0; position <= 255; ++position) positions.push_back(position);
+    for (int frame = 0; frame < 100; ++frame) positions.push_back(255);
+    for (int position = 255; position >= 0; --position) positions.push_back(position);
+    const auto path = std::filesystem::current_path() /
+                      "asb-apex6-native-preset-override-test.ini";
+    for (const auto& item : cases) {
+        {
+            std::ofstream file(path, std::ios::out | std::ios::trunc);
+            file << "[profile]\ngame=vodka.exe\nname=Override\nside=rt\n"
+                    "mode=0x21\nmatch=exact\nmask=128\npacked=0\nstart=0\n"
+                    "click=100\nmedium=0\nfrequency=85\nburst=0\neffects=\n"
+                    "weapon_presets=" << item.name << ":4:" << item.start << ":"
+                 << item.strength << ":" << item.period << "\n";
+        }
+        std::string error;
+        const auto loaded = loadApex6TriggerProfiles(path.string(), error);
+        assert(error.empty() && loaded.size() == 1);
+        const auto custom = makeApex6CustomTriggerProfileEffect(loaded.front());
+        auto expected = makeApex6WeaponPreset(
+            item.preset, 4, static_cast<std::uint8_t>(item.start));
+        if (expected.type == Apex6TriggerType::Rhythm) {
+            expected.rhythm.drive = static_cast<std::uint8_t>(item.expectedStrength);
+            expected.rhythm.periodSamples = static_cast<std::uint16_t>(item.expectedPeriod);
+        } else {
+            const unsigned drive = item.expectedStrength != 0 ? item.expectedStrength
+                : static_cast<unsigned>(std::lround(expected.impactDrive * item.strength / 100.0));
+            expected.impactDrive = static_cast<std::uint8_t>(drive);
+        }
+        Player customPlayer{custom};
+        Player expectedPlayer{expected};
+        for (std::size_t frame = 0; frame < positions.size(); ++frame) {
+            const auto lhs = customPlayer.next(positions[frame]);
+            const auto rhs = expectedPlayer.next(positions[frame]);
+            if (lhs != rhs) {
+                std::fprintf(stderr, "override mismatch %s frame=%zu pos=%d\n",
+                             item.name, frame, positions[frame]);
+                assert(lhs == rhs);
             }
         }
     }
@@ -3327,6 +3406,7 @@ int main() {
     testCustomTriggerBandAtFullPress();
     testCustomTriggerMultipleVibrationBands();
     testCustomTriggerNativeWeaponPresetIsOneToOne();
+    testCustomTriggerNativeWeaponPresetStrengthFrequency();
     testCustomTriggerMultiEffectProfile();
     testDiagnosticEffectsDecodeAsNativeEffects();
     testDiagnosticSweepPosition();

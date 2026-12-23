@@ -293,6 +293,10 @@ namespace ApexSenseBridgeTray.Services
         public string Preset = "machinegun";
         public int Level = 2;
         public int StartRaw = 80;
+        // Strength relative to the native fullDrive (100 = level 4 / native max).
+        public int StrengthPercent = 100;
+        // Train period scale: 150 = Short/slower, 125 = Medium, 100 = Long/High.
+        public int PeriodPercent = 100;
 
         public TriggerWeaponPresetEffect Clone()
         {
@@ -300,7 +304,9 @@ namespace ApexSenseBridgeTray.Services
             {
                 Preset = Preset,
                 Level = Level,
-                StartRaw = StartRaw
+                StartRaw = StartRaw,
+                StrengthPercent = StrengthPercent,
+                PeriodPercent = PeriodPercent
             };
         }
     }
@@ -411,6 +417,9 @@ namespace ApexSenseBridgeTray.Services
         public List<TriggerEffectItem> Effects = new List<TriggerEffectItem>();
         // Native detailed weapon presets from Controller Test (8 max).
         public List<TriggerWeaponPresetEffect> WeaponPresets = new List<TriggerWeaponPresetEffect>();
+        // True when vibration_segments= was actually present in the INI (even
+        // empty). An explicit empty list means "no band", not the legacy fallback.
+        public bool VibrationSegmentsSpecified = false;
 
         public TriggerKickdownProfile Clone()
         {
@@ -432,6 +441,7 @@ namespace ApexSenseBridgeTray.Services
                 foreach (var preset in WeaponPresets)
                     if (preset != null) copy.WeaponPresets.Add(preset.Clone());
             }
+            copy.VibrationSegmentsSpecified = VibrationSegmentsSpecified;
             return copy;
         }
 
@@ -465,7 +475,8 @@ namespace ApexSenseBridgeTray.Services
             builder.AppendLine("click=" + ClickPercent.ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("medium=" + MediumPercent.ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("vibration_boost=" + VibrationBoostPercent.ToString(CultureInfo.InvariantCulture));
-            if (VibrationSegments != null && VibrationSegments.Count > 1)
+            if (VibrationSegments != null &&
+                (VibrationSegments.Count > 1 || (VibrationSegments.Count == 0 && VibrationSegmentsSpecified)))
             {
                 builder.AppendLine("vibration_segments=" + string.Join(";",
                     VibrationSegments
@@ -484,8 +495,10 @@ namespace ApexSenseBridgeTray.Services
                         .ThenBy(preset => preset.Preset, StringComparer.OrdinalIgnoreCase)
                         .Select(preset =>
                             preset.Preset + ":" +
-                            Math.Max(1, Math.Min(4, preset.Level)).ToString(CultureInfo.InvariantCulture) + ":" +
-                            Math.Max(0, Math.Min(255, preset.StartRaw)).ToString(CultureInfo.InvariantCulture))));
+                            "4:" +
+                            Math.Max(0, Math.Min(255, preset.StartRaw)).ToString(CultureInfo.InvariantCulture) + ":" +
+                            Math.Max(25, Math.Min(200, preset.StrengthPercent)).ToString(CultureInfo.InvariantCulture) + ":" +
+                            Math.Max(25, Math.Min(200, preset.PeriodPercent)).ToString(CultureInfo.InvariantCulture))));
             }
             builder.AppendLine("burst=" + (first != null ? first.StrengthPercent : 0).ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("shape=" + TriggerEffectPreset.IniNameFor(first != null ? first.Shape : 0));
@@ -544,18 +557,25 @@ namespace ApexSenseBridgeTray.Services
                         if (string.IsNullOrWhiteSpace(current.Name)) current.Name = current.Game;
                         if (string.IsNullOrWhiteSpace(current.Id)) current.Id = Guid.NewGuid().ToString("N");
                         if (!effectsSeen) current.Effects = new List<TriggerEffectItem>();
-                        if (current.VibrationSegments == null || current.VibrationSegments.Count == 0)
+                        if (current.VibrationSegments == null)
+                            current.VibrationSegments = new List<TriggerVibrationSegment>();
+                        if (current.VibrationSegments.Count == 0)
                         {
-                            current.VibrationSegments = new List<TriggerVibrationSegment>
+                            // Keep an explicitly saved empty list empty; only legacy
+                            // profiles without vibration_segments= get the default.
+                            if (!current.VibrationSegmentsSpecified)
                             {
-                                new TriggerVibrationSegment
+                                current.VibrationSegments = new List<TriggerVibrationSegment>
                                 {
-                                    StartPercent = Math.Max(0, Math.Min(99, current.StartPercent)),
-                                    EndPercent = Math.Max(1, Math.Min(100, current.ClickPercent)),
-                                    MediumPercent = Math.Max(0, Math.Min(400, current.MediumPercent)),
-                                    Frequency = Math.Max(1, Math.Min(255, current.Frequency))
-                                }
-                            };
+                                    new TriggerVibrationSegment
+                                    {
+                                        StartPercent = Math.Max(0, Math.Min(99, current.StartPercent)),
+                                        EndPercent = Math.Max(1, Math.Min(100, current.ClickPercent)),
+                                        MediumPercent = Math.Max(0, Math.Min(400, current.MediumPercent)),
+                                        Frequency = Math.Max(1, Math.Min(255, current.Frequency))
+                                    }
+                                };
+                            }
                         }
                         else
                         {
@@ -690,7 +710,8 @@ namespace ApexSenseBridgeTray.Services
                                 });
                                 if (segments.Count >= 16) break;
                             }
-                            if (segments.Count > 0) current.VibrationSegments = segments;
+                            current.VibrationSegments = segments;
+                            current.VibrationSegmentsSpecified = true;
                             break;
                         case "weapon_presets":
                         case "weapon_effects":
@@ -720,11 +741,24 @@ namespace ApexSenseBridgeTray.Services
                                     !int.TryParse(weaponParts[2].Trim(), NumberStyles.Integer,
                                         CultureInfo.InvariantCulture, out weaponStart))
                                     continue;
+                                var strengthLookup = new[] { 50, 70, 85, 100 };
+                                var weaponStrength = strengthLookup[Math.Max(0, Math.Min(3, weaponLevel - 1))];
+                                var weaponPeriod = 100;
+                                if (weaponParts.Length >= 4 &&
+                                    int.TryParse(weaponParts[3].Trim(), NumberStyles.Integer,
+                                        CultureInfo.InvariantCulture, out var parsedStrength))
+                                    weaponStrength = Math.Max(25, Math.Min(200, parsedStrength));
+                                if (weaponParts.Length >= 5 &&
+                                    int.TryParse(weaponParts[4].Trim(), NumberStyles.Integer,
+                                        CultureInfo.InvariantCulture, out var parsedPeriod))
+                                    weaponPeriod = Math.Max(25, Math.Min(200, parsedPeriod));
                                 weaponPresets.Add(new TriggerWeaponPresetEffect
                                 {
                                     Preset = weaponName,
-                                    Level = Math.Max(1, Math.Min(4, weaponLevel)),
-                                    StartRaw = Math.Max(0, Math.Min(255, weaponStart))
+                                    Level = 4,
+                                    StartRaw = Math.Max(0, Math.Min(255, weaponStart)),
+                                    StrengthPercent = weaponStrength,
+                                    PeriodPercent = weaponPeriod
                                 });
                                 if (weaponPresets.Count >= 8) break;
                             }

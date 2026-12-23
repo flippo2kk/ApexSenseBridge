@@ -903,15 +903,21 @@ bool parseWeaponPresetList(const std::string& value,
                 if (partSeparator == std::string::npos) break;
                 partOffset = partSeparator + 1;
             }
-            if (parts.size() != 3) {
-                error = "weapon preset must be name:level:start";
+            if (parts.size() < 3 || parts.size() > 5) {
+                error = "weapon preset must be name:level:start[:strength:period]";
                 return false;
             }
             const auto preset = apex6WeaponPresetFromName(parts[0]);
-            unsigned long level = 0, start = 0;
+            unsigned long level = 0, start = 0, strength = 0, period = 0;
             if (!preset ||
                 !parseTriggerProfileUnsigned(parts[1], level) || level < 1 || level > 4 ||
-                !parseTriggerProfileUnsigned(parts[2], start) || start > 255) {
+                !parseTriggerProfileUnsigned(parts[2], start) || start > 255 ||
+                (parts.size() >= 4 &&
+                 (!parseTriggerProfileUnsigned(parts[3], strength) ||
+                  strength > 200)) ||
+                (parts.size() >= 5 &&
+                 (!parseTriggerProfileUnsigned(parts[4], period) ||
+                  period > 200))) {
                 error = "invalid weapon preset";
                 return false;
             }
@@ -919,6 +925,8 @@ bool parseWeaponPresetList(const std::string& value,
             setting.preset = static_cast<std::uint8_t>(*preset);
             setting.level = static_cast<std::uint8_t>(level);
             setting.start = static_cast<std::uint8_t>(start);
+            setting.strengthPercent = static_cast<std::uint8_t>(strength);
+            setting.periodPercent = static_cast<std::uint8_t>(period);
             presets.push_back(setting);
         }
         if (separator == std::string::npos) break;
@@ -1069,6 +1077,7 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
                 if (pendingError.empty())
                     pendingError = bandError + " on line " + std::to_string(lineNumber);
             }
+            current.customization.vibrationBandsSpecified = true;
         } else if (key == "weapon_presets" || key == "weapon_effects") {
             std::string presetError;
             if (!parseWeaponPresetList(value, current.customization.weaponPresets,
@@ -1169,6 +1178,10 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
                     envelope.frequency =
                         (std::clamp)(bandFrequency, 1.0, 255.0);
                 }
+            } else if (effect.custom.vibrationBandsSpecified) {
+                // The editor saved an explicitly empty vibration section list:
+                // no band at all (weapon presets / click effects may still play).
+                envelope.amplitude = 0.0;
             } else {
                 // "End vibration" at 100% must include the fully pressed position
                 // (255): otherwise the band switches off exactly when the trigger
@@ -1225,9 +1238,31 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
             // (pistol, shotgun, sniper echo, sword...) use the shared burst
             // path; train presets (machinegun/rifle/smg/lmg) use Rhythm state.
             for (const auto& setting : effect.custom.weaponPresets) {
-                const auto native = makeApex6WeaponPreset(
+                auto native = makeApex6WeaponPreset(
                     static_cast<Apex6WeaponPreset>(setting.preset),
                     setting.level, setting.start);
+                if (setting.strengthPercent > 0) {
+                    // Strength slider: relative to the native fullDrive (level 4
+                    // waveform/scale), e.g. 50/70/85/100% equals levels 1..4.
+                    const auto full = makeApex6WeaponPreset(
+                        static_cast<Apex6WeaponPreset>(setting.preset), 4, setting.start);
+                    const unsigned fullDrive = full.type == Apex6TriggerType::Rhythm
+                        ? full.rhythm.drive : full.impactDrive;
+                    const unsigned scaled = (std::min)(255U, static_cast<unsigned>(
+                        std::lround(static_cast<double>(fullDrive) *
+                            (std::clamp)(static_cast<unsigned>(setting.strengthPercent), 25U, 200U) / 100.0)));
+                    native = full;
+                    if (native.type == Apex6TriggerType::Rhythm) native.rhythm.drive = static_cast<std::uint8_t>(scaled);
+                    else native.impactDrive = static_cast<std::uint8_t>(scaled);
+                }
+                if (native.type == Apex6TriggerType::Rhythm && setting.periodPercent > 0) {
+                    const unsigned minPeriod = apex6ImpactTotalSamples(native.rhythm.pulse);
+                    const unsigned scaledPeriod = static_cast<unsigned>(std::lround(
+                        static_cast<double>(native.rhythm.periodSamples) *
+                        (std::clamp)(static_cast<unsigned>(setting.periodPercent), 25U, 200U) / 100.0));
+                    native.rhythm.periodSamples = static_cast<std::uint16_t>(
+                        (std::max)(minPeriod, (std::min)(scaledPeriod, 65535U)));
+                }
                 if (native.type == Apex6TriggerType::Rhythm) {
                     const double from = native.rhythm.activeFrom;
                     const double to = native.rhythm.activeTo;

@@ -189,6 +189,12 @@ struct Apex6WeaponPresetSetting {
     std::uint8_t preset = 0;
     std::uint8_t level = 2;
     std::uint8_t start = 80;
+    // 0 = use native level scale; 25..200 = strength relative to the native
+    // fullDrive (level 4) with the level-4 waveform.
+    std::uint8_t strengthPercent = 0;
+    // 0 = native train period; 25..200 = period scale for train presets
+    // (Short=150 slower, Medium=125, Long/High=100 native).
+    std::uint8_t periodPercent = 0;
 
     bool operator==(const Apex6WeaponPresetSetting&) const = default;
 };
@@ -205,6 +211,9 @@ struct Apex6KickdownCustomization {
     // Optional multi-section vibration (Feedback). Empty keeps the legacy
     // single start/click/medium/frequency band above.
     std::vector<Apex6VibrationBand> vibrationBands;
+    // True when vibration_segments= was present (even empty): an explicitly
+    // empty list means "no band", not the legacy start/click/medium fallback.
+    bool vibrationBandsSpecified = false;
     // Native detailed weapon presets overlaid on a Feedback/Weapon profile.
     std::vector<Apex6WeaponPresetSetting> weaponPresets;
     bool effectsSpecified = false;
