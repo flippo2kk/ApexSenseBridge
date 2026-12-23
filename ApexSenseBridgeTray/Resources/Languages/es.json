@@ -556,16 +556,22 @@
   "Loc_TriggerStudioPresets": "Presets",
 
 
-  "Loc_TriggerStudioPresetsHint": "Presets from Controller Test: drag a preset onto the trigger timeline or double-click it to add. The strength level sets the intensity. Progressive resistance and bow draw add several vibration sections; weapon presets add clicks at the drop point (automatic weapons add several pulses).",
+  "Loc_TriggerStudioPresetsHint": "Presets from Controller Test: drag a preset onto the trigger timeline or double-click it — it is added as vibration sections. The strength level sets the medium vibration. Each section keeps editable length (drag its edges or use Start/End), frequency and strength. Resistance and bow add four rising sections, pulsation adds one section at its pulse frequency, weapons and Snap add one short section with their own frequency and length.",
 
 
 
-  "Loc_TriggerStudioPresetChipHint": "Drag onto the timeline or double-click to add “{0}”.",
+  "Loc_TriggerStudioPresetChipHint": "Drag onto the timeline or double-click to add “{0}” as vibration.",
 
 
 
 
   "Loc_TriggerStudioPresetAdded": "Preset “{0}” added.",
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedVibration": "Preset “{0}” added: {1}–{2}%, {3}%, {4} Hz. Length and frequency are editable.",
 
 
 
