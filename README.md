@@ -8,13 +8,13 @@ APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptic
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
-**ApexSenseBridge Extended 1.2.4** is an **unreleased main-branch build** of this fork by
+**ApexSenseBridge Extended 1.2.4** is the current feature release of this fork by
 [flippo2kk](https://github.com/flippo2kk/ApexSenseBridge-Extended), built on the upstream
 ApexSenseBridge 1.2.0 by ReynArts. It adds automatic handoff to a new controller model
 during a forced manual bridge, two independent centre touchpad contacts (the `dev`
-behaviour) and a move-all-pixels tool in the charging-dock editor. The latest public
-GitHub release remains **1.2.3**; no GitHub release is published for 1.2.4. It builds on
-the fork features from earlier releases: **automatic portable updates**, app-themed
+behaviour), a move-all-pixels tool in the charging-dock editor and a fix that keeps an
+animated active-preset dock preview from being restarted by the in-bridge dock sync.
+It builds on the fork features from earlier releases: **automatic portable updates**, app-themed
 update and bridge-error dialogs, optional update checks at startup, Windows autostart
 and a **Start bridge** startup option, dual bridge, **APEX 5 / APEX 6 touchpad on the
 sticks**, multi-select activation buttons, touchpad clicks and conflict-free stick
@@ -52,7 +52,7 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge Extended 1.2.3](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
+[Download ApexSenseBridge Extended 1.2.4](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
@@ -96,10 +96,10 @@ content instead of being folded down. See
 
 ---
 
-## What's New in 1.2.4 (unreleased)
+## What's New in 1.2.4
 
-**1.2.4** is an unreleased main-branch update; the latest public GitHub release
-remains 1.2.3. Full notes are in [`RELEASE_NOTES_1.2.4.md`](RELEASE_NOTES_1.2.4.md).
+**1.2.4** is the current feature release. Full notes are in
+[`RELEASE_NOTES_1.2.4.md`](RELEASE_NOTES_1.2.4.md).
 
 - **Controller model change during a forced manual bridge.** If the running
   controller is replaced by another supported APEX model (for example Apex 6 Pro
@@ -117,6 +117,13 @@ remains 1.2.3. Full notes are in [`RELEASE_NOTES_1.2.4.md`](RELEASE_NOTES_1.2.4.
   together in one snapped, clamped block — for example to move a digit 1 up.
   One undo step, no effect on other frames, and the separate GIF Move mode is
   untouched.
+- **Dock animation no longer flickers after the preset editor.** While the
+  preset editor is open the in-bridge dock sync pauses (just like the helper).
+  A successful **Показать на доке** preview leaves a content-checked receipt;
+  if the active profile still maps to that unchanged previewed preset when the
+  editor closes, the sync skips the redundant re-upload so the animation keeps
+  looping instead of restarting. Any other preview or changed preset restores
+  the active preset as before.
 
 ## What's New in 1.2.3
 
@@ -550,12 +557,12 @@ APEX Controller ──► ApexSenseBridge (C++20 Engine) ──► Virtual DualS
 
 ### Install ApexSenseBridge Extended (portable ZIP)
 
-ApexSenseBridge Extended 1.2.3 is distributed as a portable package. The
+ApexSenseBridge Extended 1.2.4 is distributed as a portable package. The
 upstream `ApexSenseBridge-Setup.exe` installer is not part of this fork's
 release assets.
 
 1. Download **`ApexSenseBridge-Portable.zip`**, `SHA256SUMS.txt` and
-   `RELEASE_NOTES_1.2.3.md` from the
+   `RELEASE_NOTES_1.2.4.md` from the
    [Latest Release](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest).
    Verify the ZIP hash (`Get-FileHash .\ApexSenseBridge-Portable.zip -Algorithm SHA256`)
    against `SHA256SUMS.txt`.
@@ -566,8 +573,8 @@ release assets.
 
 ### Updating from 1.2.2 and earlier
 
-The **v1.2.0**, **v1.2.1** and **v1.2.2** releases stay published. Their Tray
-checks the latest GitHub release and offers **1.2.3**. Those official builds do
+The **v1.2.0**, **v1.2.1**, **v1.2.2** and **v1.2.3** releases stay published. Their Tray
+checks the latest GitHub release and offers **1.2.4**. The 1.2.0–1.2.2 builds do
 not contain the new automatic portable updater, so the update prompt opens the
 release page. Download `ApexSenseBridge-Portable.zip` and `SHA256SUMS.txt`, verify
 the hash, close the Tray and extract the new archive over your existing
@@ -581,7 +588,7 @@ window, and restarts the new version. If anything fails, the old files are kept
 or restored. This replaces manual ZIP replacement for future releases.
 
 If 1.2.0 or 1.2.1 shows the update-check error, the shared GitHub API quota is
-exhausted: retry after its hourly reset or download 1.2.2 / 1.2.3 manually —
+exhausted: retry after its hourly reset or download 1.2.2 / 1.2.3 / 1.2.4 manually —
 1.2.2 no longer depends on that quota.
 
 Settings, logs, profiles and learned associations live in
@@ -1294,7 +1301,7 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
 
 ## Security, Signing & Crash Recovery
 
-- **Authenticode status:** the SignPath Foundation application described in the [code signing policy](#code-signing-policy) is pending. The current **1.2.3** portable release is distributed **without an Authenticode signature**. Verify the download against `SHA256SUMS.txt`; the automatic updater verifies the archive SHA-256 before applying it. A checksum protects integrity but does not replace a trusted publisher signature, and Windows may show SmartScreen prompts on first launch.
+- **Authenticode status:** the SignPath Foundation application described in the [code signing policy](#code-signing-policy) is pending. The current **1.2.4** portable release is distributed **without an Authenticode signature**. Verify the download against `SHA256SUMS.txt`; the automatic updater verifies the archive SHA-256 before applying it. A checksum protects integrity but does not replace a trusted publisher signature, and Windows may show SmartScreen prompts on first launch.
 - **Auto-Recovery Watchdog & RunOnce:** If a game crashes or power is lost, controller visibility and original APEX onboard profiles are automatically restored via an armed watchdog and HKCU RunOnce registry protection.
 - **Manual Visibility Restoration:** Should you ever need to manually unhide your controller, open the Control Panel or run:
   ```powershell
