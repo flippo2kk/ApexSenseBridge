@@ -385,16 +385,6 @@ void LightbarBridge::handle(const DualSenseFeedback& feedback) {
         if (!syncGameColors_ || gameColor_) {
             return;
         }
-        // A bridge with a live policy file must not let background lightbar
-        // feedback (for example Steam's default blue LED write when the
-        // virtual DualSense appears) replace the Space Station lighting or the
-        // configured default while no game is running. Ignore such feedback
-        // until the snapshot first reports a running game; this also closes
-        // the short race before the Tray has written its first snapshot.
-        if (!liveStateFile_.empty() &&
-            (!liveStateSeen_ || !liveState_.gameRunning)) {
-            return;
-        }
         const int tolerance = apex6_ ? kApex6ColorTolerance : 3;
         if (defaultColor_ && !nonBlack) {
             // Black means the game is not currently supplying a lightbar

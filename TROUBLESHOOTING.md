@@ -790,10 +790,7 @@ part of upstream 1.2.0.
     instead of leaving the last game color; the idle helper does the same
     after the game exits outside a bridge. With default RGB off, the Space
     Station mode is the baseline; per-game color still works outside a bridge
-    while its game is running. While no game is running, background lightbar
-    feedback (for example Steam's default blue when the virtual DualSense
-    appears) is ignored, so enabling a bridge without a game keeps the Space
-    Station lighting or the configured default. If a game's own lightbar color overrides your
+    while its game is running. If a game's own lightbar color overrides your
     default, the game is probably sending a non-black color; set a per-game
     RGB override to force a fixed color for it.
 

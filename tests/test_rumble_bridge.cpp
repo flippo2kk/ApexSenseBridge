@@ -686,20 +686,6 @@ void testLightbarLivePolicy() {
         assert(lightbar.stats().writes == writesAfterRestore);
         assert(lightbarColor(*transport, lightbar) == backupColor);
 
-        // A background lightbar write (Steam's default blue when the virtual
-        // DualSense appears) must not replace Space Station lighting while no
-        // game is running and the default is off.
-        DualSenseFeedback startupBlue{};
-        startupBlue.hasLightbar = true;
-        startupBlue.lightbarRed = 0;
-        startupBlue.lightbarGreen = 0;
-        startupBlue.lightbarBlue = 0x7C;
-        lightbar.handle(startupBlue);
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        assert(lightbarColor(*transport, lightbar) == backupColor);
-        assert(lightbar.stats().writes == writesAfterRestore);
-        assert(lightbar.stats().updates == 0);
-
         // Enabling the live default after the restore writes it normally.
         state.write(livePolicyState(true, "112233", false, nullptr));
         assert(waitForWrites(lightbar, writesAfterRestore + 1));
@@ -708,18 +694,10 @@ void testLightbarLivePolicy() {
         assert(writesAfterDefault == writesAfterRestore + 1);
         assert(lightbar.stats().originalRestores == 1);
 
-        // With no game running, feedback is still ignored and the default
-        // stays visible (only a running game may provide a game color).
-        lightbar.handle(startupBlue);
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        assert(lightbarColor(*transport, lightbar) == defaultColor);
-        assert(lightbar.stats().writes == writesAfterDefault);
-        assert(lightbar.stats().updates == 0);
-
         // Changing the live default color applies, and the default remains
         // the fallback for black feedback while non-black feedback shows the
         // game color.
-        state.write(livePolicyState(true, "778899", true, nullptr));
+        state.write(livePolicyState(true, "778899", false, nullptr));
         assert(waitForWrites(lightbar, writesAfterDefault + 1));
         const auto writesAfterDefaultChange = lightbar.stats().writes;
         assert(writesAfterDefaultChange == writesAfterDefault + 1);
