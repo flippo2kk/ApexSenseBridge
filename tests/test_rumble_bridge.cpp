@@ -151,6 +151,12 @@ public:
     std::vector<std::vector<std::uint8_t>> writes;
 
     [[nodiscard]] const auto& rgbConfig() const noexcept { return rgbConfig_; }
+    // Simulates another HID writer (for example Flydigi Space Station)
+    // changing the lighting while the bridge owns it.
+    void overwriteRgbConfigExternally(
+        const std::array<std::uint8_t, asb::flydigi::kRgbConfigSize>& config) {
+        rgbConfig_ = config;
+    }
 
 private:
     asb::HidDeviceInfo info_{};
@@ -336,8 +342,9 @@ void testLightbarColorPolicy() {
 
     {
         // Default-only: the worker writes the default immediately without any
-        // feedback. Black or color-less feedback keeps it; the first non-black
-        // feedback switches to game colors and black is followed after that.
+        // feedback. Black or color-less feedback keeps it; non-black feedback
+        // switches to the game color, and black falls back to the default
+        // again (the game is not supplying a color at that moment).
         auto* transport = new FakeTransport();
         asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
         std::string error;
@@ -381,9 +388,38 @@ void testLightbarColorPolicy() {
         gameBlack.hasLightbar = true;
         lightbar.handle(gameBlack);
         assert(waitForLightbarWrites(lightbar, afterDefaultWrite + 2));
-        assert((lightbarColor(*transport, lightbar) ==
-                std::array<std::uint8_t, 3>{0, 0, 0}));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
         assert(lightbar.stats().updates == 2);
+
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // A protected static target is re-asserted if another HID writer
+        // changes the lighting (Space Station turning the lightbar off), but
+        // without periodic writes while the device still matches.
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 40, std::nullopt,
+                                LightbarColor{12, 34, 56});
+        assert(!lightbar.failed());
+        assert(waitForLightbarWrites(lightbar, 1));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        // No drift: remain at one stored write over more than one check period.
+        std::this_thread::sleep_for(std::chrono::milliseconds(3200));
+        assert(lightbar.stats().writes == 1);
+        assert(lightbar.stats().driftRestores == 0);
+
+        transport->overwriteRgbConfigExternally(
+            asb::flydigi::buildStaticRgbPayload(0, 0, 0, 0));
+        assert(waitUntil([&] { return lightbar.stats().writes >= 2; },
+                         std::chrono::milliseconds(7000)));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        assert(lightbar.stats().driftRestores >= 1);
 
         lightbar.restore();
         assert(!lightbar.failed());

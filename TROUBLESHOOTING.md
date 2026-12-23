@@ -770,11 +770,19 @@ part of upstream 1.2.0.
     itself is not overriding the color.
 
     1.2.5 adds **RGB по умолчанию** (a fallback when a game sends no color or
-    black; it can be switched off) and a per-game fixed **Свой цвет RGB для
+    black; black always falls back to it while enabled, and it can be switched
+    off) and a per-game fixed **Свой цвет RGB для
     этой игры** in each game's detail panel. Both use the Lightbar brightness
     slider. They work during a bridge and outside it: a hidden `lightbar-idle`
     helper applies the color while no bridge is active and restores the
-    original lighting when disabled. If a game's own lightbar color overrides
+    original lighting when disabled. The helper ignores short periodic
+    `identify`/`list` checks, so the color does not blink off and on every
+    30 seconds; it only pauses for the bridge or long diagnostics. If Space
+    Station or another app changes a default/per-game static color while the
+    bridge or helper is running, the bridge notices the divergence and
+    restores the configured color (unless the game itself sends a non-black
+    color). A new color applies immediately outside the bridge and after the
+    next bridge restart inside it. If a game's own lightbar color overrides
     your default, the game is probably sending a non-black color; set a
     per-game RGB override to force a fixed color for it.
 

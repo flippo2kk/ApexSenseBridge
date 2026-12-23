@@ -1570,7 +1570,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             lightbarStartupLine += " Default color " +
                 formatLightbarColorHex(*options.lightbarDefaultColor) +
                 (options.syncLightbar
-                     ? " (fallback until the first non-black game color)."
+                     ? " (fallback for black or missing game colors)."
                      : " (static).");
         }
         lightbarStartupLine += '\n';
@@ -3200,6 +3200,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                   << "lightbar_updates=" << lightbarStats.updates << '\n'
                   << "lightbar_writes=" << lightbarStats.writes << '\n'
                   << "lightbar_deduplicated=" << lightbarStats.deduplicated << '\n'
+                  << "lightbar_drift_restores=" << lightbarStats.driftRestores << '\n'
                   << "lightbar_write_failures=" << lightbarStats.writeFailures << '\n';
         if (options.lightbarGameColor) {
             std::cout << "lightbar_game_color="

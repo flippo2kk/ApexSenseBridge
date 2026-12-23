@@ -21,6 +21,7 @@ struct LightbarBridgeStats {
     std::uint64_t updates = 0;
     std::uint64_t writes = 0;
     std::uint64_t deduplicated = 0;
+    std::uint64_t driftRestores = 0;
     std::uint64_t writeFailures = 0;
     std::uint64_t lastWriteMilliseconds = 0;
     std::uint64_t maximumWriteMilliseconds = 0;
@@ -39,9 +40,9 @@ public:
     // (storedBrightness) but no longer caps the Tray slider.
     //
     // gameColor is a fixed per-game override written immediately (feedback is
-    // ignored). defaultColor is written immediately and stays until the first
-    // non-black game feedback, after which game colors (including black) are
-    // followed. syncGameColors=false keeps the configured color static.
+    // ignored). defaultColor is written immediately and is the fallback for
+    // black or missing game color feedback; non-black feedback shows the game
+    // color. syncGameColors=false keeps the configured color static.
     explicit LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot = 0,
                             std::uint8_t maxBrightnessPercent = 100,
                             std::optional<LightbarColor> gameColor = std::nullopt,
@@ -77,6 +78,7 @@ private:
     [[nodiscard]] static std::filesystem::path apex6BackupPath();
     bool writeWorkingColor(std::uint8_t r, std::uint8_t g, std::uint8_t b,
                            std::string& error);
+    bool targetDrifted(std::uint8_t r, std::uint8_t g, std::uint8_t b);
     void recordFailure(std::string error) noexcept;
 
     flydigi::Apex5Device& device_;
@@ -85,7 +87,10 @@ private:
     std::optional<LightbarColor> gameColor_;
     std::optional<LightbarColor> defaultColor_;
     bool syncGameColors_ = true;
-    bool gameColorSeen_ = false;
+    // Static targets (default fallback / per-game override / idle color) are
+    // protected against unrelated lighting writes such as Flydigi Space
+    // Station turning the lightbar off during a session. Worker thread only.
+    bool protectTarget_ = false;
     std::uint8_t storedBrightness_ = 100;
 
     mutable std::mutex mutex_;
@@ -102,6 +107,7 @@ private:
     bool apex6Dirty_ = false;
     bool apex6Vibration_ = false;
     std::vector<std::uint8_t> apex6Backup_;
+    std::vector<std::uint8_t> apex6WrittenRam_;
     std::filesystem::path apex6BackupFile_;
 
     bool hasTarget_ = false;
@@ -125,6 +131,7 @@ private:
     std::atomic_uint64_t updates_{0};
     std::atomic_uint64_t writes_{0};
     std::atomic_uint64_t deduplicated_{0};
+    std::atomic_uint64_t driftRestores_{0};
     std::atomic_uint64_t writeFailures_{0};
 };
 

@@ -124,12 +124,15 @@ remains 1.2.4. Full notes are in [`RELEASE_NOTES_1.2.5.md`](RELEASE_NOTES_1.2.5.
 - **Default RGB and per-game RGB lighting.** Under
   **Settings → RGB sync** there is now an **RGB по умолчанию** toggle and a
   color picker: the lightbar stays lit in that color when a game sends no
-  lightbar color yet or sends black. Each game's detail panel has a **Свой
+  lightbar color or sends black (black always falls back to the default while
+  it is enabled). Each game's detail panel has a **Свой
   цвет RGB для этой игры** toggle and color picker; a per-game color is a fixed
   override for that game. Both colors use the Lightbar brightness slider and
   work in a bridge session and outside it (a background helper applies them to
-  the physical APEX 5 / APEX 6 Pro while no bridge is running). The default
-  color can be turned off.
+  the physical APEX 5 / APEX 6 Pro while no bridge is running). The idle helper
+  does not blink on the periodic controller identity probes and re-applies a
+  static color if another app (Flydigi Space Station) changes the lighting.
+  The default color can be turned off.
 - **Learned files Delete button.** Ticking learned-file checkboxes now enables
   **Удалить** immediately (previously the button could stay disabled after the
   row-click/detail change).
@@ -749,7 +752,12 @@ offers **RGB по умолчанию** (enabled/disabled separately; used when a
 sends no color or black) and a per-game fixed RGB override in each game's
 detail panel. Both work during a bridge session and outside it via a small
 `lightbar-idle` helper; it pauses while a bridge or diagnostic command owns
-the controller and restores the original lighting when disabled. The APEX 6 Pro keeps what is
+the controller and restores the original lighting when disabled. It ignores
+the short periodic identity probes (so the idle color does not blink off and
+on) and re-applies a static target if Space Station changes the lighting
+during the session. With **RGB по умолчанию** enabled, black game feedback is
+treated as "no color" and the default is shown; disable the default to follow
+the game's black feedback instead. The APEX 6 Pro keeps what is
 written to its lighting setting after a power cycle, so the bridge first saves
 your Space Station lighting in
 `%LOCALAPPDATA%\ApexSenseBridge\apex6_led_backup.bin`, coalesces color changes

@@ -383,7 +383,6 @@ std::vector<std::uint32_t> enumerateApexSenseBridgeProcessIds() {
 enum class PauseReason {
     None,
     BridgeEngine,
-    DockProbePause,
     OtherApexProcess,
 };
 
@@ -437,20 +436,10 @@ private:
     std::vector<Entry> entries_;
 };
 
-PauseReason currentPauseReason(OtherApexProcessTracker& otherProcesses,
-                               const std::filesystem::path& dockProbePauseFile) {
+PauseReason currentPauseReason(OtherApexProcessTracker& otherProcesses) {
     if (namedMutexExists(kBridgeEngineMutexName)) {
         otherProcesses.reset();
         return PauseReason::BridgeEngine;
-    }
-    // ControllerDetectionService writes this sibling file around its identity
-    // probe (the dock helper uses the same pause-file convention).
-    if (!dockProbePauseFile.empty()) {
-        std::error_code pauseError;
-        if (std::filesystem::exists(dockProbePauseFile, pauseError)) {
-            otherProcesses.reset();
-            return PauseReason::DockProbePause;
-        }
     }
     const bool dockHelperRunning = namedMutexExists(kDockProfileSyncMutexName);
     if (otherProcesses.persistentOtherProcessRunning(dockHelperRunning)) {
@@ -461,11 +450,9 @@ PauseReason currentPauseReason(OtherApexProcessTracker& otherProcesses,
 
 const char* pauseReasonText(PauseReason reason) {
     switch (reason) {
-        case PauseReason::BridgeEngine:
-            return "bridge engine is running";
-        case PauseReason::DockProbePause:
-            return "dock profile probe pause file is present";
-        case PauseReason::OtherApexProcess:
+    case PauseReason::BridgeEngine:
+        return "bridge engine is running";
+    case PauseReason::OtherApexProcess:
             return "another ApexSenseBridge process is running";
         case PauseReason::None:
             break;
@@ -691,10 +678,6 @@ int runLightbarIdleLoop(const LightbarIdleOptions& options) {
         if (ownerWatch.exited()) return "owner process exited";
         return nullptr;
     };
-    const std::filesystem::path dockProbePauseFile =
-        options.stateFile.empty()
-            ? std::filesystem::path{}
-            : options.stateFile.parent_path() / L"dock_profile_sync.pause";
     const auto sleepInterruptibly = [&](int milliseconds,
                                         bool watchExternalPause = true) {
         const auto deadline = std::chrono::steady_clock::now() +
@@ -702,16 +685,12 @@ int runLightbarIdleLoop(const LightbarIdleOptions& options) {
         while (std::chrono::steady_clock::now() < deadline) {
             if (stopReason() != nullptr) return;
             if (watchExternalPause) {
-                // Wake early for the bridge or the Tray's dock-profile probe
-                // pause file instead of waiting for the next full poll.
+                // Wake early for a bridge instead of waiting for the next poll.
+                // Identity probes do not pause the idle helper: the read-only
+                // `identify` command succeeds while this helper holds the
+                // controller, and restoring/reapplying around every 30 s
+                // reverify made the idle light visibly blink off and on.
                 if (namedMutexExists(kBridgeEngineMutexName)) return;
-                if (!dockProbePauseFile.empty()) {
-                    std::error_code pauseError;
-                    if (std::filesystem::exists(dockProbePauseFile,
-                                                pauseError)) {
-                        return;
-                    }
-                }
             }
             const auto remaining =
                 std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -734,6 +713,7 @@ int runLightbarIdleLoop(const LightbarIdleOptions& options) {
     std::unique_ptr<asb::dualsense::LightbarBridge> lightbarBridge;
     std::optional<asb::dualsense::LightbarColor> appliedColor;
     std::string appliedLabel;
+    std::uint64_t lastDriftRestoreCount = 0;
     std::uint8_t activeBrightness = 100;
     std::uint8_t activeSlot = 0;
     bool activeApex6 = false;
@@ -759,6 +739,7 @@ int runLightbarIdleLoop(const LightbarIdleOptions& options) {
         controller.reset();
         appliedColor.reset();
         appliedLabel.clear();
+        lastDriftRestoreCount = 0;
         activeBrightness = 100;
         activeSlot = 0;
         activeApex6 = false;
@@ -776,7 +757,7 @@ int runLightbarIdleLoop(const LightbarIdleOptions& options) {
         }
 
         const PauseReason pauseReason =
-            currentPauseReason(otherProcesses, dockProbePauseFile);
+            currentPauseReason(otherProcesses);
         if (pauseReason != PauseReason::None) {
             if (controller || lightbarBridge) releaseController("paused");
             if (!pausedLogged || pausedReason != pauseReason) {
@@ -849,6 +830,13 @@ int runLightbarIdleLoop(const LightbarIdleOptions& options) {
                 appendLightbarIdleLog(appliedColorMessage(
                     effective, activeBrightness, activeSlot, activeApex6));
             }
+            const auto driftRestores = lightbarBridge->stats().driftRestores;
+            if (driftRestores != lastDriftRestoreCount) {
+                lastDriftRestoreCount = driftRestores;
+                appendLightbarIdleLog(
+                    "re-applied " + appliedLabel +
+                    " after an external lighting change.");
+            }
             sleepInterruptibly(options.pollIntervalMs);
             continue;
         }
@@ -914,6 +902,7 @@ int runLightbarIdleLoop(const LightbarIdleOptions& options) {
         activeApex6 = apex6;
         appliedColor = *effective.color;
         appliedLabel = effectiveSourceLabel(effective);
+        lastDriftRestoreCount = 0;
         appendLightbarIdleLog(
             appliedColorMessage(effective, activeBrightness, activeSlot,
                                 activeApex6));

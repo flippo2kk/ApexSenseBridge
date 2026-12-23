@@ -73,6 +73,7 @@ void LightbarBridge::applyInitialColorTarget() {
     targetBlue_ = color.blue;
     hasTarget_ = true;
     hasWritten_ = false;
+    protectTarget_ = true;
 }
 
 LightbarBridge::~LightbarBridge() {
@@ -139,27 +140,39 @@ void LightbarBridge::handle(const DualSenseFeedback& feedback) {
         return;
     }
 
-    const std::uint8_t r = feedback.lightbarRed;
-    const std::uint8_t g = feedback.lightbarGreen;
-    const std::uint8_t b = feedback.lightbarBlue;
+    std::uint8_t r = feedback.lightbarRed;
+    std::uint8_t g = feedback.lightbarGreen;
+    std::uint8_t b = feedback.lightbarBlue;
     const bool nonBlack = r != 0 || g != 0 || b != 0;
 
     {
         std::lock_guard lock(mutex_);
-        // The default color stays until the first non-black game color. Black
-        // feedback before that point is ignored so a game that dims the bar
-        // while idle does not erase the configured default. Once a real game
-        // color was seen, game colors - including black - are followed.
-        if (defaultColor_ && !gameColorSeen_) {
-            if (!nonBlack) return;
-            gameColorSeen_ = true;
+        const int tolerance = apex6_ ? kApex6ColorTolerance : 3;
+        if (defaultColor_ && !nonBlack) {
+            // Black means the game is not currently supplying a lightbar
+            // color (many games send black before their first color, or clear
+            // the bar when they do not support RGB at all). With a default
+            // enabled it is the fallback, including after an earlier game
+            // color. Disable the default to follow black feedback instead.
+            protectTarget_ = true;
+            if (hasTarget_ &&
+                std::abs(static_cast<int>(defaultColor_->red) - static_cast<int>(targetRed_)) < tolerance &&
+                std::abs(static_cast<int>(defaultColor_->green) - static_cast<int>(targetGreen_)) < tolerance &&
+                std::abs(static_cast<int>(defaultColor_->blue) - static_cast<int>(targetBlue_)) < tolerance) {
+                // The fallback is already shown; ignore repeated black feedback.
+                return;
+            }
+            r = defaultColor_->red;
+            g = defaultColor_->green;
+            b = defaultColor_->blue;
+        } else {
+            protectTarget_ = false;
         }
         updates_.fetch_add(1, std::memory_order_relaxed);
         if (hasTarget_) {
             const int dr = std::abs(static_cast<int>(r) - static_cast<int>(targetRed_));
             const int dg = std::abs(static_cast<int>(g) - static_cast<int>(targetGreen_));
             const int db = std::abs(static_cast<int>(b) - static_cast<int>(targetBlue_));
-            const int tolerance = apex6_ ? kApex6ColorTolerance : 3;
             if (dr < tolerance && dg < tolerance && db < tolerance) {
                 deduplicated_.fetch_add(1, std::memory_order_relaxed);
                 return;
@@ -181,6 +194,7 @@ void LightbarBridge::setSolidColor(std::uint8_t red, std::uint8_t green,
         targetGreen_ = green;
         targetBlue_ = blue;
         hasTarget_ = true;
+        protectTarget_ = true;
         // Force a fresh write even when the color equals the previous target.
         hasWritten_ = false;
         ++writeRequests_;
@@ -193,24 +207,32 @@ void LightbarBridge::workerLoop() noexcept {
     const auto kMinInterval = apex6_
         ? std::chrono::duration_cast<std::chrono::milliseconds>(kApex6MinInterval)
         : std::chrono::milliseconds(80);
+    constexpr auto kDriftCheckInterval = std::chrono::milliseconds(3000);
     auto lastSend = std::chrono::steady_clock::now() - kMinInterval;
+    auto nextDriftCheck = std::chrono::steady_clock::now() + kDriftCheckInterval;
 
     while (running_.load(std::memory_order_relaxed)) {
         std::uint8_t r = 0;
         std::uint8_t g = 0;
         std::uint8_t b = 0;
         bool shouldWrite = false;
+        bool checkDrift = false;
 
         {
             std::unique_lock lock(mutex_);
-            cv_.wait(lock, [this] {
+            const auto ready = [this] {
                 return !running_.load(std::memory_order_relaxed) ||
                        writeRequests_ != acknowledgedWriteRequests_ ||
                        (hasTarget_ && (!hasWritten_ ||
                                        targetRed_ != writtenRed_ ||
                                        targetGreen_ != writtenGreen_ ||
                                        targetBlue_ != writtenBlue_));
-            });
+            };
+            if (protectTarget_ && hasWritten_ && hasTarget_) {
+                cv_.wait_until(lock, nextDriftCheck, ready);
+            } else {
+                cv_.wait(lock, ready);
+            }
 
             if (!running_.load(std::memory_order_relaxed)) {
                 break;
@@ -235,6 +257,15 @@ void LightbarBridge::workerLoop() noexcept {
             if (writeRequests_ != acknowledgedWriteRequests_) {
                 acknowledgedWriteRequests_ = writeRequests_;
             }
+            if (shouldWrite) {
+                nextDriftCheck =
+                    std::chrono::steady_clock::now() + kDriftCheckInterval;
+            } else if (protectTarget_ && hasWritten_ && hasTarget_ &&
+                       std::chrono::steady_clock::now() >= nextDriftCheck) {
+                checkDrift = true;
+                nextDriftCheck =
+                    std::chrono::steady_clock::now() + kDriftCheckInterval;
+            }
         }
 
         if (shouldWrite) {
@@ -258,13 +289,52 @@ void LightbarBridge::workerLoop() noexcept {
                     (std::max)(maximumWriteMilliseconds_, lastWriteMilliseconds_);
                 writes_.fetch_add(1, std::memory_order_relaxed);
                 lastSend = std::chrono::steady_clock::now();
+                nextDriftCheck =
+                    std::chrono::steady_clock::now() + kDriftCheckInterval;
             } else {
                 recordFailure(std::move(err));
                 running_.store(false, std::memory_order_relaxed);
                 break;
             }
+        } else if (checkDrift) {
+            // Space Station (or another HID writer) may change the lightbar
+            // while the bridge is running and while the game sends no usable
+            // lightbar color. Re-assert a protected static target only when
+            // the device actually diverged, so a normal session does not
+            // consume the stored-write budget.
+            if (targetDrifted(r, g, b)) {
+                std::lock_guard lock(mutex_);
+                ++writeRequests_;
+                driftRestores_.fetch_add(1, std::memory_order_relaxed);
+            }
         }
     }
+}
+
+bool LightbarBridge::targetDrifted(std::uint8_t r, std::uint8_t g,
+                                   std::uint8_t b) {
+    if (writes_.load(std::memory_order_relaxed) == 0) return false;
+    std::string error;
+    if (apex6_) {
+        if (apex6WrittenRam_.empty()) return false;
+        std::vector<std::uint8_t> current;
+        if (!device_.readApex6Ram(flydigi::apex6::kRamLighting, current,
+                                  error)) {
+            return false;
+        }
+        return current != apex6WrittenRam_;
+    }
+    std::array<std::uint8_t, flydigi::kRgbConfigSize> current{};
+    if (!device_.readRgbConfig(slot_, current, error)) return false;
+    if (current[flydigi::kRgbBrightnessOffset] != brightness()) return true;
+    if (current[3] != 0 || current[4] != 9 || current[5] != 1) return true;
+    for (std::size_t offset = 20; offset + 2 < current.size(); offset += 3) {
+        if (current[offset] != r || current[offset + 1] != g ||
+            current[offset + 2] != b) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool LightbarBridge::writeWorkingColor(
@@ -339,6 +409,7 @@ LightbarBridgeStats LightbarBridge::stats() const noexcept {
     result.updates = updates_.load(std::memory_order_relaxed);
     result.writes = writes_.load(std::memory_order_relaxed);
     result.deduplicated = deduplicated_.load(std::memory_order_relaxed);
+    result.driftRestores = driftRestores_.load(std::memory_order_relaxed);
     result.writeFailures = writeFailures_.load(std::memory_order_relaxed);
     result.lastWriteMilliseconds = lastWriteMilliseconds_;
     result.maximumWriteMilliseconds = maximumWriteMilliseconds_;
@@ -422,10 +493,17 @@ bool LightbarBridge::writeApex6Color(
     namespace apex6 = flydigi::apex6;
     const auto ram = apex6::buildSolidLightingRam(r, g, b, brightness(), apex6Vibration_);
     apex6Dirty_ = true;
-    if (device_.writeApex6Ram(apex6::kRamLighting, ram, error)) return true;
+    if (device_.writeApex6Ram(apex6::kRamLighting, ram, error)) {
+        apex6WrittenRam_ = ram;
+        return true;
+    }
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     error.clear();
-    return device_.writeApex6Ram(apex6::kRamLighting, ram, error);
+    if (device_.writeApex6Ram(apex6::kRamLighting, ram, error)) {
+        apex6WrittenRam_ = ram;
+        return true;
+    }
+    return false;
 }
 
 void LightbarBridge::restoreApex6() {
