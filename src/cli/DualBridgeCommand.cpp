@@ -232,7 +232,9 @@ std::vector<std::wstring> buildChildArguments(
                 value == "--microphone-device" || value == "--trigger-log" ||
                 value == "--telemetry-json" || value == "--apex-profile" ||
                 value == "--lightbar-brightness" || value == "--xinput-index" ||
-                value == "--reattach-seconds") {
+                value == "--reattach-seconds" ||
+                value == "--lightbar-game-color" ||
+                value == "--lightbar-default-color") {
                 skipValue = true;
                 continue;
             }

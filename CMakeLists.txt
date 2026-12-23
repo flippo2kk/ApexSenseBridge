@@ -103,6 +103,7 @@ add_executable(ApexSenseBridge
     src/cli/JsonSupport.cpp
     src/cli/DeviceCommands.cpp
     src/cli/DockProfileSync.cpp
+    src/cli/LightbarIdle.cpp
     src/cli/VirtualDualSenseCommand.cpp
     src/cli/BridgeCommand.cpp
     src/cli/DualBridgeCommand.cpp

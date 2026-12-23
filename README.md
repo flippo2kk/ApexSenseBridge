@@ -121,6 +121,18 @@ remains 1.2.4. Full notes are in [`RELEASE_NOTES_1.2.5.md`](RELEASE_NOTES_1.2.5.
   them. As soon as the game is added, its executable also appears in
   **Изученные файлы** (`Learned executables`) as a manually added entry.
   Custom games can be removed with **Удалить свою игру**.
+- **Default RGB and per-game RGB lighting.** Under
+  **Settings → RGB sync** there is now an **RGB по умолчанию** toggle and a
+  color picker: the lightbar stays lit in that color when a game sends no
+  lightbar color yet or sends black. Each game's detail panel has a **Свой
+  цвет RGB для этой игры** toggle and color picker; a per-game color is a fixed
+  override for that game. Both colors use the Lightbar brightness slider and
+  work in a bridge session and outside it (a background helper applies them to
+  the physical APEX 5 / APEX 6 Pro while no bridge is running). The default
+  color can be turned off.
+- **Learned files Delete button.** Ticking learned-file checkboxes now enables
+  **Удалить** immediately (previously the button could stay disabled after the
+  row-click/detail change).
 
 ## What's New in 1.2.4
 
@@ -732,7 +744,12 @@ the APEX 6 Pro (off by default): it writes the game color at the brightness set
 by the "Lightbar brightness" slider (0–100%, default 100%). The Space Station
 brightness is still read and reported for diagnostics, but it no longer caps the
 slider; previously a dimmed profile (for example 28% on the APEX 5) made the
-synced color look almost unlit at a 100% slider. The APEX 6 Pro keeps what is
+synced color look almost unlit at a 100% slider. In 1.2.5 the RGB section also
+offers **RGB по умолчанию** (enabled/disabled separately; used when a game
+sends no color or black) and a per-game fixed RGB override in each game's
+detail panel. Both work during a bridge session and outside it via a small
+`lightbar-idle` helper; it pauses while a bridge or diagnostic command owns
+the controller and restores the original lighting when disabled. The APEX 6 Pro keeps what is
 written to its lighting setting after a power cycle, so the bridge first saves
 your Space Station lighting in
 `%LOCALAPPDATA%\ApexSenseBridge\apex6_led_backup.bin`, coalesces color changes

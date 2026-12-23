@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -25,19 +26,36 @@ struct LightbarBridgeStats {
     std::uint64_t maximumWriteMilliseconds = 0;
 };
 
+struct LightbarColor {
+    std::uint8_t red = 0;
+    std::uint8_t green = 0;
+    std::uint8_t blue = 0;
+};
+
 class LightbarBridge {
 public:
     // Actual LED brightness written with every color. The brightness saved in
     // the controller profile (Flydigi Space Station) is still read and reported
     // (storedBrightness) but no longer caps the Tray slider.
+    //
+    // gameColor is a fixed per-game override written immediately (feedback is
+    // ignored). defaultColor is written immediately and stays until the first
+    // non-black game feedback, after which game colors (including black) are
+    // followed. syncGameColors=false keeps the configured color static.
     explicit LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot = 0,
-                            std::uint8_t maxBrightnessPercent = 100);
+                            std::uint8_t maxBrightnessPercent = 100,
+                            std::optional<LightbarColor> gameColor = std::nullopt,
+                            std::optional<LightbarColor> defaultColor = std::nullopt,
+                            bool syncGameColors = true);
     ~LightbarBridge();
 
     LightbarBridge(const LightbarBridge&) = delete;
     LightbarBridge& operator=(const LightbarBridge&) = delete;
 
     void handle(const DualSenseFeedback& feedback);
+    // Forces the running worker to write a solid color, even when it equals
+    // the current target. Used by the idle helper.
+    void setSolidColor(std::uint8_t red, std::uint8_t green, std::uint8_t blue);
     void restore();
     void suspend();
     bool resume();
@@ -51,6 +69,7 @@ public:
 
 private:
     void workerLoop() noexcept;
+    void applyInitialColorTarget();
     bool initializeApex6(std::string& error);
     bool writeApex6Color(std::uint8_t r, std::uint8_t g, std::uint8_t b,
                          std::string& error);
@@ -63,6 +82,10 @@ private:
     flydigi::Apex5Device& device_;
     std::uint8_t slot_ = 0;
     std::uint8_t maxBrightness_ = 100;
+    std::optional<LightbarColor> gameColor_;
+    std::optional<LightbarColor> defaultColor_;
+    bool syncGameColors_ = true;
+    bool gameColorSeen_ = false;
     std::uint8_t storedBrightness_ = 100;
 
     mutable std::mutex mutex_;
@@ -87,6 +110,8 @@ private:
     std::uint8_t targetBlue_ = 0;
 
     bool hasWritten_ = false;
+    std::uint64_t writeRequests_ = 0;
+    std::uint64_t acknowledgedWriteRequests_ = 0;
     std::uint64_t lastWriteMilliseconds_ = 0;
     std::uint64_t maximumWriteMilliseconds_ = 0;
     std::uint8_t writtenRed_ = 0;

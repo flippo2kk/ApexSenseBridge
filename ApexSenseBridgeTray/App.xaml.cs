@@ -39,6 +39,7 @@ namespace ApexSenseBridgeTray
         private Window focusPulseWindow;
         private volatile bool sessionEnding;
         private DockProfileSyncService dockProfileSyncService;
+        private LightbarIdleService lightbarIdleService;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -144,6 +145,8 @@ namespace ApexSenseBridgeTray
                 StartupDiagnostics.Mark("tray-icon");
                 InitializeNotifyIcon();
                 dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
+                lightbarIdleService = new LightbarIdleService(settings, gameListService, learningService);
+                lightbarIdleService.Start();
                 StartupDiagnostics.Mark("events");
                 showDashboardEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ApexSenseBridge.Tray.ShowDashboard.v1");
                 showDashboardWait = ThreadPool.RegisterWaitForSingleObject(showDashboardEvent,
@@ -1116,6 +1119,7 @@ namespace ApexSenseBridgeTray
         private void ExitApplication()
         {
             if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
+            if (lightbarIdleService != null) lightbarIdleService.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
             if (monitorService != null) monitorService.Dispose();
             if (learningService != null) learningService.Dispose();
@@ -1137,6 +1141,7 @@ namespace ApexSenseBridgeTray
         protected override void OnExit(ExitEventArgs e)
         {
             if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
+            if (lightbarIdleService != null) lightbarIdleService.Dispose();
             if (showDashboardWait != null) showDashboardWait.Unregister(null);
             if (showDashboardEvent != null) showDashboardEvent.Dispose();
             if (widgetServer != null) widgetServer.Dispose();

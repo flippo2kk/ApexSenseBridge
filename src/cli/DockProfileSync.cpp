@@ -143,6 +143,10 @@ bool otherApexProcessRunning() {
     // the single-instance mutex). Any other instance is a bridge engine, its
     // watchdog, or a diagnostic command such as identify/test-*; pause while it
     // talks to the controller so neither side loses HID replies.
+    // The RGB idle helper is also ApexSenseBridge.exe and is explicitly allowed
+    // to coexist with this dock helper (it pauses itself while a bridge or
+    // another ApexSenseBridge.exe instance needs the controller), so subtract
+    // it when its single-instance mutex exists.
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return false;
     PROCESSENTRY32W entry{};
@@ -153,6 +157,12 @@ bool otherApexProcessRunning() {
         if (_wcsicmp(entry.szExeFile, L"ApexSenseBridge.exe") == 0) ++count;
     }
     CloseHandle(snapshot);
+    HANDLE lightbarIdleMutex = OpenMutexW(
+        SYNCHRONIZE, FALSE, L"Local\\ApexSenseBridge.LightbarIdle.v1");
+    if (lightbarIdleMutex != nullptr) {
+        CloseHandle(lightbarIdleMutex);
+        --count;
+    }
     return count > 1;
 }
 #else

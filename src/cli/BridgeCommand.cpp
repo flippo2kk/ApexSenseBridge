@@ -42,6 +42,7 @@
 #include "platform/XInputGamepad.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -72,6 +73,18 @@
 namespace asb::cli {
 
 namespace {
+
+std::string formatLightbarColorHex(const std::array<std::uint8_t, 3>& color) {
+    static constexpr char kHexDigits[] = "0123456789ABCDEF";
+    std::string formatted;
+    formatted.reserve(7);
+    formatted.push_back('#');
+    for (const auto channel : color) {
+        formatted.push_back(kHexDigits[(channel >> 4) & 0x0F]);
+        formatted.push_back(kHexDigits[channel & 0x0F]);
+    }
+    return formatted;
+}
 
 #ifdef _WIN32
 // Signals to the charging-dock profile helper that a bridge engine owns the
@@ -418,6 +431,16 @@ int commandBridgeTriggers(int argc, char** argv) {
         options.apex6SampleRateHz = 1000;
         options.apex6SampleRateExplicit = false;
     }
+    // Lightbar control - feedback synchronization and/or a configured default
+    // or per-game color - is available only on verified RGB-capable
+    // controllers. A plain Apex 4 has no RGB control: ignore the options and
+    // let the session start normally.
+    const bool lightbarRgbCapable = apex5 || apex6Pro;
+    const bool lightbarColorRequested =
+        options.lightbarGameColor.has_value() ||
+        options.lightbarDefaultColor.has_value();
+    const bool lightbarControlRequested =
+        (options.syncLightbar || lightbarColorRequested) && lightbarRgbCapable;
     const auto apex4TriggerCapability =
         asb::flydigi::classifyApex4TriggerInterface(device->info());
     if (apex4) {
@@ -466,7 +489,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     std::optional<asb::flydigi::InputTransportStatus> originalInputTransport;
     bool profileSwitchRequired = false;
     bool profileSwitchAcknowledged = true;
-    if (options.apexProfileSlot || (options.syncLightbar && !apex6Pro)) {
+    if (options.apexProfileSlot || (lightbarControlRequested && !apex6Pro)) {
         const bool profileControlSupported =
             apex5 || (apex6Pro && device->identity()->supportsProfileSlots());
         if (!profileControlSupported) {
@@ -833,10 +856,19 @@ int commandBridgeTriggers(int argc, char** argv) {
         : std::unique_ptr<asb::dualsense::RumbleBridge>{};
     const auto lightbarSlot = options.apexProfileSlot.value_or(
         originalProfile ? originalProfile->slot : 0);
-    auto lightbarBridge = options.syncLightbar
+    const auto lightbarColorOption =
+        [](const std::optional<std::array<std::uint8_t, 3>>& color)
+            -> std::optional<asb::dualsense::LightbarColor> {
+        if (!color) return std::nullopt;
+        return asb::dualsense::LightbarColor{(*color)[0], (*color)[1], (*color)[2]};
+    };
+    auto lightbarBridge = lightbarControlRequested
         ? std::make_unique<asb::dualsense::LightbarBridge>(
               *device, lightbarSlot,
-              static_cast<std::uint8_t>((std::min)(options.lightbarBrightnessPercent, 100U)))
+              static_cast<std::uint8_t>((std::min)(options.lightbarBrightnessPercent, 100U)),
+              lightbarColorOption(options.lightbarGameColor),
+              lightbarColorOption(options.lightbarDefaultColor),
+              options.syncLightbar)
         : std::unique_ptr<asb::dualsense::LightbarBridge>{};
     if (lightbarBridge && lightbarBridge->failed()) {
         const std::string message =
@@ -1517,6 +1549,33 @@ int commandBridgeTriggers(int argc, char** argv) {
         options.touchpadStickButtons = 0;
     }
 
+    std::string lightbarStartupLine;
+    if (lightbarBridge) {
+        const std::string description =
+            options.lightbarGameColor
+                ? "DualSense lightbar fixed per-game color enabled (brightness "
+                : options.syncLightbar
+                      ? "DualSense lightbar RGB synchronization enabled (brightness "
+                      : "DualSense lightbar RGB static color enabled (brightness ";
+        lightbarStartupLine =
+            description + std::to_string(lightbarBridge->brightness()) +
+            "%: slider " + std::to_string(lightbarBridge->maxBrightness()) +
+            "%, Space Station stored " +
+            std::to_string(lightbarBridge->storedBrightness()) + "%).";
+        if (options.lightbarGameColor) {
+            lightbarStartupLine += " Per-game color " +
+                formatLightbarColorHex(*options.lightbarGameColor) + ".";
+        }
+        if (options.lightbarDefaultColor) {
+            lightbarStartupLine += " Default color " +
+                formatLightbarColorHex(*options.lightbarDefaultColor) +
+                (options.syncLightbar
+                     ? " (fallback until the first non-black game color)."
+                     : " (static).");
+        }
+        lightbarStartupLine += '\n';
+    }
+
     std::cout << "APEX verified: " << device->identity()->describe()
               << ", connection: " << device->identity()->connectionName() << '\n'
               << (apex6Pro
@@ -1527,14 +1586,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                       : rumbleBridge
                           ? "Grip-rumble and DualSense audio-haptics routing enabled.\n"
                           : "Grip-rumble and audio haptics routing remain disabled.\n")
-              << (lightbarBridge
-                      ? "DualSense lightbar RGB synchronization enabled (brightness " +
-                            std::to_string(lightbarBridge->brightness()) +
-                            "%: slider " + std::to_string(lightbarBridge->maxBrightness()) +
-                            "%, Space Station stored " +
-                            std::to_string(lightbarBridge->storedBrightness()) +
-                            "%).\n"
-                      : std::string{})
+              << lightbarStartupLine
               << "All APEX controls are proxied through " << inputBackend
               << " into the virtual DualSense.\n"
               << "Virtual DualSense backend: "
@@ -3149,6 +3201,14 @@ int commandBridgeTriggers(int argc, char** argv) {
                   << "lightbar_writes=" << lightbarStats.writes << '\n'
                   << "lightbar_deduplicated=" << lightbarStats.deduplicated << '\n'
                   << "lightbar_write_failures=" << lightbarStats.writeFailures << '\n';
+        if (options.lightbarGameColor) {
+            std::cout << "lightbar_game_color="
+                      << formatLightbarColorHex(*options.lightbarGameColor) << '\n';
+        }
+        if (options.lightbarDefaultColor) {
+            std::cout << "lightbar_default_color="
+                      << formatLightbarColorHex(*options.lightbarDefaultColor) << '\n';
+        }
     }
     std::cout << "apex_original_restored="
               << (isolationRestored ? "yes" : "no") << '\n';

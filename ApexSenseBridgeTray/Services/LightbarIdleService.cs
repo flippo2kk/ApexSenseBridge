@@ -1,0 +1,707 @@
+using ApexSenseBridge.Common;
+using ApexSenseBridgeTray.Common;
+using ApexSenseBridgeTray.Models;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+
+namespace ApexSenseBridgeTray.Services
+{
+    // Supervises the hidden "ApexSenseBridge.exe lightbar-idle" helper that
+    // applies the APEX 5 / APEX 6 Pro default or per-game RGB color while no
+    // bridge session owns the controller. The helper reads the state file on
+    // every poll and pauses itself while a bridge engine is running.
+    internal sealed class LightbarIdleService : IDisposable
+    {
+        internal static string StateFilePath
+        {
+            get
+            {
+                return Path.Combine(TriggerStudioPaths.DataDirectory,
+                                    "lightbar_idle_state.txt");
+            }
+        }
+
+        internal static string StopFilePath
+        {
+            get
+            {
+                return Path.Combine(TriggerStudioPaths.DataDirectory,
+                                    "lightbar_idle.stop");
+            }
+        }
+
+        // Exact command line contract with src/cli/LightbarIdle.cpp.
+        internal static string BuildHelperArguments(int ownerPid, string stopFile, string stateFile)
+        {
+            return "lightbar-idle --owner-pid " +
+                   ownerPid.ToString(CultureInfo.InvariantCulture) +
+                   " --stop-file \"" + (stopFile ?? string.Empty) + "\" --state-file \"" +
+                   (stateFile ?? string.Empty) + "\" --poll-ms 500";
+        }
+
+        private readonly object sync = new object();
+        private readonly TraySettings settings;
+        private readonly CloudGameListService gameListService;
+        private readonly ExecutableLearningService learningService;
+        private readonly string stateFile = StateFilePath;
+        private readonly string stopFile = StopFilePath;
+        private readonly Timer stateTimer;
+        private readonly Timer restartTimer;
+        private Process process;
+        private bool started;
+        private bool supervising;
+        private bool stopping;
+        private bool loggedStartFailure;
+        private bool disposed;
+        private string lastStateText;
+
+        public LightbarIdleService(TraySettings settings,
+                                   CloudGameListService gameListService,
+                                   ExecutableLearningService learningService)
+        {
+            this.settings = settings;
+            this.gameListService = gameListService;
+            this.learningService = learningService;
+            stateTimer = new Timer(_ => Refresh(), null,
+                                   Timeout.Infinite, Timeout.Infinite);
+            restartTimer = new Timer(_ => EnsureRunning(), null,
+                                     Timeout.Infinite, Timeout.Infinite);
+        }
+
+        public void Start()
+        {
+            lock (sync)
+            {
+                if (disposed || started) return;
+                started = true;
+                stateTimer.Change(1000, 1000);
+            }
+            Refresh();
+        }
+
+        private void Refresh()
+        {
+            lock (sync)
+            {
+                if (disposed || !started) return;
+                try
+                {
+                    RefreshLocked();
+                }
+                catch (Exception ex)
+                {
+                    try
+                    {
+                        AppLog.WriteLine("tray_detection.log",
+                            "[LightbarIdle] Could not refresh the idle state: " + ex.Message);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        private void RefreshLocked()
+        {
+            string state = BuildStateText();
+            if (string.IsNullOrEmpty(state))
+            {
+                supervising = false;
+                restartTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                StopHelperLocked();
+                DeleteStateFileLocked();
+                return;
+            }
+
+            WriteStateIfChangedLocked(state);
+            if (!supervising)
+            {
+                supervising = true;
+                restartTimer.Change(3000, 5000);
+            }
+            EnsureRunningLocked();
+        }
+
+        private void EnsureRunning()
+        {
+            lock (sync)
+            {
+                if (disposed || !started || !supervising || stopping) return;
+                EnsureRunningLocked();
+            }
+        }
+
+        private void EnsureRunningLocked()
+        {
+            if (disposed || stopping) return;
+            if (process != null && !process.HasExited) return;
+            DisposeProcessLocked();
+            StartHelperLocked();
+        }
+
+        private void StartHelperLocked()
+        {
+            if (process != null && !process.HasExited) return;
+            DisposeProcessLocked();
+            try
+            {
+                var engine = InstallLocator.ResolveEngine();
+                if (string.IsNullOrWhiteSpace(engine) || !File.Exists(engine))
+                {
+                    LogStartFailure("the engine executable was not found");
+                    return;
+                }
+                Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                try { if (File.Exists(stopFile)) File.Delete(stopFile); } catch { }
+                var arguments = BuildHelperArguments(
+                    Process.GetCurrentProcess().Id, stopFile, stateFile);
+                var startInfo = new ProcessStartInfo(engine, arguments)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                    WorkingDirectory = Path.GetDirectoryName(engine)
+                };
+                process = Process.Start(startInfo);
+                if (process != null)
+                {
+                    loggedStartFailure = false;
+                    AppLog.WriteLine("tray_detection.log",
+                        "[LightbarIdle] Helper started.");
+                }
+                else
+                {
+                    LogStartFailure("the helper process could not be started");
+                }
+            }
+            catch (Exception ex)
+            {
+                LogStartFailure(ex.Message);
+            }
+        }
+
+        private void LogStartFailure(string detail)
+        {
+            if (loggedStartFailure) return;
+            loggedStartFailure = true;
+            try
+            {
+                AppLog.WriteLine("tray_detection.log",
+                    "[LightbarIdle] Could not start the lightbar idle helper: " + detail);
+            }
+            catch { }
+        }
+
+        private void StopHelperLocked()
+        {
+            if (stopping) return;
+            stopping = true;
+            try
+            {
+                bool running = false;
+                try { running = process != null && !process.HasExited; } catch { }
+                if (running)
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                        File.WriteAllText(stopFile, "stop");
+                    }
+                    catch { }
+                    try
+                    {
+                        if (!process.WaitForExit(2000))
+                        {
+                            try { process.Kill(); } catch { }
+                            try { process.WaitForExit(1000); } catch { }
+                        }
+                    }
+                    catch { }
+                }
+                DisposeProcessLocked();
+                try { if (File.Exists(stopFile)) File.Delete(stopFile); } catch { }
+                if (running)
+                {
+                    try
+                    {
+                        AppLog.WriteLine("tray_detection.log",
+                            "[LightbarIdle] Helper stopped.");
+                    }
+                    catch { }
+                }
+            }
+            finally
+            {
+                stopping = false;
+            }
+        }
+
+        private void DisposeProcessLocked()
+        {
+            if (process == null) return;
+            try { process.Dispose(); } catch { }
+            process = null;
+        }
+
+        private void DeleteStateFileLocked()
+        {
+            lastStateText = null;
+            try { if (File.Exists(stateFile)) File.Delete(stateFile); } catch { }
+            try
+            {
+                var temp = stateFile + ".tmp";
+                if (File.Exists(temp)) File.Delete(temp);
+            }
+            catch { }
+        }
+
+        private void WriteStateIfChangedLocked(string state)
+        {
+            if (string.Equals(state, lastStateText, StringComparison.Ordinal) &&
+                File.Exists(stateFile))
+            {
+                return;
+            }
+            if (lastStateText == null && File.Exists(stateFile))
+            {
+                try
+                {
+                    if (string.Equals(File.ReadAllText(stateFile, Encoding.UTF8), state,
+                                      StringComparison.Ordinal))
+                    {
+                        lastStateText = state;
+                        return;
+                    }
+                }
+                catch { }
+            }
+
+            Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+            var temp = stateFile + ".tmp";
+            File.WriteAllText(temp, state, new UTF8Encoding(false));
+            if (File.Exists(stateFile))
+            {
+                try { File.Replace(temp, stateFile, null); }
+                catch
+                {
+                    File.Copy(temp, stateFile, true);
+                    try { File.Delete(temp); } catch { }
+                }
+            }
+            else
+            {
+                File.Move(temp, stateFile);
+            }
+            lastStateText = state;
+        }
+
+        public void Dispose()
+        {
+            lock (sync)
+            {
+                if (disposed) return;
+                disposed = true;
+                bool wasStarted = started;
+                started = false;
+                supervising = false;
+                try { stateTimer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
+                try { restartTimer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
+                if (wasStarted)
+                {
+                    try { StopHelperLocked(); } catch { }
+                    DeleteStateFileLocked();
+                }
+                try { stateTimer.Dispose(); } catch { }
+                try { restartTimer.Dispose(); } catch { }
+            }
+        }
+
+        // Builds the exact state file consumed by the lightbar-idle helper.
+        // Returns an empty string when neither the default nor any game rule
+        // would take effect, so the helper is not started at all.
+        internal string BuildStateText()
+        {
+            var current = settings;
+            if (current == null) return string.Empty;
+
+            string defaultColor = TraySettings.NormalizeRgbHex(current.DefaultRgbColor);
+            bool defaultEnabled = current.DefaultRgbEnabled && defaultColor.Length == 7;
+            var gameLines = BuildGameLines(current);
+            if (!defaultEnabled && gameLines.Count == 0) return string.Empty;
+
+            var builder = new StringBuilder();
+            builder.Append("version=1\n");
+            builder.Append("defaultEnabled=").Append(defaultEnabled ? '1' : '0').Append('\n');
+            if (defaultColor.Length == 7)
+            {
+                builder.Append("default=").Append(defaultColor.Substring(1)).Append('\n');
+            }
+            builder.Append("apex5Brightness=")
+                .Append(BrightnessFor(current, "apex5").ToString(CultureInfo.InvariantCulture))
+                .Append('\n');
+            builder.Append("apex6Brightness=")
+                .Append(BrightnessFor(current, "apex6").ToString(CultureInfo.InvariantCulture))
+                .Append('\n');
+            foreach (var line in gameLines)
+            {
+                builder.Append("game=").Append(line).Append('\n');
+            }
+            return builder.ToString();
+        }
+
+        private static int BrightnessFor(TraySettings current, string model)
+        {
+            var calibration = current.GetControllerCalibration(model);
+            int brightness = calibration != null
+                ? calibration.LightbarBrightnessPercent
+                : 100;
+            return Math.Max(0, Math.Min(100, brightness));
+        }
+
+        private List<string> BuildGameLines(TraySettings current)
+        {
+            var raw = new List<KeyValuePair<string, string>>();
+            lock (current)
+            {
+                if (current.GameRgbColors != null)
+                {
+                    foreach (var item in current.GameRgbColors) raw.Add(item);
+                }
+            }
+            if (raw.Count == 0) return new List<string>();
+
+            var customGames = current.GetCustomGames();
+            var groups = new Dictionary<string, List<RgbGameEntry>>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var item in raw)
+            {
+                string alias = (item.Key ?? string.Empty).Trim();
+                if (alias.Length == 0) continue;
+                string color = TraySettings.NormalizeRgbHex(item.Value);
+                if (color.Length != 7) continue;
+                var resolved = ResolveRgbGame(alias, customGames);
+                string groupKey = resolved.Normalized.Length > 0
+                    ? resolved.Normalized
+                    : alias;
+                List<RgbGameEntry> entries;
+                if (!groups.TryGetValue(groupKey, out entries))
+                {
+                    entries = new List<RgbGameEntry>();
+                    groups.Add(groupKey, entries);
+                }
+                entries.Add(new RgbGameEntry
+                {
+                    Alias = alias,
+                    Color = color,
+                    Game = resolved
+                });
+            }
+            if (groups.Count == 0) return new List<string>();
+
+            IReadOnlyList<LearnedExecutableBinding> bindings =
+                learningService != null ? learningService.GetBindings() : null;
+            var lines = new List<KeyValuePair<string, string>>();
+
+            foreach (var group in groups)
+            {
+                string canonical = group.Key;
+                var entries = group.Value;
+                entries.Sort((left, right) =>
+                    string.Compare(left.Alias, right.Alias, StringComparison.OrdinalIgnoreCase));
+
+                RgbGameEntry primary = null;
+                foreach (var entry in entries)
+                {
+                    if (string.Equals(entry.Alias, canonical, StringComparison.OrdinalIgnoreCase))
+                    {
+                        primary = entry;
+                        break;
+                    }
+                }
+                if (primary == null)
+                {
+                    foreach (var entry in entries)
+                    {
+                        if (entry.Game.Title.Length > 0 &&
+                            string.Equals(entry.Alias, entry.Game.Title, StringComparison.OrdinalIgnoreCase))
+                        {
+                            primary = entry;
+                            break;
+                        }
+                    }
+                }
+                if (primary == null) primary = entries[0];
+
+                string title = primary.Game.Title.Length > 0
+                    ? primary.Game.Title
+                    : canonical;
+                var aliases = new List<string>();
+                foreach (var entry in entries) AddDistinctAlias(aliases, entry.Alias);
+                AddDistinctAlias(aliases, canonical);
+                AddDistinctAlias(aliases, title);
+
+                var rule = new RgbGameRule(primary.Color);
+
+                // 1. Explicit per-game executable configured in Tray settings.
+                foreach (var alias in aliases)
+                    rule.Add(current.GetGameExecutable(alias));
+
+                // 2. Custom game executable (settings overlay and catalog view).
+                foreach (var custom in customGames)
+                {
+                    if (custom == null || !MatchesCustomGame(custom, canonical, aliases)) continue;
+                    rule.Add(custom.Executable);
+                }
+                var catalogGames = FindCatalogGames(canonical, aliases);
+                foreach (var game in catalogGames)
+                {
+                    if (game != null && !string.IsNullOrWhiteSpace(game.CustomExecutable))
+                        rule.Add(game.CustomExecutable);
+                }
+
+                // 3. Learned executable bindings for the game's normalized identity.
+                if (bindings != null)
+                {
+                    foreach (var binding in bindings)
+                    {
+                        if (binding == null ||
+                            !MatchesLearnedBinding(binding, canonical, aliases)) continue;
+                        rule.Add(binding.Path);
+                    }
+                }
+
+                // 4. Certified catalogue executable filenames.
+                foreach (var game in catalogGames)
+                {
+                    if (game == null || game.Executables == null) continue;
+                    foreach (var executable in game.Executables) rule.Add(executable);
+                }
+
+                if (rule.Patterns.Count == 0) continue;
+                string line = rule.Color.TrimStart('#') + "|" + string.Join("|", rule.Patterns);
+                lines.Add(new KeyValuePair<string, string>(canonical, line));
+            }
+
+            lines.Sort((left, right) =>
+            {
+                int byGame = string.Compare(left.Key, right.Key, StringComparison.OrdinalIgnoreCase);
+                return byGame != 0
+                    ? byGame
+                    : string.Compare(left.Value, right.Value, StringComparison.Ordinal);
+            });
+            var result = new List<string>(lines.Count);
+            foreach (var item in lines) result.Add(item.Value);
+            return result;
+        }
+
+        private ResolvedRgbGame ResolveRgbGame(string alias, IReadOnlyList<CustomGame> customGames)
+        {
+            var resolved = new ResolvedRgbGame
+            {
+                Normalized = CloudGameListService.Normalize(alias),
+                Title = alias
+            };
+
+            SupportedGame catalog = null;
+            if (gameListService != null) gameListService.TryFindExactGame(alias, out catalog);
+            resolved.CatalogGame = catalog;
+            if (catalog != null)
+            {
+                if (!string.IsNullOrWhiteSpace(catalog.Normalized))
+                    resolved.Normalized = catalog.Normalized.Trim();
+                if (!string.IsNullOrWhiteSpace(catalog.Title))
+                    resolved.Title = catalog.Title.Trim();
+            }
+
+            CustomGame custom = FindCustomGame(alias, customGames);
+            resolved.CustomGame = custom;
+            if (custom != null && (catalog == null || catalog.IsCustom))
+            {
+                string customTitle = (custom.Title ?? string.Empty).Trim();
+                string customNormalized = CloudGameListService.Normalize(customTitle);
+                if (customNormalized.Length == 0)
+                    customNormalized = CloudGameListService.Normalize(custom.Normalized);
+                if (customNormalized.Length > 0) resolved.Normalized = customNormalized;
+                if (customTitle.Length > 0) resolved.Title = customTitle;
+            }
+
+            if (resolved.Normalized.Length == 0)
+                resolved.Normalized = CloudGameListService.Normalize(resolved.Title);
+
+            if (resolved.CatalogGame == null && gameListService != null)
+            {
+                SupportedGame found;
+                if (resolved.Normalized.Length > 0 &&
+                    gameListService.TryFindExactGame(resolved.Normalized, out found) &&
+                    found != null)
+                {
+                    resolved.CatalogGame = found;
+                }
+                else if (resolved.Title.Length > 0 &&
+                         gameListService.TryFindExactGame(resolved.Title, out found) &&
+                         found != null)
+                {
+                    resolved.CatalogGame = found;
+                }
+            }
+            return resolved;
+        }
+
+        private List<SupportedGame> FindCatalogGames(string canonical, List<string> aliases)
+        {
+            var result = new List<SupportedGame>();
+            if (gameListService == null) return result;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var alias in aliases)
+            {
+                SupportedGame game;
+                if (!gameListService.TryFindExactGame(alias, out game) || game == null) continue;
+                if (!CatalogMatchesGame(game, canonical)) continue;
+                string key = (game.Normalized ?? string.Empty) + "\n" + (game.Title ?? string.Empty);
+                if (seen.Add(key)) result.Add(game);
+            }
+            return result;
+        }
+
+        private static bool CatalogMatchesGame(SupportedGame game, string canonical)
+        {
+            if (game == null) return false;
+            if (string.Equals((game.Normalized ?? string.Empty).Trim(), canonical,
+                              StringComparison.OrdinalIgnoreCase)) return true;
+            string normalizedTitle = CloudGameListService.Normalize(game.Title);
+            return normalizedTitle.Length > 0 &&
+                   string.Equals(normalizedTitle, canonical, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static CustomGame FindCustomGame(string alias, IReadOnlyList<CustomGame> customGames)
+        {
+            if (customGames == null || string.IsNullOrWhiteSpace(alias)) return null;
+            string trimmed = alias.Trim();
+            string normalized = CloudGameListService.Normalize(trimmed);
+            foreach (var custom in customGames)
+            {
+                if (custom == null) continue;
+                string title = (custom.Title ?? string.Empty).Trim();
+                string customNormalized = (custom.Normalized ?? string.Empty).Trim();
+                if (string.Equals(title, trimmed, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(customNormalized, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    return custom;
+                }
+                if (normalized.Length > 0 &&
+                    (string.Equals(CloudGameListService.Normalize(title), normalized,
+                                   StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(CloudGameListService.Normalize(customNormalized), normalized,
+                                   StringComparison.OrdinalIgnoreCase)))
+                {
+                    return custom;
+                }
+            }
+            return null;
+        }
+
+        private static bool MatchesCustomGame(CustomGame custom, string canonical, List<string> aliases)
+        {
+            if (custom == null) return false;
+            string customTitle = (custom.Title ?? string.Empty).Trim();
+            string customNormalized = (custom.Normalized ?? string.Empty).Trim();
+            if (canonical.Length > 0 &&
+                (string.Equals(canonical, CloudGameListService.Normalize(customTitle),
+                               StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(canonical, CloudGameListService.Normalize(customNormalized),
+                               StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+            foreach (var alias in aliases)
+            {
+                if (string.Equals(alias, customTitle, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(alias, customNormalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool MatchesLearnedBinding(LearnedExecutableBinding binding,
+                                                  string canonical, List<string> aliases)
+        {
+            if (binding == null) return false;
+            string value = (binding.GameNormalized ?? string.Empty).Trim();
+            if (value.Length == 0) return false;
+            if (string.Equals(value, canonical, StringComparison.OrdinalIgnoreCase)) return true;
+            string normalized = CloudGameListService.Normalize(value);
+            if (normalized.Length > 0 &&
+                string.Equals(normalized, canonical, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            foreach (var alias in aliases)
+            {
+                if (string.Equals(value, alias, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static void AddDistinctAlias(List<string> aliases, string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            string trimmed = value.Trim();
+            foreach (var alias in aliases)
+            {
+                if (string.Equals(alias, trimmed, StringComparison.OrdinalIgnoreCase)) return;
+            }
+            aliases.Add(trimmed);
+        }
+
+        private sealed class ResolvedRgbGame
+        {
+            public string Normalized = string.Empty;
+            public string Title = string.Empty;
+            public SupportedGame CatalogGame;
+            public CustomGame CustomGame;
+        }
+
+        private sealed class RgbGameEntry
+        {
+            public string Alias;
+            public string Color;
+            public ResolvedRgbGame Game;
+        }
+
+        private sealed class RgbGameRule
+        {
+            private readonly HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            public RgbGameRule(string color)
+            {
+                Color = color;
+                Patterns = new List<string>();
+            }
+
+            public string Color { get; private set; }
+            public List<string> Patterns { get; private set; }
+
+            public bool Add(string value)
+            {
+                string pattern = (value ?? string.Empty).Trim();
+                if (pattern.Length == 0) return false;
+                if (pattern.IndexOf('|') >= 0 ||
+                    pattern.IndexOf('\r') >= 0 ||
+                    pattern.IndexOf('\n') >= 0 ||
+                    pattern.IndexOf('\0') >= 0)
+                {
+                    return false;
+                }
+                if (!seen.Add(pattern)) return false;
+                Patterns.Add(pattern);
+                return true;
+            }
+        }
+    }
+}

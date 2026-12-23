@@ -35,8 +35,8 @@ try {
     # Only the identified model's capabilities are reachable with the D-pad.
     $expected = @{
         "apex4" = "RowTriggerStrength,RowVibrationStrength,RowGyroStrength,RowGyroYawStrength,RowVibrationThreshold,RowGripVibrations,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
-        "apex5" = "TileSettingSyncLightbar,RowLightbarBrightness,TileSettingZoneEmulation,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGripVibrations,TileSettingDockProfileSync,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
-        "apex6" = "TileSettingSyncLightbar,RowLightbarBrightness,TileSettingApex6Rate2kHz,RowTriggerStrength,RowVibrationStrength,RowGripVibrations,TileSettingDockProfileSync,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
+        "apex5" = "TileSettingSyncLightbar,RowLightbarBrightness,TileSettingDefaultRgb,BtnDefaultRgbColor,TileSettingZoneEmulation,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGripVibrations,TileSettingDockProfileSync,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
+        "apex6" = "TileSettingSyncLightbar,RowLightbarBrightness,TileSettingDefaultRgb,BtnDefaultRgbColor,TileSettingApex6Rate2kHz,RowTriggerStrength,RowVibrationStrength,RowGripVibrations,TileSettingDockProfileSync,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
         "disconnected" = "TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
     }
     foreach ($status in @("apex4", "apex5", "apex6", "disconnected")) {

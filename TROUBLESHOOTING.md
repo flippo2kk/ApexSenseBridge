@@ -769,6 +769,15 @@ part of upstream 1.2.0.
     Lightbar sync (RGB)" is on for the detected model and that Space Station
     itself is not overriding the color.
 
+    1.2.5 adds **RGB по умолчанию** (a fallback when a game sends no color or
+    black; it can be switched off) and a per-game fixed **Свой цвет RGB для
+    этой игры** in each game's detail panel. Both use the Lightbar brightness
+    slider. They work during a bridge and outside it: a hidden `lightbar-idle`
+    helper applies the color while no bridge is active and restores the
+    original lighting when disabled. If a game's own lightbar color overrides
+    your default, the game is probably sending a non-black color; set a
+    per-game RGB override to force a fixed color for it.
+
 **How to go back to a single bridge.** Turn **Dual bridge** off
 on the Home tile (this also stops a forced manual dual session) or in
 **Settings → BETA** (applies to the next session; stop a running manual

@@ -102,6 +102,8 @@ void printUsage() {
         << "  stop-active-sessions         Gracefully detach/restore an active bridge\n"
         << "  dock-profile-sync [--owner-pid PID] [--stop-file PATH]\n"
         << "                               Mirror the active Apex profile (1..4) on the Charging Dock 2 Pro\n"
+        << "  lightbar-idle --state-file PATH [--owner-pid PID] [--stop-file PATH] [--poll-ms 100..60000]\n"
+        << "                               Keep the Apex 5 / Apex 6 Pro lightbar at a default or per-game color while idle\n"
         << "  dock-show-preset <1..N>      Show one charging-dock preset (brightness, pixels, animation)\n"
         << "  identify [index]             Read and verify the Flydigi APEX identity\n"
         << "  virtual-ds [--seconds N] [--json] [--viiper PATH] [--virtual-backend NAME]\n"
@@ -111,6 +113,8 @@ void printUsage() {
         << "                  [--xinput-index 0..3]\n"
         << "                  [--rumble]\n"
         << "                  [--sync-lightbar]\n"
+        << "                  [--lightbar-game-color RRGGBB|#RRGGBB]\n"
+        << "                  [--lightbar-default-color RRGGBB|#RRGGBB]\n"
         << "                  [--no-zone-emulation]\n"
         << "                  APEX 5 only: the PC follows DualSense per-zone force and vibration curves, and plays Galloping and Machine rhythms, by updating the trigger over time. On by default; this option turns it off.\n"
         << "                  [--haptic-threshold 0..95] (APEX 4/5; APEX 6 always uses 0)\n"
@@ -344,6 +348,9 @@ int run(int argc, char** argv) {
     }
     if (command == "dock-profile-sync") {
         return commandDockProfileSync(argc, argv);
+    }
+    if (command == "lightbar-idle") {
+        return commandLightbarIdle(argc, argv);
     }
     if (command == "dock-show-preset") {
         return commandDockShowPreset(argc, argv);

@@ -26,10 +26,16 @@ constexpr int kApex6ColorTolerance = 6;
 } // namespace
 
 LightbarBridge::LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot,
-                               std::uint8_t maxBrightnessPercent)
+                               std::uint8_t maxBrightnessPercent,
+                               std::optional<LightbarColor> gameColor,
+                               std::optional<LightbarColor> defaultColor,
+                               bool syncGameColors)
     : device_(device),
       slot_(slot),
-      maxBrightness_((std::min)(maxBrightnessPercent, std::uint8_t{100})) {
+      maxBrightness_((std::min)(maxBrightnessPercent, std::uint8_t{100})),
+      gameColor_(gameColor),
+      defaultColor_(defaultColor),
+      syncGameColors_(syncGameColors) {
     apex6_ = device_.identity() && device_.identity()->isApex6();
     if (apex6_) {
         std::string apex6Error;
@@ -38,6 +44,7 @@ LightbarBridge::LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot,
             return;
         }
         hasBackup_ = true;
+        applyInitialColorTarget();
         running_.store(true, std::memory_order_relaxed);
         worker_ = std::thread(&LightbarBridge::workerLoop, this);
         return;
@@ -51,8 +58,21 @@ LightbarBridge::LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot,
                                    std::uint8_t{100});
     workingConfig_ = backupConfig_;
     hasBackup_ = true;
+    applyInitialColorTarget();
     running_.store(true, std::memory_order_relaxed);
     worker_ = std::thread(&LightbarBridge::workerLoop, this);
+}
+
+void LightbarBridge::applyInitialColorTarget() {
+    // A per-game color always wins over the fallback default. Both are written
+    // immediately by the worker without waiting for DualSense feedback.
+    if (!gameColor_ && !defaultColor_) return;
+    const LightbarColor& color = gameColor_ ? *gameColor_ : *defaultColor_;
+    targetRed_ = color.red;
+    targetGreen_ = color.green;
+    targetBlue_ = color.blue;
+    hasTarget_ = true;
+    hasWritten_ = false;
 }
 
 LightbarBridge::~LightbarBridge() {
@@ -113,15 +133,28 @@ void LightbarBridge::handle(const DualSenseFeedback& feedback) {
     if (!feedback.hasLightbarColor() || !running_.load(std::memory_order_relaxed)) {
         return;
     }
-
-    updates_.fetch_add(1, std::memory_order_relaxed);
+    // Fixed per-game colors and static (unsynchronized) configured colors own
+    // the lightbar; DualSense feedback must not replace them.
+    if (!syncGameColors_ || gameColor_) {
+        return;
+    }
 
     const std::uint8_t r = feedback.lightbarRed;
     const std::uint8_t g = feedback.lightbarGreen;
     const std::uint8_t b = feedback.lightbarBlue;
+    const bool nonBlack = r != 0 || g != 0 || b != 0;
 
     {
         std::lock_guard lock(mutex_);
+        // The default color stays until the first non-black game color. Black
+        // feedback before that point is ignored so a game that dims the bar
+        // while idle does not erase the configured default. Once a real game
+        // color was seen, game colors - including black - are followed.
+        if (defaultColor_ && !gameColorSeen_) {
+            if (!nonBlack) return;
+            gameColorSeen_ = true;
+        }
+        updates_.fetch_add(1, std::memory_order_relaxed);
         if (hasTarget_) {
             const int dr = std::abs(static_cast<int>(r) - static_cast<int>(targetRed_));
             const int dg = std::abs(static_cast<int>(g) - static_cast<int>(targetGreen_));
@@ -136,6 +169,21 @@ void LightbarBridge::handle(const DualSenseFeedback& feedback) {
         targetGreen_ = g;
         targetBlue_ = b;
         hasTarget_ = true;
+    }
+    cv_.notify_one();
+}
+
+void LightbarBridge::setSolidColor(std::uint8_t red, std::uint8_t green,
+                                   std::uint8_t blue) {
+    {
+        std::lock_guard lock(mutex_);
+        targetRed_ = red;
+        targetGreen_ = green;
+        targetBlue_ = blue;
+        hasTarget_ = true;
+        // Force a fresh write even when the color equals the previous target.
+        hasWritten_ = false;
+        ++writeRequests_;
     }
     cv_.notify_one();
 }
@@ -157,6 +205,7 @@ void LightbarBridge::workerLoop() noexcept {
             std::unique_lock lock(mutex_);
             cv_.wait(lock, [this] {
                 return !running_.load(std::memory_order_relaxed) ||
+                       writeRequests_ != acknowledgedWriteRequests_ ||
                        (hasTarget_ && (!hasWritten_ ||
                                        targetRed_ != writtenRed_ ||
                                        targetGreen_ != writtenGreen_ ||
@@ -180,8 +229,12 @@ void LightbarBridge::workerLoop() noexcept {
             r = targetRed_;
             g = targetGreen_;
             b = targetBlue_;
-            shouldWrite = !hasWritten_ || r != writtenRed_ ||
+            shouldWrite = writeRequests_ != acknowledgedWriteRequests_ ||
+                          !hasWritten_ || r != writtenRed_ ||
                           g != writtenGreen_ || b != writtenBlue_;
+            if (writeRequests_ != acknowledgedWriteRequests_) {
+                acknowledgedWriteRequests_ = writeRequests_;
+            }
         }
 
         if (shouldWrite) {

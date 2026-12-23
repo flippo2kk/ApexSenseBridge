@@ -131,6 +131,11 @@ internal static class TrayLearningTests
             TestSteamAlreadyRunningDetection();
             TestInstallerIdentityIgnoresVersionResourcePadding(testRoot);
             TestStartupDiagnosticsReport();
+            TestRgbSettings();
+            TestRgbBridgeArguments();
+            TestLightbarIdleStateText(testRoot);
+            TestLightbarIdleWiringContract();
+            TestRgbUiContract();
             assertions += UpdatePackageTests.Run(testRoot);
             Console.WriteLine("Tray executable learning tests passed ({0} assertions).", assertions);
             return 0;
@@ -5788,6 +5793,622 @@ internal static class TrayLearningTests
                 "A reloaded manual binding lost its marker or gained a fake session count.");
         }
     }
+
+    private static void TestRgbSettings()
+    {
+        var settings = new TraySettings();
+        Assert(!settings.DefaultRgbEnabled && settings.DefaultRgbColor == "#003791" &&
+               settings.GameRgbColors != null && settings.GameRgbColors.Count == 0,
+            "A fresh TraySettings must default to a disabled #003791 lightbar color with no per-game overrides.");
+
+        Assert(TraySettings.NormalizeRgbHex("#003791") == "#003791" &&
+               TraySettings.NormalizeRgbHex("a1b2c3") == "#A1B2C3" &&
+               TraySettings.NormalizeRgbHex("  #AbCdEf  ") == "#ABCDEF" &&
+               TraySettings.NormalizeRgbHex(null) == "" &&
+               TraySettings.NormalizeRgbHex("") == "" &&
+               TraySettings.NormalizeRgbHex("#12345") == "" &&
+               TraySettings.NormalizeRgbHex("#1234567") == "" &&
+               TraySettings.NormalizeRgbHex("12345g") == "" &&
+               TraySettings.NormalizeRgbHex("#12 345") == "" &&
+               TraySettings.NormalizeRgbHex("##003791") == "",
+            "NormalizeRgbHex did not enforce the canonical #RRGGBB form.");
+
+        byte r, g, b;
+        Assert(TraySettings.TryParseRgbHex("#003791", out r, out g, out b) && r == 0 && g == 0x37 && b == 0x91,
+            "TryParseRgbHex did not decode #003791.");
+        Assert(TraySettings.TryParseRgbHex("a1B2c3", out r, out g, out b) && r == 0xA1 && g == 0xB2 && b == 0xC3,
+            "TryParseRgbHex did not accept a bare hex color.");
+        r = g = b = 7;
+        Assert(!TraySettings.TryParseRgbHex("red", out r, out g, out b) && r == 0 && g == 0 && b == 0,
+            "TryParseRgbHex accepted an invalid color or left stale components.");
+
+        var colors = new TraySettings();
+        colors.SetGameRgbColor("alphagame", "Alpha Game", "112233");
+        Assert(colors.GameRgbColors.Count == 2 &&
+               colors.GetGameRgbColor("alphagame") == "#112233" &&
+               colors.GetGameRgbColor("ALPHAGAME") == "#112233" &&
+               colors.GetGameRgbColor("Alpha Game") == "#112233" &&
+               colors.GetGameRgbColor(" alpha game ") == "#112233" &&
+               colors.GetGameRgbColor("unknown") == "" &&
+               colors.GetGameRgbColor(null) == "" &&
+               colors.GetGameRgbColor("") == "",
+            "SetGameRgbColor did not store/read normalized and title aliases case-insensitively.");
+        colors.SetGameRgbColor("alphagame", "Alpha Game", "#aabbcc");
+        Assert(colors.GameRgbColors.Count == 2 &&
+               colors.GetGameRgbColor("alphagame") == "#AABBCC" &&
+               colors.GetGameRgbColor("Alpha Game") == "#AABBCC",
+            "Updating a per-game RGB color duplicated aliases or lost the canonical value.");
+        colors.SetGameRgbColor("alphagame", "Alpha Game", "not-a-color");
+        Assert(colors.GameRgbColors.Count == 0 && colors.GetGameRgbColor("alphagame") == "" &&
+               colors.GetGameRgbColor("Alpha Game") == "",
+            "An invalid per-game RGB color did not remove the override and both aliases.");
+        colors.SetGameRgbColor("alphagame", "Alpha Game", "#112233");
+        colors.SetGameRgbColor("alphagame", "Alpha Game", "");
+        Assert(colors.GameRgbColors.Count == 0,
+            "An empty per-game RGB color did not remove the override and both aliases.");
+
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        settings.DefaultRgbEnabled = true;
+        settings.DefaultRgbColor = "#AABBCC";
+        settings.SetGameRgbColor("betagame", "Beta Game", "#112233");
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.DefaultRgbEnabled && restored.DefaultRgbColor == "#AABBCC" &&
+               restored.GetGameRgbColor("betagame") == "#112233" &&
+               restored.GetGameRgbColor("Beta Game") == "#112233",
+            "RGB settings did not survive a serializer round-trip.");
+        var missing = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}");
+        Assert(!missing.DefaultRgbEnabled && missing.DefaultRgbColor == "#003791" &&
+               missing.GameRgbColors != null && missing.GameRgbColors.Count == 0,
+            "Missing RGB fields must fall back to the documented defaults.");
+
+        var messy = serializer.Deserialize<TraySettings>(
+            "{\"DefaultRgbEnabled\":true,\"DefaultRgbColor\":\"not-a-color\"," +
+            "\"GameRgbColors\":{\"alphagame\":\"#112233\",\"Alpha Game\":\"aabbcc\"," +
+            "\"betagame\":\"#12345\",\"broken\":\"#zzzzzz\",\"   \":\"#445566\",\"gammagame\":null}}");
+        messy.NormalizeRgbSettings();
+        Assert(messy.DefaultRgbColor == "#003791" &&
+               messy.GameRgbColors != null && messy.GameRgbColors.Count == 2 &&
+               messy.GetGameRgbColor("alphagame") == "#112233" &&
+               messy.GetGameRgbColor("Alpha Game") == "#AABBCC" &&
+               messy.GetGameRgbColor("betagame") == "" && messy.GetGameRgbColor("broken") == "" &&
+               messy.GetGameRgbColor("gammagame") == "",
+            "NormalizeRgbSettings did not restore defaults and drop malformed per-game colors.");
+        var nullRgb = serializer.Deserialize<TraySettings>(
+            "{\"DefaultRgbColor\":null,\"GameRgbColors\":null}");
+        nullRgb.NormalizeRgbSettings();
+        Assert(nullRgb.DefaultRgbColor == "#003791" && nullRgb.GameRgbColors != null &&
+               nullRgb.GameRgbColors.Count == 0,
+            "NormalizeRgbSettings did not null-guard the persisted RGB fields.");
+
+        var cleanup = new TraySettings();
+        Assert(cleanup.AddCustomGame(new CustomGame { Title = "Remove Me", Normalized = "removeme", Executable = @"D:\Games\Remove\Remove.exe" }) &&
+               cleanup.AddCustomGame(new CustomGame { Title = "Keep Me", Normalized = "keepme", Executable = @"D:\Games\Keep\Keep.exe" }),
+            "Could not create the RGB cleanup custom games.");
+        cleanup.SetGameRgbColor("removeme", "Remove Me", "#112233");
+        cleanup.SetGameRgbColor("keepme", "Keep Me", "#445566");
+        Assert(cleanup.RemoveCustomGame("REMOVEME"),
+            "RemoveCustomGame did not remove the custom game for RGB cleanup.");
+        Assert(cleanup.GetGameRgbColor("removeme") == "" &&
+               cleanup.GetGameRgbColor("Remove Me") == "" &&
+               cleanup.GetGameRgbColor("keepme") == "#445566" &&
+               cleanup.GetGameRgbColor("Keep Me") == "#445566" &&
+               cleanup.GameRgbColors.Count == 2,
+            "RemoveCustomGame did not clean both RGB aliases for the removed custom game.");
+
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var source = File.ReadAllText(Path.Combine(
+            root, "ApexSenseBridgeTray", "Models", "TraySettings.cs"), Encoding.UTF8);
+        Assert(source.Contains("settings.NormalizeRgbSettings();") &&
+               source.Contains("DefaultRgbColorHex = \"#003791\""),
+            "TraySettings.Load() does not normalize the persisted RGB settings.");
+    }
+
+    private static void TestRgbBridgeArguments()
+    {
+        var builder = typeof(EngineSessionManager).GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert(builder != null, "EngineSessionManager.BuildArguments was not found.");
+        Func<TraySettings, string, string> build = (settings, gameTitle) =>
+            (string)builder.Invoke(null, new object[] { "standard", settings, 2, gameTitle });
+
+        var plain = new TraySettings();
+        string baseline = build(plain, "Alpha Game");
+        Assert(!baseline.Contains("--lightbar-default-color") && !baseline.Contains("--lightbar-game-color"),
+            "An unconfigured RGB setup must not add lightbar color arguments.");
+        Assert(baseline.Contains("--controller-calibration apex5:") &&
+               baseline.Contains("--touchpad-stick-buttons "),
+            "The RGB change dropped existing bridge arguments.");
+
+        var defaults = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "a1b2c3" };
+        defaults.GetControllerCalibration("apex5").SyncLightbar = false;
+        string defaultArgs = build(defaults, "Alpha Game");
+        Assert(defaultArgs.Contains(" --lightbar-default-color A1B2C3") &&
+               !defaultArgs.Contains("--lightbar-game-color") &&
+               !defaultArgs.Contains("#A1B2C3") &&
+               defaultArgs.IndexOf(" --lightbar-default-color ", StringComparison.Ordinal) >
+               defaultArgs.IndexOf("--controller-calibration apex6:", StringComparison.Ordinal),
+            "An enabled default RGB color was not passed after the calibration args, or the SyncLightbar toggle gated it.");
+
+        defaults.DefaultRgbColor = "#003791";
+        string hashArgs = build(defaults, "Alpha Game");
+        Assert(hashArgs.Contains(" --lightbar-default-color 003791") &&
+               !hashArgs.Contains("--lightbar-default-color #"),
+            "A #RRGGBB default color must be sent as bare uppercase RRGGBB.");
+
+        defaults.DefaultRgbColor = "red";
+        string invalidDefault = build(defaults, "Alpha Game");
+        Assert(!invalidDefault.Contains("--lightbar-default-color"),
+            "An invalid default RGB color was passed to the bridge.");
+        defaults.DefaultRgbEnabled = false;
+        defaults.DefaultRgbColor = "#A1B2C3";
+        Assert(!build(defaults, "Alpha Game").Contains("--lightbar-default-color"),
+            "A disabled default RGB color was passed to the bridge.");
+
+        var perGame = new TraySettings();
+        perGame.GetControllerCalibration("apex5").SyncLightbar = false;
+        perGame.GetControllerCalibration("apex6").SyncLightbar = false;
+        perGame.SetGameRgbColor("alphagame", "Alpha Game", "112233");
+        string alphaArgs = build(perGame, "Alpha Game");
+        Assert(alphaArgs.Contains(" --lightbar-game-color 112233") &&
+               !alphaArgs.Contains("--lightbar-default-color"),
+            "The active game's per-game RGB override was not passed to the bridge.");
+        string otherArgs = build(perGame, "Other Game");
+        Assert(!otherArgs.Contains("--lightbar-game-color"),
+            "A per-game RGB override leaked into a different game's bridge arguments.");
+        perGame.SetGameRgbColor("alphagame", "Alpha Game", "not-a-color");
+        Assert(!build(perGame, "Alpha Game").Contains("--lightbar-game-color"),
+            "An invalid per-game RGB override was passed to the bridge.");
+
+        // A color stored only under the normalized identity must still resolve
+        // when StartSession passes the display title.
+        var normalizedOnly = new TraySettings();
+        normalizedOnly.GameRgbColors = new Dictionary<string, string> { { "alphagame", "#445566" } };
+        Assert(build(normalizedOnly, "Alpha Game").Contains(" --lightbar-game-color 445566"),
+            "The per-game lookup did not resolve the display title to a normalized-keyed color.");
+
+        var both = new TraySettings
+        {
+            DefaultRgbEnabled = true,
+            DefaultRgbColor = "#003791"
+        };
+        both.GetControllerCalibration("apex5").SyncLightbar = false;
+        both.GetControllerCalibration("apex6").SyncLightbar = false;
+        both.SetGameRgbColor("alphagame", "Alpha Game", "#AABBCC");
+        string bothArgs = build(both, "Alpha Game");
+        int defaultIndex = bothArgs.IndexOf(" --lightbar-default-color 003791", StringComparison.Ordinal);
+        int gameIndex = bothArgs.IndexOf(" --lightbar-game-color AABBCC", StringComparison.Ordinal);
+        int calibrationIndex = bothArgs.IndexOf("--controller-calibration apex6:", StringComparison.Ordinal);
+        Assert(defaultIndex > calibrationIndex && gameIndex > defaultIndex,
+            "Default and per-game RGB arguments must be appended after the calibration args in a stable order.");
+        Assert(bothArgs.Contains("--lightbar-default-color 003791") &&
+               bothArgs.Contains("--lightbar-game-color AABBCC"),
+            "Default and per-game RGB arguments must be able to coexist.");
+    }
+
+    private static void TestLightbarIdleStateText(string testRoot)
+    {
+        const string catalogJson = "{\"games\":[" +
+            "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"steamAppId\":1101,\"steamAppIdVerified\":true,\"executables\":[\"AlphaGame.exe\",\"AlphaLauncher.exe\"]}," +
+            "{\"title\":\"Beta Game\",\"normalized\":\"betagame\",\"profile\":\"standard\",\"steamAppId\":1102,\"steamAppIdVerified\":true,\"executables\":[\"Beta.exe\"]}," +
+            "{\"title\":\"Gamma Game\",\"normalized\":\"gammagame\",\"profile\":\"standard\",\"steamAppId\":1103,\"steamAppIdVerified\":true,\"executables\":[\"Gamma.exe\"]}," +
+            "{\"title\":\"Learned Game\",\"normalized\":\"learnedgame\",\"profile\":\"standard\",\"steamAppId\":1104,\"steamAppIdVerified\":true,\"executables\":[\"LearnedGame.exe\"]}" +
+            "]}";
+        var games = CreateGameList(catalogJson);
+        Func<TraySettings, ExecutableLearningService, string> buildState = (settings, learning) =>
+        {
+            games.SetCustomGames(settings.GetCustomGames());
+            using (var service = new LightbarIdleService(settings, games, learning))
+                return service.BuildStateText();
+        };
+
+        var empty = new TraySettings();
+        Assert(buildState(empty, null) == "",
+            "A fresh profile with no RGB settings must not produce helper state.");
+
+        var defaultOnly = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "a1b2c3" };
+        defaultOnly.GetControllerCalibration("apex5").LightbarBrightnessPercent = 30;
+        defaultOnly.GetControllerCalibration("apex6").LightbarBrightnessPercent = 80;
+        string defaultState = buildState(defaultOnly, null);
+        Assert(defaultState == "version=1\ndefaultEnabled=1\ndefault=A1B2C3\napex5Brightness=30\napex6Brightness=80\n",
+            "Default-only lightbar state is wrong: " + defaultState.Replace("\n", "\\n"));
+
+        var plainDefault = new TraySettings { DefaultRgbEnabled = true };
+        string plainState = buildState(plainDefault, null);
+        Assert(plainState.Contains("default=003791\n") &&
+               plainState.Contains("apex5Brightness=100\n") &&
+               plainState.Contains("apex6Brightness=100\n"),
+            "Missing calibrations must default to full brightness and #003791.");
+
+        var clamped = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "#112233" };
+        clamped.ControllerCalibrations = new Dictionary<string, ControllerCalibration>
+        {
+            { "apex5", new ControllerCalibration { LightbarBrightnessPercent = 250 } },
+            { "apex6", new ControllerCalibration { LightbarBrightnessPercent = -7 } }
+        };
+        string clampedState = buildState(clamped, null);
+        Assert(clampedState.Contains("apex5Brightness=100\n") &&
+               clampedState.Contains("apex6Brightness=0\n"),
+            "The lightbar brightness values were not clamped to 0..100.");
+
+        var catalogState = new TraySettings();
+        catalogState.SetGameRgbColor("gammagame", "Gamma Game", "#334455");
+        catalogState.SetGameRgbColor("alphagame", "Alpha Game", "112233");
+        string state = buildState(catalogState, null);
+        Assert(state.Contains("defaultEnabled=0\n") && state.Contains("default=003791\n"),
+            "A disabled default color must still be written when a usable game line exists.");
+        Assert(state.Contains("game=112233|AlphaGame.exe|AlphaLauncher.exe\n"),
+            "The catalog executable filenames were not emitted for the per-game color: " +
+            state.Replace("\n", "\\n"));
+        Assert(state.Contains("game=334455|Gamma.exe\n"),
+            "The second configured game did not produce its own line.");
+        Assert(state.Split('\n').Count(line => line.StartsWith("game=112233|", StringComparison.Ordinal)) == 1,
+            "The normalized/title aliases produced duplicate game lines.");
+        int alphaIndex = state.IndexOf("game=112233|", StringComparison.Ordinal);
+        int gammaIndex = state.IndexOf("game=334455|", StringComparison.Ordinal);
+        Assert(alphaIndex > 0 && gammaIndex > alphaIndex,
+            "Game lines are not sorted deterministically by canonical game identity.");
+
+        var syncOn = new TraySettings { DefaultRgbEnabled = true };
+        syncOn.GetControllerCalibration("apex5").SyncLightbar = true;
+        syncOn.GetControllerCalibration("apex6").SyncLightbar = true;
+        Assert(buildState(syncOn, null).Contains("defaultEnabled=1\n"),
+            "The idle lightbar state must not depend on the SyncLightbar toggle.");
+
+        var badDefault = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "bad" };
+        badDefault.SetGameRgbColor("betagame", "Beta Game", "#112233");
+        string badDefaultState = buildState(badDefault, null);
+        Assert(badDefaultState.Contains("defaultEnabled=0\n") &&
+               !badDefaultState.Contains("default=") &&
+               badDefaultState.Contains("game=112233|Beta.exe\n"),
+            "An invalid default color with a valid per-game color must disable the default without dropping game lines.");
+
+        string learnedRoot = Path.Combine(testRoot, "rgb-idle-learning");
+        Directory.CreateDirectory(learnedRoot);
+        string cachePath = Path.Combine(learnedRoot, "learned_executables.json");
+        using (var learning = new ExecutableLearningService(cachePath, TimeSpan.Zero))
+        {
+            Assert(learning.EnsureManualBinding(@"D:\Games\Learned\LearnedGame.exe", "Learned Game", "learnedgame"),
+                "Could not seed the learned RGB test binding.");
+            var mixed = new TraySettings();
+            mixed.SetGameExecutable("betagame", @"E:\Games\Beta\Beta.exe");
+            mixed.SetGameRgbColor("betagame", "Beta Game", "#AABBCC");
+            mixed.SetGameRgbColor("learnedgame", "Learned Game", "#00FF00");
+            string mixedState = buildState(mixed, learning);
+            Assert(mixedState.Contains("game=AABBCC|E:\\Games\\Beta\\Beta.exe|Beta.exe\n"),
+                "The configured settings executable was not emitted before the catalog filename.");
+            Assert(mixedState.Contains("game=00FF00|D:\\Games\\Learned\\LearnedGame.exe|LearnedGame.exe\n"),
+                "The learned binding path was not emitted before the catalog filename.");
+        }
+
+        var customSettings = new TraySettings();
+        Assert(customSettings.AddCustomGame(new CustomGame
+        {
+            Title = "My Custom",
+            Normalized = "mycustom",
+            Executable = @"D:\Games\Custom\MyCustom.exe"
+        }), "Could not add the custom game for the RGB state test.");
+        customSettings.SetGameRgbColor("mycustom", "My Custom", "#445566");
+        string customState = buildState(customSettings, null);
+        Assert(customState.Contains("game=445566|D:\\Games\\Custom\\MyCustom.exe\n"),
+            "The custom game executable was not emitted in the lightbar state.");
+        Assert(customState.Split('\n').Count(line => line.StartsWith("game=445566|", StringComparison.Ordinal)) == 1,
+            "The custom game's normalized/title aliases produced duplicate game lines.");
+
+        var junk = new TraySettings();
+        junk.GameExecutables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "junkgame", "D:\\Games\\Bad|Name.exe" },
+            { "junkgame2", "D:\\Games\\Bad\r\nName.exe" },
+            { "junkgame3", "   " }
+        };
+        junk.GameRgbColors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "junkgame", "#112233" },
+            { "junkgame2", "#223344" },
+            { "junkgame3", "#334455" }
+        };
+        Assert(buildState(junk, null) == "",
+            "Games whose only executable patterns are empty/|/newline values must be skipped.");
+
+        var badColors = new TraySettings();
+        badColors.GameRgbColors = new Dictionary<string, string>
+        {
+            { "alphagame", "#zzzzzz" },
+            { "betagame", "#12345" },
+            { "gammagame", null }
+        };
+        Assert(buildState(badColors, null) == "",
+            "Malformed per-game RGB colors must be ignored.");
+
+        var noPatterns = new TraySettings();
+        noPatterns.SetGameRgbColor("unknown game", "Unknown Game", "#112233");
+        Assert(buildState(noPatterns, null) == "",
+            "A valid color without any executable patterns must not produce a game line or helper state.");
+    }
+
+    private static void TestLightbarIdleWiringContract()
+    {
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var app = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        var service = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "LightbarIdleService.cs"), Encoding.UTF8);
+        var engine = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "EngineSessionManager.cs"), Encoding.UTF8);
+        var traySettingsSource = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Models", "TraySettings.cs"), Encoding.UTF8);
+        var trayProject = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
+        var testProject = File.ReadAllText(Path.Combine(root, "tests", "ApexSenseBridgeTray.LearningTests.csproj"), Encoding.UTF8);
+
+        int fieldIndex = app.IndexOf("private LightbarIdleService lightbarIdleService;", StringComparison.Ordinal);
+        int learnIndex = app.IndexOf("learningService.InitializeAsync();", StringComparison.Ordinal);
+        int createIndex = app.IndexOf("new LightbarIdleService(settings, gameListService, learningService)", StringComparison.Ordinal);
+        int startIndex = app.IndexOf("lightbarIdleService.Start();", StringComparison.Ordinal);
+        const string disposeCall = "lightbarIdleService.Dispose();";
+        int disposeCount = (app.Length - app.Replace(disposeCall, "").Length) / disposeCall.Length;
+        Assert(fieldIndex >= 0 && learnIndex >= 0 && createIndex > learnIndex &&
+               startIndex > createIndex && disposeCount >= 2,
+            "App does not create, start and dispose the LightbarIdleService in both cleanup paths.");
+        Assert(trayProject.Contains("<Compile Include=\"Services\\LightbarIdleService.cs\" />") &&
+               testProject.Contains("<Compile Include=\"..\\ApexSenseBridgeTray\\Services\\LightbarIdleService.cs\">") &&
+               testProject.Contains("<Link>Production\\LightbarIdleService.cs</Link>"),
+            "LightbarIdleService.cs is not compiled by the Tray and learning-test projects.");
+
+        Assert(LightbarIdleService.StateFilePath ==
+               Path.Combine(TriggerStudioPaths.DataDirectory, "lightbar_idle_state.txt") &&
+               LightbarIdleService.StopFilePath ==
+               Path.Combine(TriggerStudioPaths.DataDirectory, "lightbar_idle.stop"),
+            "The lightbar idle state/stop files are not in the shared data directory.");
+        Assert(LightbarIdleService.BuildHelperArguments(4321, @"C:\Data\lightbar_idle.stop", @"C:\Data\lightbar_idle_state.txt") ==
+               "lightbar-idle --owner-pid 4321 --stop-file \"C:\\Data\\lightbar_idle.stop\" --state-file \"C:\\Data\\lightbar_idle_state.txt\" --poll-ms 500",
+            "The lightbar-idle helper command line does not match the engine contract.");
+        Assert(service.Contains("InstallLocator.ResolveEngine()") &&
+               service.Contains("CreateNoWindow = true") &&
+               service.Contains("Process.GetCurrentProcess().Id") &&
+               service.Contains("--poll-ms 500") &&
+               service.Contains("[LightbarIdle]") &&
+               service.Contains("new UTF8Encoding(false)") &&
+               service.Contains("File.Replace(") &&
+               service.Contains("WaitForExit(2000)") &&
+               service.Contains("Kill()") &&
+               service.Contains("stateTimer.Change(1000, 1000)") &&
+               service.Contains("restartTimer.Change(3000, 5000)") &&
+               service.Contains("internal string BuildStateText()") &&
+               service.Contains("lightbar_idle_state.txt") &&
+               service.Contains("lightbar_idle.stop"),
+            "The lightbar-idle supervisor does not implement the expected lifecycle contract.");
+        Assert(engine.Contains("BuildLightbarColorArguments(settings, gameTitle)") &&
+               engine.Contains("--lightbar-default-color") &&
+               engine.Contains("--lightbar-game-color") &&
+               engine.Contains("settings.DefaultRgbEnabled") &&
+               engine.Contains("settings.GetGameRgbColor(gameTitle)"),
+            "EngineSessionManager does not append the lightbar RGB arguments.");
+        Assert(traySettingsSource.Contains("settings.NormalizeRgbSettings();") &&
+               traySettingsSource.Contains("if (GameRgbColors != null) RemoveDictionaryKeys(GameRgbColors, keys);"),
+            "TraySettings does not normalize RGB settings on load or clean them with custom games.");
+    }
+
+    private static void TestRgbUiContract()
+    {
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var trayDir = Path.Combine(root, "ApexSenseBridgeTray");
+        var xaml = File.ReadAllText(Path.Combine(trayDir, "GameListWindow.xaml"), Encoding.UTF8);
+        var code = File.ReadAllText(Path.Combine(trayDir, "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var project = File.ReadAllText(Path.Combine(trayDir, "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
+        var pickerXamlPath = Path.Combine(trayDir, "RgbColorWindow.xaml");
+        var pickerCodePath = Path.Combine(trayDir, "RgbColorWindow.xaml.cs");
+
+        Assert(File.Exists(pickerXamlPath) && File.Exists(pickerCodePath),
+            "The RGB color picker RgbColorWindow.xaml/.xaml.cs is missing.");
+        var pickerXaml = File.ReadAllText(pickerXamlPath, Encoding.UTF8);
+        var pickerCode = File.ReadAllText(pickerCodePath, Encoding.UTF8);
+
+        // --- RgbColorWindow: modal chrome, presets, sliders, validation, result ---
+        Assert(project.Contains("<Page Include=\"RgbColorWindow.xaml\">") &&
+               project.Contains("<Compile Include=\"RgbColorWindow.xaml.cs\">") &&
+               project.Contains("<DependentUpon>RgbColorWindow.xaml</DependentUpon>"),
+            "RgbColorWindow.xaml/.xaml.cs are not registered in ApexSenseBridgeTray.csproj.");
+        Assert(pickerXaml.Contains("x:Key=\"ColorCircleButton\"") &&
+               pickerXaml.Contains("Tag=\"#003791\"") && pickerXaml.Contains("Tag=\"#00A2FF\"") &&
+               pickerXaml.Contains("Tag=\"#FF2222\"") && pickerXaml.Contains("Tag=\"#00E676\"") &&
+               pickerXaml.Contains("Tag=\"#FFB300\"") && pickerXaml.Contains("Tag=\"#9D4EDD\"") &&
+               pickerXaml.Contains("Tag=\"#FFFFFF\"") &&
+               pickerXaml.Contains("Click=\"OnColorPresetClick\"") &&
+               pickerXaml.Contains("x:Name=\"SliderR\"") && pickerXaml.Contains("x:Name=\"SliderG\"") &&
+               pickerXaml.Contains("x:Name=\"SliderB\"") && pickerXaml.Contains("x:Name=\"BoxColorPreview\"") &&
+               pickerXaml.Contains("Minimum=\"0\"") && pickerXaml.Contains("Maximum=\"255\"") &&
+               pickerXaml.Contains("x:Name=\"TxtHex\"") && pickerXaml.Contains("OnHexTextChanged") &&
+               pickerXaml.Contains("x:Name=\"BtnOk\"") && pickerXaml.Contains("x:Name=\"BtnCancel\"") &&
+               pickerXaml.Contains("Click=\"OnOkClick\"") && pickerXaml.Contains("Click=\"OnCancelClick\"") &&
+               pickerXaml.Contains("PreviewKeyDown=\"OnPreviewKeyDown\"") &&
+               pickerXaml.Contains("MouseLeftButtonDown=\"OnWindowDrag\"") &&
+               pickerXaml.Contains("WindowStartupLocation=\"CenterOwner\"") &&
+               pickerXaml.Contains("WindowStyle=\"None\"") &&
+               pickerXaml.Contains("ConsoleWindowFrame") &&
+               pickerXaml.Contains("Loc_RgbColorWindowTitle") && pickerXaml.Contains("Loc_RgbColorWindowHint") &&
+               pickerXaml.Contains("Loc_RgbColorRed") && pickerXaml.Contains("Loc_RgbColorGreen") &&
+               pickerXaml.Contains("Loc_RgbColorBlue") && pickerXaml.Contains("Loc_RgbColorHexInvalid") &&
+               pickerXaml.Contains("Loc_BtnApplyRgb") && pickerXaml.Contains("Loc_Cancel"),
+            "RgbColorWindow.xaml is missing presets, RGB sliders/preview, hex validation or modal chrome.");
+        Assert(pickerCode.Contains("public string SelectedHex") &&
+               pickerCode.Contains("public RgbColorWindow(string initialHex") &&
+               pickerCode.Contains("TraySettings.NormalizeRgbHex") &&
+               pickerCode.Contains("TraySettings.TryParseRgbHex") &&
+               pickerCode.Contains("SelectedHex = normalized") &&
+               pickerCode.Contains("Key.Escape") &&
+               pickerCode.Contains("CloseWithResult(true)") &&
+               pickerCode.Contains("DialogResult = result;") &&
+               pickerCode.Contains("OnColorPresetClick") &&
+               pickerCode.Contains("OnRgbSliderChanged") &&
+               pickerCode.Contains("OnHexTextChanged") &&
+               pickerCode.Contains("SetHexValid"),
+            "RgbColorWindow.xaml.cs does not expose a normalized SelectedHex with OK/Cancel/Escape handling.");
+
+        // --- Default RGB setting: rows, handlers and model visibility ---
+        string[] defaultRgbNames =
+        {
+            "TileSettingDefaultRgb", "BadgeSettingDefaultRgb", "DotSettingDefaultRgb",
+            "RowDefaultRgbColor", "SwatchDefaultRgbColor", "TxtDefaultRgbColor",
+            "BtnDefaultRgbColor", "TxtDefaultRgbHint"
+        };
+        foreach (var name in defaultRgbNames)
+            Assert(CountOf(xaml, "x:Name=\"" + name + "\"") == 1,
+                "GameListWindow.xaml must declare " + name + " exactly once.");
+        int brightnessIndex = xaml.IndexOf("x:Name=\"RowLightbarBrightness\"", StringComparison.Ordinal);
+        int defaultToggleIndex = xaml.IndexOf("x:Name=\"TileSettingDefaultRgb\"", StringComparison.Ordinal);
+        int defaultColorIndex = xaml.IndexOf("x:Name=\"RowDefaultRgbColor\"", StringComparison.Ordinal);
+        int zoneEmulationIndex = xaml.IndexOf("x:Name=\"TileSettingZoneEmulation\"", StringComparison.Ordinal);
+        Assert(brightnessIndex >= 0 && defaultToggleIndex > brightnessIndex &&
+               defaultColorIndex > defaultToggleIndex && zoneEmulationIndex > defaultColorIndex,
+            "The default RGB rows must sit directly under the lightbar rows in the settings column.");
+        Assert(xaml.Contains("MouseLeftButtonDown=\"OnSettingDefaultRgbToggled\"") &&
+               xaml.Contains("Click=\"OnDefaultRgbColorClick\"") &&
+               xaml.Contains("ToolTip=\"{DynamicResource Loc_DefaultRgbHint}\"") &&
+               xaml.Contains("ToolTip=\"{DynamicResource Loc_DefaultRgbColorHint}\"") &&
+               xaml.Contains("Loc_DefaultRgbChooseColor") &&
+               xaml.Contains("Loc_DefaultRgbColor}"),
+            "The default RGB toggle/color row wiring or labels are missing from GameListWindow.xaml.");
+        Assert(code.Contains("OnSettingDefaultRgbToggled") &&
+               code.Contains("settings.DefaultRgbEnabled = !settings.DefaultRgbEnabled;") &&
+               code.Contains("UpdateSettingToggle(BadgeSettingDefaultRgb, DotSettingDefaultRgb, settings.DefaultRgbEnabled)") &&
+               code.Contains("TileSettingDefaultRgb.Visibility = TileSettingSyncLightbar.Visibility;") &&
+               code.Contains("TileSettingDefaultRgb.IsEnabled = TileSettingSyncLightbar.IsEnabled;") &&
+               code.Contains("RowDefaultRgbColor.Visibility = TileSettingSyncLightbar.Visibility;") &&
+               code.Contains("RowDefaultRgbColor.IsEnabled = TileSettingSyncLightbar.IsEnabled;") &&
+               code.Contains("TxtDefaultRgbHint.Visibility = TileSettingSyncLightbar.Visibility;") &&
+               code.Contains("UpdateRgbSettingViews();") &&
+               code.Contains("ApplyRgbSwatch(SwatchDefaultRgbColor, TxtDefaultRgbColor, defaultColor);") &&
+               code.Contains("settings.DefaultRgbColor = normalized;") &&
+               code.Contains("new RgbColorWindow(current, LocalizationManager.Get(\"Loc_DefaultRgb\"))") &&
+               code.Contains("OnDefaultRgbColorClick"),
+            "Default RGB visibility, toggle/color handlers or swatch refresh are not wired in GameListWindow.xaml.cs.");
+
+        int col1Start = code.IndexOf("private FrameworkElement[] GetSettingsCol1Items", StringComparison.Ordinal);
+        int col1End = code.IndexOf("private FrameworkElement GetFocusedSettingsItem", StringComparison.Ordinal);
+        Assert(col1Start >= 0 && col1End > col1Start,
+            "GetSettingsCol1Items was not found in GameListWindow.xaml.cs.");
+        string col1 = code.Substring(col1Start, col1End - col1Start);
+        int col1Brightness = col1.IndexOf("RowLightbarBrightness", StringComparison.Ordinal);
+        int col1DefaultToggle = col1.IndexOf("TileSettingDefaultRgb", StringComparison.Ordinal);
+        int col1DefaultButton = col1.IndexOf("BtnDefaultRgbColor", StringComparison.Ordinal);
+        Assert(col1Brightness >= 0 && col1DefaultToggle > col1Brightness && col1DefaultButton > col1DefaultToggle,
+            "GetSettingsCol1Items must expose TileSettingDefaultRgb and BtnDefaultRgbColor after the lightbar rows.");
+        int activateStart = code.IndexOf("private void ActivateCurrentItem()", StringComparison.Ordinal);
+        int activateEnd = code.IndexOf("private void DeleteLearnedItemPrompt", StringComparison.Ordinal);
+        string activate = activateStart >= 0 && activateEnd > activateStart
+            ? code.Substring(activateStart, activateEnd - activateStart)
+            : string.Empty;
+        Assert(activate.Contains("item == TileSettingDefaultRgb") &&
+               activate.Contains("OnSettingDefaultRgbToggled") &&
+               activate.Contains("item == BtnDefaultRgbColor") &&
+               activate.Contains("OnDefaultRgbColorClick"),
+            "Gamepad activation does not dispatch the default RGB toggle/color button.");
+
+        // --- Per-game RGB in the shared detail panel ---
+        string[] gameRgbNames =
+        {
+            "PnlGameRgb", "TileGameRgb", "BadgeGameRgb", "DotGameRgb", "RowGameRgbColor",
+            "SwatchGameRgbColor", "TxtGameRgbColor", "BtnGameRgbColor", "TxtGameRgbHint"
+        };
+        foreach (var name in gameRgbNames)
+            Assert(CountOf(xaml, "x:Name=\"" + name + "\"") == 1,
+                "GameListWindow.xaml must declare " + name + " exactly once.");
+        int detailIndex = xaml.IndexOf("x:Name=\"DetailPanel\"", StringComparison.Ordinal);
+        int gameRgbIndex = xaml.IndexOf("x:Name=\"PnlGameRgb\"", StringComparison.Ordinal);
+        int learnedHostIndex = xaml.IndexOf("x:Name=\"LearnedDetailHost\"", StringComparison.Ordinal);
+        int excludeIndex = xaml.IndexOf("x:Name=\"BtnDetailToggleExclude\"", StringComparison.Ordinal);
+        Assert(detailIndex >= 0 && gameRgbIndex > detailIndex && gameRgbIndex < learnedHostIndex &&
+               excludeIndex > gameRgbIndex,
+            "The per-game RGB section must live inside the shared DetailPanel before the exclude button.");
+        Assert(xaml.Contains("MouseLeftButtonDown=\"OnGameRgbToggleClick\"") &&
+               xaml.Contains("Click=\"OnGameRgbColorClick\"") &&
+               xaml.Contains("ToolTip=\"{DynamicResource Loc_GameRgbHint}\"") &&
+               xaml.Contains("Loc_GameRgbColor") && xaml.Contains("Loc_GameRgbChooseColor") &&
+               xaml.Contains("Text=\"{DynamicResource Loc_GameRgb}\""),
+            "The per-game RGB toggle/color row wiring or labels are missing from GameListWindow.xaml.");
+        int detailStart = code.IndexOf("private void UpdateDetailPane()", StringComparison.Ordinal);
+        int detailEnd = code.IndexOf("private void OnDetailCoverPropertyChanged", StringComparison.Ordinal);
+        string detail = detailStart >= 0 && detailEnd > detailStart
+            ? code.Substring(detailStart, detailEnd - detailStart)
+            : string.Empty;
+        Assert(detail.Contains("UpdateGameRgbPanel();") &&
+               code.Contains("private void UpdateGameRgbPanel()") &&
+               code.Contains("string color = settings.GetGameRgbColor(game.Normalized);") &&
+               code.Contains("PnlGameRgb.Visibility = Visibility.Collapsed;") &&
+               code.Contains("RowGameRgbColor.Visibility = hasColor ? Visibility.Visible : Visibility.Collapsed;") &&
+               code.Contains("UpdateSettingToggle(BadgeGameRgb, DotGameRgb, hasColor);") &&
+               code.Contains("ApplyRgbSwatch(SwatchGameRgbColor, TxtGameRgbColor, color);"),
+            "UpdateDetailPane does not refresh the shared per-game RGB panel safely.");
+        Assert(code.Contains("private void OnGameRgbToggleClick") &&
+               code.Contains("settings.SetGameRgbColor(game.Normalized, game.Title, string.Empty);") &&
+               code.Contains("settings.SetGameRgbColor(game.Normalized, game.Title, normalized);") &&
+               code.Contains("string starting = TraySettings.NormalizeRgbHex(settings.DefaultRgbColor);") &&
+               code.Contains("TraySettings.DefaultRgbColorHex") &&
+               code.Contains("new RgbColorWindow(current, game.Title)") &&
+               code.Contains("OnGameRgbColorClick"),
+            "The per-game RGB toggle/color handlers are missing or do not persist through SetGameRgbColor.");
+
+        // --- 1.2.5 fix regression guards ---
+        Assert(xaml.Contains("Click=\"OnLearnedSelectionChanged\"") &&
+               code.Contains("private void OnLearnedSelectionChanged"),
+            "The learned bulk-selection checkbox handler must stay wired.");
+
+        // --- Localization: all 9 languages, same key set, valid JSON, RU translated ---
+        string[] newKeys =
+        {
+            "Loc_DefaultRgb", "Loc_DefaultRgbHint", "Loc_DefaultRgbColor", "Loc_DefaultRgbColorHint",
+            "Loc_DefaultRgbChooseColor", "Loc_GameRgb", "Loc_GameRgbHint", "Loc_GameRgbColor",
+            "Loc_GameRgbChooseColor", "Loc_RgbColorWindowTitle", "Loc_RgbColorWindowHint",
+            "Loc_RgbColorRed", "Loc_RgbColorGreen", "Loc_RgbColorBlue", "Loc_RgbColorHexInvalid"
+        };
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var languageDir = Path.Combine(trayDir, "Resources", "Languages");
+        Dictionary<string, object> enDict = null;
+        Dictionary<string, object> ruDict = null;
+        var baselineKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var language in new[] { "en", "ru", "es", "fr", "ja", "ko", "pt", "vi", "zh" })
+        {
+            var json = File.ReadAllText(Path.Combine(languageDir, language + ".json"), Encoding.UTF8);
+            Dictionary<string, object> dict = null;
+            try { dict = serializer.Deserialize<Dictionary<string, object>>(json); }
+            catch { dict = null; }
+            Assert(dict != null, "Language " + language + " is not valid JSON.");
+            if (language == "en")
+            {
+                enDict = dict;
+                baselineKeys = new HashSet<string>(dict.Keys, StringComparer.Ordinal);
+            }
+            else
+            {
+                Assert(dict.Count == baselineKeys.Count && baselineKeys.All(dict.ContainsKey),
+                    "Language " + language + " does not have the same key set as en.json.");
+            }
+            foreach (var key in newKeys)
+            {
+                Assert(dict.ContainsKey(key) && !string.IsNullOrWhiteSpace(Convert.ToString(dict[key])),
+                    "Language " + language + " is missing the 1.2.5 RGB key " + key);
+            }
+            if (language == "ru") ruDict = dict;
+        }
+        foreach (var key in newKeys)
+        {
+            Assert(ruDict != null && enDict != null &&
+                   !string.Equals(Convert.ToString(ruDict[key]), Convert.ToString(enDict[key]), StringComparison.Ordinal),
+                "Russian localization for " + key + " was not translated.");
+        }
+    }
+
+    private static int CountOf(string text, string value)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(value)) return 0;
+        int count = 0;
+        int index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+        return count;
+    }
+
 
     private static void Assert(bool condition, string message)
     {
