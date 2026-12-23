@@ -473,7 +473,7 @@
   "Loc_ResetToDefault": "Reset to default",
   "Loc_GameTuningCustomize": "Customize settings for this game",
   "Loc_GameTuningUseGlobal": "Default settings",
-  "Loc_GameTuningHint": "Overrides trigger strength, vibration strength and haptic threshold for this game only. \"Default settings\" goes back to the global values. Trigger and vibration strength also apply right away if this game's session is running; the haptic threshold applies when the session starts.",
+  "Loc_GameTuningHint": "Replaces trigger strength, vibration strength and haptic threshold for this game only; \"Default settings\" restores the global values. Trigger and vibration strength applies immediately to the running game (a manual bridge also picks the values up when the game starts); the haptic threshold applies when the session starts. Values above 0 enable trigger vibration and/or grip rumble for this game even if the global sliders are 0 or the global vibration switch is off.",
   "Loc_ExecutableUseAutomatic": "Back to automatic detection",
   "Loc_ReportCategoryBug": "Bug",
   "Loc_ReportCategoryFeature": "Feature or improvement",

@@ -473,7 +473,7 @@
   "Loc_ResetToDefault": "Réinitialiser par défaut",
   "Loc_GameTuningCustomize": "Personnaliser les paramètres pour ce jeu",
   "Loc_GameTuningUseGlobal": "Paramètres par défaut",
-  "Loc_GameTuningHint": "Remplace la force des gâchettes, la force de vibration et le seuil haptique pour ce jeu uniquement. « Paramètres par défaut » revient aux valeurs globales. La force des gâchettes et des vibrations s'applique aussi tout de suite si la session de ce jeu est en cours ; le seuil haptique s'applique au démarrage de la session.",
+  "Loc_GameTuningHint": "Replaces trigger strength, vibration strength and haptic threshold for this game only; \"Default settings\" restores the global values. Trigger and vibration strength applies immediately to the running game (a manual bridge also picks the values up when the game starts); the haptic threshold applies when the session starts. Values above 0 enable trigger vibration and/or grip rumble for this game even if the global sliders are 0 or the global vibration switch is off.",
   "Loc_ExecutableUseAutomatic": "Revenir à la détection automatique",
   "Loc_ReportCategoryBug": "Bug",
   "Loc_ReportCategoryFeature": "Fonctionnalité ou amélioration",

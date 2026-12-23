@@ -473,7 +473,7 @@
   "Loc_ResetToDefault": "既定値に戻す",
   "Loc_GameTuningCustomize": "このゲームの設定をカスタマイズ",
   "Loc_GameTuningUseGlobal": "既定の設定",
-  "Loc_GameTuningHint": "トリガー強度、振動強度、ハプティックしきい値をこのゲームに限って上書きします。「既定の設定」で全体の値に戻ります。トリガー強度と振動強度は、このゲームのセッション実行中ならすぐに反映されます。ハプティックしきい値はセッション開始時に適用されます。",
+  "Loc_GameTuningHint": "Replaces trigger strength, vibration strength and haptic threshold for this game only; \"Default settings\" restores the global values. Trigger and vibration strength applies immediately to the running game (a manual bridge also picks the values up when the game starts); the haptic threshold applies when the session starts. Values above 0 enable trigger vibration and/or grip rumble for this game even if the global sliders are 0 or the global vibration switch is off.",
   "Loc_ExecutableUseAutomatic": "自動検出に戻す",
   "Loc_ReportCategoryBug": "バグ",
   "Loc_ReportCategoryFeature": "機能追加または改善",

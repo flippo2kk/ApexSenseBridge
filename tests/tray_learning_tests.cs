@@ -77,6 +77,7 @@ internal static class TrayLearningTests
             TestDockEditorPreviewAndPauseContract();
             TestControllerCalibrations();
             TestLiveTuningResolution();
+            TestPerGameVibrationEnable();
             TestExtendedVibrationGate();
             TestInstallerStatisticsChoice();
             TestExtendedVibrationLocalization();
@@ -2717,13 +2718,16 @@ internal static class TrayLearningTests
             stored.HapticThresholdPercent == 40 && settings.GetGameTuning("Alpha") != null,
             "The per-game tuning was not stored under both the normalized name and the title.");
         sessionArguments = (string)builder.Invoke(null, new object[] { "standard", settings, 3, "Alpha" });
-        Assert(sessionArguments.Contains("--controller-calibration apex4:100:160:40:0:0:400:225") &&
-            sessionArguments.Contains("--controller-calibration apex5:100:160:40:0:1:100:100") &&
+        Assert(sessionArguments.Contains("--controller-calibration apex4:100:160:40:1:0:400:225") &&
+            sessionArguments.Contains("--controller-calibration apex5:100:160:40:1:1:100:100") &&
             sessionArguments.Contains("--controller-calibration apex6:155:160:0:1:0:100:100"),
-            "The per-game tuning did not replace the three settings within each model's limits.");
+            "The per-game tuning did not replace the three settings within each model's limits or enable rumble for that game.");
         sessionArguments = (string)builder.Invoke(null, new object[] { "standard", settings, 3, "Beta" });
-        Assert(sessionArguments.EndsWith(arguments, StringComparison.Ordinal),
-            "A per-game tuning leaked to another game.");
+        Assert(sessionArguments.Contains("--controller-calibration apex4:0:0:24:1:0:400:225:100") &&
+            sessionArguments.Contains("--controller-calibration apex5:0:0:24:1:1:100:100:40") &&
+            sessionArguments.Contains("--controller-calibration apex6:200:200:0:1:0:100:100:100") &&
+            !sessionArguments.Contains("apex6:155:160:"),
+            "A per-game tuning leaked to another game; another game must get its own/global strengths (muted where global rumble is off).");
         restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(restored.GetGameTuning("alpha") != null && restored.GetGameTuning("alpha").HapticThresholdPercent == 40,
             "The per-game tuning did not survive serialization.");
@@ -2737,6 +2741,9 @@ internal static class TrayLearningTests
         settings.SetGameTuning("alpha", "Alpha", null);
         Assert(settings.GetGameTuning("alpha") == null && settings.GetGameTuning("Alpha") == null &&
             settings.GameTunings.Count == 0, "Clearing the per-game tuning left an override behind.");
+        sessionArguments = (string)builder.Invoke(null, new object[] { "standard", settings, 3, "Beta" });
+        Assert(sessionArguments.EndsWith(arguments, StringComparison.Ordinal),
+            "Removing the last per-game tuning did not restore the global calibration arguments.");
         Assert(ControllerDetectionService.ParseVerifiedModel("Verified: Apex 4 (k4)") == "apex4" &&
             ControllerDetectionService.ParseVerifiedModel("Verified: Apex 5 (k5)") == "apex5" &&
             ControllerDetectionService.ParseVerifiedModel("Verified: Apex 6 Pro (k6)") == "apex6",
@@ -3231,7 +3238,7 @@ internal static class TrayLearningTests
         var change = settings.BuildLiveTuning("Alpha", "apex6");
         Assert(change != null && change.TriggerStrengthPercent == 70u && change.VibrationStrengthPercent == 55u,
             "Live tuning ignored the APEX 6 calibration.");
-        Assert(change.GripMute == null && change.TriggerEffectsOff == null && change.TouchpadProfile == null &&
+        Assert(change.GripMute == false && change.TriggerEffectsOff == false && change.TouchpadProfile == null &&
             change.ApexProfileSlot == null, "Live tuning changed fields the settings do not own.");
         Assert(change.TouchpadStickMode == 1u && change.TouchpadStickButtons == 0xFFu,
             "Live tuning did not include the default touchpad-stick settings.");
@@ -3327,6 +3334,86 @@ internal static class TrayLearningTests
         Assert(reloaded.StatisticsOptOutApplied == "2027-01-02 08:00:00" &&
             !reloaded.ApplyInstallerStatisticsChoice("2027-01-02 08:00:00"),
             "The applied installer choice was not persisted.");
+    }
+
+    private static void TestPerGameVibrationEnable()
+    {
+        var settings = new TraySettings();
+        settings.ExtendedVibrationAcknowledged = true;
+        foreach (var model in new[] { "apex4", "apex5", "apex6" })
+        {
+            var calibration = settings.GetControllerCalibration(model);
+            calibration.EnableRumble = false;
+            calibration.TriggerStrengthPercent = 0;
+            calibration.VibrationStrengthPercent = 0;
+            calibration.HapticThresholdPercent = 0;
+        }
+
+        var arguments = settings.BuildControllerCalibrationArguments();
+        Assert(arguments.Contains("--controller-calibration apex4:0:0:0:0:") &&
+            arguments.Contains("--controller-calibration apex5:0:0:0:0:") &&
+            arguments.Contains("--controller-calibration apex6:0:0:0:0:"),
+            "Disabled rumble still routed with nonzero strengths when no game override exists.");
+        var change = settings.BuildLiveTuning("Some Other Game", "apex6");
+        Assert(change.TriggerStrengthPercent == 0u && change.VibrationStrengthPercent == 0u &&
+            change.GripMute == true && change.TriggerEffectsOff == true,
+            "The global rumble-off state did not mute both live channels.");
+
+        settings.SetGameTuning("gta6", "GTA 6", new GameTuning
+        {
+            TriggerStrengthPercent = 200, VibrationStrengthPercent = 200, HapticThresholdPercent = 0
+        });
+        var gameArguments = settings.BuildControllerCalibrationArguments(settings.GetGameTuning("gta6"));
+        Assert(gameArguments.Contains("--controller-calibration apex6:200:200:0:1:") &&
+            gameArguments.Contains("--controller-calibration apex5:100:200:0:1:") &&
+            gameArguments.Contains("--controller-calibration apex4:100:200:0:1:"),
+            "A per-game vibration override did not enable rumble routing when the global switch is off.");
+        change = settings.BuildLiveTuning("GTA 6", "apex6");
+        Assert(change.TriggerStrengthPercent == 200u && change.VibrationStrengthPercent == 200u &&
+            change.GripMute == false && change.TriggerEffectsOff == false,
+            "A per-game vibration override did not unmute trigger and grip channels live.");
+
+        // A manual bridge is launched with a generic title: keep routing ready
+        // when any game override exists, but start silent until live tuning
+        // resolves the running game.
+        var manualArguments = settings.BuildControllerCalibrationArguments();
+        Assert(manualArguments.Contains("--controller-calibration apex6:0:0:0:1:") &&
+            manualArguments.Contains("--controller-calibration apex5:0:0:0:1:") &&
+            manualArguments.Contains("--controller-calibration apex4:0:0:0:1:"),
+            "A manual bridge with a saved per-game override did not keep rumble routing ready at zero strength.");
+
+        settings.SetGameTuning("gta6", "GTA 6", new GameTuning
+        {
+            TriggerStrengthPercent = 120, VibrationStrengthPercent = 0, HapticThresholdPercent = 0
+        });
+        change = settings.BuildLiveTuning("GTA 6", "apex6");
+        Assert(change.TriggerStrengthPercent == 120u && change.VibrationStrengthPercent == 0u &&
+            change.TriggerEffectsOff == false && change.GripMute == true,
+            "A trigger-only per-game override did not enable only trigger effects.");
+
+        settings.SetGameTuning("gta6", "GTA 6", new GameTuning
+        {
+            TriggerStrengthPercent = 0, VibrationStrengthPercent = 150, HapticThresholdPercent = 0
+        });
+        change = settings.BuildLiveTuning("GTA 6", "apex6");
+        Assert(change.TriggerStrengthPercent == 0u && change.VibrationStrengthPercent == 150u &&
+            change.TriggerEffectsOff == true && change.GripMute == false,
+            "A grip-only per-game override did not enable only grip rumble.");
+
+        settings.GetControllerCalibration("apex6").EnableRumble = true;
+        settings.SetGameTuning("gta6", "GTA 6", new GameTuning
+        {
+            TriggerStrengthPercent = 0, VibrationStrengthPercent = 0, HapticThresholdPercent = 0
+        });
+        change = settings.BuildLiveTuning("GTA 6", "apex6");
+        Assert(change.TriggerEffectsOff == false && change.GripMute == false,
+            "The global rumble switch did not unmute channels even with zero per-game strengths.");
+
+        settings.GetControllerCalibration("apex6").EnableRumble = false;
+        settings.SetGameTuning("gta6", "GTA 6", null);
+        change = settings.BuildLiveTuning("GTA 6", "apex6");
+        Assert(change.GripMute == true && change.TriggerEffectsOff == true,
+            "Removing the per-game override did not restore the global rumble-off mutes.");
     }
 
     private static void TestExtendedVibrationGate()

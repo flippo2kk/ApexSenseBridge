@@ -146,6 +146,7 @@ namespace ApexSenseBridgeTray
                 InitializeNotifyIcon();
                 dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
                 lightbarIdleService = new LightbarIdleService(settings, gameListService, learningService, GetLightbarRunningGameTitle);
+                sessionManager.SetRunningGameTitleProvider(GetLightbarRunningGameTitle);
                 lightbarIdleService.Start();
                 StartupDiagnostics.Mark("events");
                 showDashboardEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ApexSenseBridge.Tray.ShowDashboard.v1");

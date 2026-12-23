@@ -4251,6 +4251,7 @@ namespace ApexSenseBridgeTray
                 calibration.EnableRumble = ChkGripVibrations.IsChecked == true;
             }
             settings.Save();
+            ApplyLiveTuningToSession();
         }
 
         private void OnGripVibrationsRowClick(object sender, MouseButtonEventArgs e)

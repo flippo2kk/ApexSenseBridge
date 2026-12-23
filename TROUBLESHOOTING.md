@@ -754,6 +754,16 @@ part of upstream 1.2.0.
     much weaker than the Apex 6 Pro), and note that Steam's Identify / "Send
     signal" button does not send a rumble report to these virtual controllers —
     test in a game or on a DualSense web tester instead.
+    **Per-game trigger/grip vibration does not appear.** Check **Настроить
+    параметры для этой игры** in the game's detail pane: nonzero trigger/vibration
+    strength replaces the global values and enables that channel for the game,
+    even when the global sliders are 0 or **Включить вибрацию и тактильную
+    отдачу** is off. The Tray resolves the actually running game (including in a
+    manual bridge) and applies its tuning live within about a second after the
+    game starts; trigger and vibration strength update live, while the haptic
+    threshold is read at session start. If the global vibration switch was off
+    and no game override existed when the bridge started, restart the bridge
+    once after configuring the game so rumble routing can initialize.
 12. **RGB lightbar is dim or changes slowly.** The Tray's **Lightbar
     brightness** slider (0–100%, default 100%) is now the actual LED brightness;
     the value saved in Space Station is still shown in the summary but no

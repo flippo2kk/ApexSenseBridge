@@ -473,7 +473,7 @@
   "Loc_ResetToDefault": "Restablecer valores predeterminados",
   "Loc_GameTuningCustomize": "Personalizar los ajustes de este juego",
   "Loc_GameTuningUseGlobal": "Ajustes predeterminados",
-  "Loc_GameTuningHint": "Sustituye la fuerza de los gatillos, la fuerza de vibración y el umbral háptico solo para este juego. «Ajustes predeterminados» vuelve a los valores globales. La fuerza de los gatillos y de la vibración también se aplica al instante si la sesión de este juego está en curso; el umbral háptico se aplica al iniciar la sesión.",
+  "Loc_GameTuningHint": "Replaces trigger strength, vibration strength and haptic threshold for this game only; \"Default settings\" restores the global values. Trigger and vibration strength applies immediately to the running game (a manual bridge also picks the values up when the game starts); the haptic threshold applies when the session starts. Values above 0 enable trigger vibration and/or grip rumble for this game even if the global sliders are 0 or the global vibration switch is off.",
   "Loc_ExecutableUseAutomatic": "Volver a la detección automática",
   "Loc_ReportCategoryBug": "Error",
   "Loc_ReportCategoryFeature": "Función o mejora",

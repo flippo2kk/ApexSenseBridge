@@ -473,7 +473,7 @@
   "Loc_ResetToDefault": "恢复默认值",
   "Loc_GameTuningCustomize": "自定义此游戏的设置",
   "Loc_GameTuningUseGlobal": "默认设置",
-  "Loc_GameTuningHint": "仅为此游戏覆盖扳机强度、振动强度和触觉阈值。点击“默认设置”可恢复全局值。如果该游戏的会话正在运行，扳机强度和振动强度会立即生效；触觉阈值在会话启动时生效。",
+  "Loc_GameTuningHint": "Replaces trigger strength, vibration strength and haptic threshold for this game only; \"Default settings\" restores the global values. Trigger and vibration strength applies immediately to the running game (a manual bridge also picks the values up when the game starts); the haptic threshold applies when the session starts. Values above 0 enable trigger vibration and/or grip rumble for this game even if the global sliders are 0 or the global vibration switch is off.",
   "Loc_ExecutableUseAutomatic": "恢复自动检测",
   "Loc_ReportCategoryBug": "缺陷",
   "Loc_ReportCategoryFeature": "功能或改进",

@@ -473,7 +473,7 @@
   "Loc_ResetToDefault": "기본값으로 재설정",
   "Loc_GameTuningCustomize": "이 게임의 설정 사용자 지정",
   "Loc_GameTuningUseGlobal": "기본 설정",
-  "Loc_GameTuningHint": "트리거 강도, 진동 강도, 햅틱 임계값을 이 게임에만 덮어씁니다. '기본 설정'을 누르면 전체 값으로 돌아갑니다. 트리거 강도와 진동 강도는 이 게임의 세션이 실행 중이면 즉시 적용되고, 햅틱 임계값은 세션이 시작될 때 적용됩니다.",
+  "Loc_GameTuningHint": "Replaces trigger strength, vibration strength and haptic threshold for this game only; \"Default settings\" restores the global values. Trigger and vibration strength applies immediately to the running game (a manual bridge also picks the values up when the game starts); the haptic threshold applies when the session starts. Values above 0 enable trigger vibration and/or grip rumble for this game even if the global sliders are 0 or the global vibration switch is off.",
   "Loc_ExecutableUseAutomatic": "자동 감지로 되돌리기",
   "Loc_ReportCategoryBug": "버그",
   "Loc_ReportCategoryFeature": "기능 추가 또는 개선",
