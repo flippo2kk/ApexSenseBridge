@@ -586,6 +586,38 @@
 
 
 
+  "Loc_TriggerStudioRemoveVibrationMenu": "Delete section",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetDragDropHint": "Release: “{0}” → {1}%",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetCloseHint": "Close presets window",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPopupTitle": "Weapon Presets",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescClub": "Blunt impact feedback",
 
 
@@ -778,7 +810,7 @@
 
 
 
-  "Loc_TriggerStudioPresetCardsHint": "Pick a weapon card, tune frequency and strength, then drag it onto the timeline (or double-click for the native test start).",
+  "Loc_TriggerStudioPresetCardsHint": "Pick a weapon, tune frequency and strength; drag onto the timeline or double-click.",
 
 
 
@@ -873,8 +905,8 @@
   "Loc_TriggerStudioAddEffect": "+ Add effect",
   "Loc_TriggerStudioRemoveEffect": "Remove effect",
   "Loc_TriggerStudioEffectLimit": "Maximum 8 effects per profile.",
-  "Loc_TriggerStudioNoEffects": "No effects — only the vibration band will play. Use “+ Add effect” to add a click.",
-  "Loc_TriggerStudioEffectsHint": "An effect fires when the trigger crosses its position. Remove a row to disable it; add as many as you need.",
+  "Loc_TriggerStudioNoEffects": "No effects. Add a weapon or a mode from “Presets”.",
+  "Loc_TriggerStudioEffectsHint": "Weapon presets and clicks fire at their position. Remove a row to delete the effect.",
   "Loc_TriggerStudioBothTriggersNote": "The effect applies to the recorded trigger of the selected game; preview without the checkbox also plays only on that trigger. Enable “Apply to both triggers” to cover every trigger effect of that game and preview on L + R. Restart the bridge to apply.",
   "Loc_TriggerStudioTabRecord": "Recording",
   "Loc_TriggerStudioTabGames": "Games & triggers",
@@ -901,8 +933,8 @@
   "Loc_TriggerStudioSaveAllHint": "Saves a custom trigger profile for every recorded effect of this game.",
   "Loc_TriggerStudioSavedAllFormat": "Saved effects: {0}. Restart the bridge to apply them.",
   "Loc_TriggerStudioWeaponEffectsTitle": "Shots",
-  "Loc_TriggerStudioWeaponEffectsHint": "Each row is a shot at its trigger position. Change position, strength and shot character; add as many shots as needed.",
-  "Loc_TriggerStudioWeaponNoEffects": "No shots — the effect will be silent. Use “+ Add effect” to add a shot.",
+  "Loc_TriggerStudioWeaponEffectsHint": "Weapon presets and shots at the set position. Change position and strength; remove a row to delete it.",
+  "Loc_TriggerStudioWeaponNoEffects": "No effects. Add a weapon from “Presets”.",
   "Loc_TriggerStudioWeaponNoEffectsShort": "No shots",
   "Loc_TriggerStudioShot": "Shot",
   "Loc_TriggerStudioShots": "Shots",

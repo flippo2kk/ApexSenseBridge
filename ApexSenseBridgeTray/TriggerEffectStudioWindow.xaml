@@ -490,6 +490,7 @@
                                         MouseLeftButtonDown="OnTriggerTimelineMouseDown"
                                         MouseMove="OnTriggerTimelineMouseMove"
                                         MouseLeftButtonUp="OnTriggerTimelineMouseUp"
+                                        MouseRightButtonDown="OnTriggerTimelineRightButtonDown"
                                         MouseLeave="OnTriggerTimelineMouseLeave"
                                         LostMouseCapture="OnTriggerTimelineLostMouseCapture"/>
                             </Border>
@@ -653,10 +654,6 @@
 
                                 <StackPanel Grid.Row="2" Margin="0,6,0,0">
                                     <DockPanel Margin="0,0,0,4">
-                                        <Button x:Name="BtnAddEffect" DockPanel.Dock="Right"
-                                                Content="{DynamicResource Loc_TriggerStudioAddEffect}"
-                                                Style="{StaticResource BtnSecondary}" Padding="10,4" FontSize="11"
-                                                Click="OnAddEffectClick"/>
                                         <Button x:Name="BtnPresets" DockPanel.Dock="Right"
                                                 Content="{DynamicResource Loc_TriggerStudioPresets}"
                                                 Style="{StaticResource BtnSecondary}" Padding="10,4" FontSize="11"
@@ -727,19 +724,37 @@
                             </StackPanel>
                         <Popup x:Name="PresetPopup" PlacementTarget="{Binding ElementName=BtnPresets}"
                                Placement="Bottom" StaysOpen="True" AllowsTransparency="True"
-                               PopupAnimation="Fade" HorizontalOffset="-540" VerticalOffset="4">
-                            <Border Width="640" MaxHeight="660" Background="#111A31"
+                               PopupAnimation="Fade" HorizontalOffset="-550" VerticalOffset="4">
+                            <Border Width="650" MaxHeight="700" Background="#111A31"
                                     BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"
-                                    CornerRadius="10" Padding="14,12">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                    <StackPanel>
+                                    CornerRadius="10" Padding="0">
+                                <DockPanel>
+                                    <Border x:Name="PresetHeader" DockPanel.Dock="Top" Background="#16213B"
+                                            CornerRadius="10,10,0,0" Padding="12,7" Cursor="SizeAll"
+                                            MouseLeftButtonDown="OnPresetHeaderMouseDown"
+                                            MouseMove="OnPresetHeaderMouseMove"
+                                            MouseLeftButtonUp="OnPresetHeaderMouseUp">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="&#x2807;" FontSize="15" Foreground="#8FA3C8" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetPopupTitle}"
+                                                           FontSize="12.5" FontWeight="SemiBold" Foreground="#F4F6FB" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <Button x:Name="BtnClosePresets" Content="&#x2715;" HorizontalAlignment="Right"
+                                                    VerticalAlignment="Center" Style="{StaticResource StudioRemoveButton}"
+                                                    Width="26" Height="26" Click="OnPresetCloseClick"
+                                                    ToolTip="{DynamicResource Loc_TriggerStudioPresetCloseHint}"/>
+                                        </Grid>
+                                    </Border>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="14,6,14,8">
+                                        <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetModeTitle}"
                                                    Style="{StaticResource StudioFieldLabel}" Margin="0,0,0,2"/>
                                         <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetModeHint}"
                                                    Style="{StaticResource StudioSmallText}" TextWrapping="Wrap"
                                                    Margin="0,0,0,8"/>
                                         <Border Background="#15284E" BorderBrush="#4C8DFF" BorderThickness="1"
-                                                CornerRadius="8" Padding="10,7" Margin="0,0,0,10">
+                                                CornerRadius="8" Padding="10,5" Margin="0,0,0,7">
                                             <StackPanel Orientation="Horizontal">
                                                 <Border Width="34" Height="34" CornerRadius="8" Background="#1D3B73"
                                                         Margin="0,0,10,0">
@@ -758,7 +773,7 @@
                                                    Style="{StaticResource StudioSmallText}" TextWrapping="Wrap"
                                                    Margin="0,0,0,5"/>
                                         <WrapPanel x:Name="PresetWeaponsPanel" Margin="0,0,0,2"/>
-                                        <StackPanel x:Name="PresetFrequencyPanel" Margin="0,12,0,0">
+                                        <StackPanel x:Name="PresetFrequencyPanel" Margin="0,8,0,0">
                                             <Grid>
                                                 <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetFrequency}"
                                                            Style="{StaticResource StudioFieldLabel}" FontSize="12"
@@ -800,13 +815,11 @@
                                             <TextBlock Grid.Column="2" Text="150%" Style="{StaticResource StudioSmallText}" HorizontalAlignment="Right" Margin="0,0,20,0"/>
                                         </Grid>
                                         <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetModesTitle}"
-                                                   Style="{StaticResource StudioFieldLabel}" Margin="0,12,0,5"/>
+                                                   Style="{StaticResource StudioFieldLabel}" Margin="0,8,0,4"/>
                                         <WrapPanel x:Name="PresetModesPanel" Margin="0,0,0,2"/>
-                                        <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetsHint}"
-                                                   Style="{StaticResource StudioSmallText}" TextWrapping="Wrap"
-                                                   Margin="0,4,0,0"/>
                                     </StackPanel>
-                                </ScrollViewer>
+                                    </ScrollViewer>
+                                </DockPanel>
                             </Border>
                         </Popup>
                         </Grid>
@@ -819,6 +832,7 @@
         </Grid>
     </Border>
 </Window>
+
 
 
 

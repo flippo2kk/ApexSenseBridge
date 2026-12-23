@@ -145,6 +145,13 @@ namespace ApexSenseBridgeTray
         private string presetDragId;
         private string selectedPresetCardId = "weapon:machinegun";
         private bool updatingPresetControls;
+        private bool presetDragMoved;
+        private bool presetDragOverTimeline;
+        private FrameworkElement presetDragElement;
+        private bool presetHeaderDragging;
+        private Point presetHeaderDragStart;
+        private double presetHeaderStartOffsetX;
+        private double presetHeaderStartOffsetY;
         private int presetPendingStrength = 100;
         private int presetPendingFrequency = 2;
         private RecordedTriggerEffect selectedRecorded;
@@ -199,6 +206,9 @@ namespace ApexSenseBridgeTray
         private static readonly Brush PresetIconBg = Frozen(Color.FromRgb(0x1A, 0x2D, 0x50));
         private static readonly Brush PresetIconSelBg = Frozen(Color.FromRgb(0x1D, 0x3B, 0x73));
         private static readonly Brush PresetIconStroke = Frozen(Color.FromRgb(0x7F, 0xB4, 0xFF));
+        private static readonly Brush PresetDropBrush = Frozen(Color.FromArgb(0x38, 0x4C, 0x8D, 0xFF));
+        private static readonly Brush ModeChipBg = Frozen(Color.FromRgb(0x1A, 0x2D, 0x50));
+        private static readonly Brush ModeChipBorder = Frozen(Color.FromRgb(0x2B, 0x3E, 0x63));
         private static readonly Brush MutedBrush = Frozen(Color.FromRgb(0x6E, 0x79, 0x95));
         private static readonly Brush TextBrush = Frozen(Color.FromRgb(0xF4, 0xF6, 0xFB));
         private static readonly Brush SoftTextBrush = Frozen(Color.FromRgb(0xAA, 0xB4, 0xCC));
@@ -219,6 +229,7 @@ namespace ApexSenseBridgeTray
             this.monitorService = monitorService;
             InitializeComponent();
             WindowCorners.ApplyRounded(this);
+            PreviewKeyDown += OnEditorPreviewKeyDown;
 
             testService = new ControllerTestService(() => this.settings.SelectedControllerKey);
             profiles = TriggerStudioProfiles.Load(TriggerStudioPaths.ProfilesPath);
@@ -385,7 +396,6 @@ namespace ApexSenseBridgeTray
             BtnStopPlayback.IsEnabled = playbackRunning;
             BtnSave.IsEnabled = editable;
             BtnDelete.IsEnabled = EditorEditable && !Busy && HasSavedProfileForSelection;
-            BtnAddEffect.IsEnabled = editable && effectItems.Count < 8;
             UpdateVibrationSegmentButtons();
             UpdatePresetChipAvailability();
             ChkApplyBoth.IsEnabled = editable;
@@ -1814,6 +1824,11 @@ namespace ApexSenseBridgeTray
 
         private void OnRemoveVibrationSegmentClick(object sender, RoutedEventArgs e)
         {
+            RemoveSelectedVibrationSegment();
+        }
+
+        private void RemoveSelectedVibrationSegment()
+        {
             if (Busy || !EditorEditable || !SupportsVibrationSegments ||
                 vibrationSegments.Count == 0) return;
             CaptureSlidersIntoSelectedSegment();
@@ -1822,10 +1837,45 @@ namespace ApexSenseBridgeTray
             vibrationSegments.RemoveAt(selectedVibrationSegmentIndex);
             selectedVibrationSegmentIndex = Math.Min(selectedVibrationSegmentIndex,
                 vibrationSegments.Count - 1);
+            if (selectedVibrationSegmentIndex < 0) selectedVibrationSegmentIndex = 0;
             RebuildVibrationSegmentSelector();
             LoadSelectedVibrationSegmentIntoSliders();
+            UpdateVibrationSegmentButtons();
             editorDirty = true;
             UpdateTriggerVisual();
+        }
+
+        private void OnTriggerTimelineRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (Busy || !EditorEditable || !SupportsVibrationSegments) return;
+            var point = e.GetPosition(TriggerBarCanvas);
+            var trackWidth = Math.Max(20.0, TriggerBarCanvas.ActualWidth - 10.0);
+            TimelineDragMode mode;
+            var hit = HitTestTimelineSegment(point, trackWidth, out mode);
+            if (hit < 0 || mode == TimelineDragMode.None) { e.Handled = true; return; }
+            if (hit != selectedVibrationSegmentIndex)
+            {
+                CaptureSlidersIntoSelectedSegment();
+                selectedVibrationSegmentIndex = hit;
+                updatingVibrationSegments = true;
+                try { CboVibrationSegments.SelectedIndex = hit; }
+                finally { updatingVibrationSegments = false; }
+                LoadSelectedVibrationSegmentIntoSliders();
+                UpdateTriggerVisual();
+            }
+            var menu = new ContextMenu
+            {
+                PlacementTarget = TriggerBarCanvas,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint
+            };
+            var remove = new MenuItem
+            {
+                Header = LocalizationManager.Get("Loc_TriggerStudioRemoveVibrationMenu")
+            };
+            remove.Click += (s, args) => RemoveSelectedVibrationSegment();
+            menu.Items.Add(remove);
+            menu.IsOpen = true;
+            e.Handled = true;
         }
 
         // ---------- Dragging vibration sections on the trigger timeline ----------
@@ -2055,19 +2105,26 @@ namespace ApexSenseBridgeTray
                 }
                 else
                 {
-                    var chip = new Button
+                    var chip = new Border
                     {
-                        Content = name,
                         Tag = preset.Id,
-                        Style = (Style)FindResource("BtnSecondary"),
-                        FontSize = 10.5,
-                        Padding = new Thickness(8, 4, 8, 4),
-                        Margin = new Thickness(0, 0, 5, 5),
-                        ToolTip = string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetChipHint"), name)
+                        Background = ModeChipBg,
+                        BorderBrush = ModeChipBorder,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(13),
+                        Padding = new Thickness(9, 4, 9, 4),
+                        Margin = new Thickness(0, 0, 6, 5),
+                        Cursor = Cursors.Hand,
+                        ToolTip = string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetChipHint"), name),
+                        Child = new TextBlock
+                        {
+                            Text = name, FontSize = 10.5, Foreground = TextBrush,
+                            VerticalAlignment = VerticalAlignment.Center
+                        }
                     };
-                    chip.PreviewMouseLeftButtonDown += OnPresetChipMouseDown;
-                    chip.PreviewMouseMove += OnPresetChipMouseMove;
-                    chip.PreviewMouseLeftButtonUp += OnPresetChipMouseUp;
+                    chip.PreviewMouseLeftButtonDown += OnPresetElementMouseDown;
+                    chip.PreviewMouseMove += OnPresetElementMouseMove;
+                    chip.PreviewMouseLeftButtonUp += OnPresetElementMouseUp;
                     PresetModesPanel.Children.Add(chip);
                 }
             }
@@ -2158,13 +2215,13 @@ namespace ApexSenseBridgeTray
             var card = new Border
             {
                 Tag = preset.Id,
-                Width = 180, Height = 68,
-                Margin = new Thickness(0, 0, 6, 6),
+                Width = 192, Height = 60,
+                Margin = new Thickness(0, 0, 6, 4),
                 CornerRadius = new CornerRadius(8),
                 BorderThickness = new Thickness(1),
                 BorderBrush = PresetCardBorder,
                 Background = PresetCardBg,
-                Padding = new Thickness(8, 7, 7, 7),
+                Padding = new Thickness(8, 5, 7, 5),
                 Cursor = Cursors.Hand
             };
             var grid = new Grid();
@@ -2177,39 +2234,130 @@ namespace ApexSenseBridgeTray
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             var desc = MakeText(LocalizationManager.Get(PresetDescriptionKey(preset)), 10.2, SoftTextBrush);
             desc.TextWrapping = TextWrapping.Wrap;
-            desc.TextTrimming = TextTrimming.CharacterEllipsis;
-            desc.MaxHeight = 29;
-            desc.Margin = new Thickness(0, 2, 0, 0);
-            desc.LineHeight = 12.5;
+            desc.TextTrimming = TextTrimming.None;
+            desc.MaxHeight = 30;
+            desc.Margin = new Thickness(0, 1, 0, 0);
+            desc.LineHeight = 12;
             texts.Children.Add(title);
             texts.Children.Add(desc);
             Grid.SetColumn(texts, 1);
             grid.Children.Add(badge);
             grid.Children.Add(texts);
             card.Child = grid;
-            card.PreviewMouseLeftButtonDown += OnWeaponPresetCardMouseDown;
-            card.PreviewMouseMove += OnPresetChipMouseMove;
-            card.PreviewMouseLeftButtonUp += OnPresetChipMouseUp;
+            card.PreviewMouseLeftButtonDown += OnPresetElementMouseDown;
+            card.PreviewMouseMove += OnPresetElementMouseMove;
+            card.PreviewMouseLeftButtonUp += OnPresetElementMouseUp;
             return card;
         }
 
-        private void OnWeaponPresetCardMouseDown(object sender, MouseButtonEventArgs e)
+        // Unified custom drag + double-click handling for weapon cards and
+        // the additional mode chips. A DoDragDrop from a WPF Popup was unreliable
+        // (and cards lost MouseMove as soon as the pointer left them), so the
+        // pressed element captures the mouse and we hit-test the timeline in
+        // main-window coordinates. Releasing over the timeline adds the preset
+        // at that point; double-click adds it at the native test start.
+        private void OnPresetElementMouseDown(object sender, MouseButtonEventArgs e)
         {
             if (Busy || !EditorEditable) return;
-            var card = sender as Border;
-            var id = card != null ? card.Tag as string : null;
+            var element = sender as FrameworkElement;
+            var id = element != null ? element.Tag as string : null;
             if (string.IsNullOrEmpty(id)) return;
-            SelectPresetCard(id);
+            var preset = TriggerEditorPresets.Find(id);
+            if (preset == null) return;
+            if (preset.IsWeapon) SelectPresetCard(id);
             if (e.ClickCount == 2)
             {
-                presetDragStart = null;
-                presetDragId = null;
+                ResetPresetDrag();
                 AddTriggerPreset(id, null);
                 e.Handled = true;
                 return;
             }
             presetDragStart = e.GetPosition(this);
             presetDragId = id;
+            presetDragElement = element;
+            presetDragMoved = false;
+            presetDragOverTimeline = false;
+            try { element.CaptureMouse(); } catch { }
+            e.Handled = true;
+        }
+
+        private void OnPresetElementMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!presetDragStart.HasValue || string.IsNullOrEmpty(presetDragId)) return;
+            if (!presetDragMoved)
+            {
+                if (e.LeftButton != MouseButtonState.Pressed)
+                {
+                    ResetPresetDrag();
+                    return;
+                }
+                var current = e.GetPosition(this);
+                if (Math.Abs(current.X - presetDragStart.Value.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                    Math.Abs(current.Y - presetDragStart.Value.Y) < SystemParameters.MinimumVerticalDragDistance)
+                    return;
+                presetDragMoved = true;
+                Mouse.OverrideCursor = Cursors.Cross;
+            }
+            UpdatePresetDragHover(e);
+            e.Handled = true;
+        }
+
+        private void OnPresetElementMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (string.IsNullOrEmpty(presetDragId)) return;
+            var id = presetDragId;
+            var moved = presetDragMoved;
+            var over = presetDragOverTimeline;
+            var point = TriggerBarCanvas != null ? e.GetPosition(TriggerBarCanvas) : new Point(-1, -1);
+            ResetPresetDrag();
+            if (moved && over && CanAddTriggerPreset)
+            {
+                var trackWidth = Math.Max(20.0, TriggerBarCanvas.ActualWidth - 10.0);
+                var percent = Clamp((int)Math.Round(point.X / trackWidth * 100.0), 1, 100);
+                AddTriggerPreset(id, percent);
+            }
+            e.Handled = true;
+        }
+
+        private void UpdatePresetDragHover(MouseEventArgs e)
+        {
+            if (!presetDragMoved || TriggerBarCanvas == null || !CanAddTriggerPreset)
+            {
+                presetDragOverTimeline = false;
+                if (TriggerBarCanvas != null) TriggerBarCanvas.Background = null;
+                return;
+            }
+            var point = e.GetPosition(TriggerBarCanvas);
+            var over = point.X >= 0 && point.Y >= 0 &&
+                       point.X <= TriggerBarCanvas.ActualWidth &&
+                       point.Y <= TriggerBarCanvas.ActualHeight;
+            presetDragOverTimeline = over;
+            TriggerBarCanvas.Background = over ? PresetDropBrush : null;
+            if (over)
+            {
+                var trackWidth = Math.Max(20.0, TriggerBarCanvas.ActualWidth - 10.0);
+                var percent = Clamp((int)Math.Round(point.X / trackWidth * 100.0), 1, 100);
+                var preset = TriggerEditorPresets.Find(presetDragId);
+                if (preset != null)
+                    SetEditorStatus(string.Format(
+                        LocalizationManager.Get("Loc_TriggerStudioPresetDragDropHint"),
+                        LocalizationManager.Get(preset.NameKey), percent));
+            }
+        }
+
+        private void ResetPresetDrag()
+        {
+            presetDragMoved = false;
+            presetDragOverTimeline = false;
+            if (presetDragElement != null)
+            {
+                try { presetDragElement.ReleaseMouseCapture(); } catch { }
+                presetDragElement = null;
+            }
+            presetDragStart = null;
+            presetDragId = null;
+            Mouse.OverrideCursor = null;
+            if (TriggerBarCanvas != null) TriggerBarCanvas.Background = null;
         }
 
         private void SelectPresetCard(string id)
@@ -2315,10 +2463,11 @@ namespace ApexSenseBridgeTray
 
         private static int PresetLevelFromStrength(int strengthPercent)
         {
-            if (strengthPercent <= 60) return 1;
-            if (strengthPercent <= 78) return 2;
-            if (strengthPercent <= 92) return 3;
-            return 4;
+            // Zero-based index for the preset tables (50/70/85/100% -> 0..3).
+            if (strengthPercent <= 60) return 0;
+            if (strengthPercent <= 78) return 1;
+            if (strengthPercent <= 92) return 2;
+            return 3;
         }
 
         private bool CanUseSnapPresets
@@ -2350,61 +2499,76 @@ namespace ApexSenseBridgeTray
                 BtnPresets.IsEnabled = EditorEditable && !Busy && HasEditorSelection && CanUseSnapPresets;
         }
 
+        private void OnPresetHeaderMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed) return;
+            if (BtnClosePresets != null && BtnClosePresets.IsMouseOver) return;
+            presetHeaderDragging = true;
+            presetHeaderDragStart = e.GetPosition(this);
+            presetHeaderStartOffsetX = PresetPopup.HorizontalOffset;
+            presetHeaderStartOffsetY = PresetPopup.VerticalOffset;
+            try { PresetHeader.CaptureMouse(); } catch { }
+            e.Handled = true;
+        }
+
+        private void OnPresetHeaderMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!presetHeaderDragging) return;
+            if (e.LeftButton != MouseButtonState.Pressed) { EndPresetHeaderDrag(); return; }
+            var point = e.GetPosition(this);
+            PresetPopup.HorizontalOffset = presetHeaderStartOffsetX +
+                (point.X - presetHeaderDragStart.X);
+            PresetPopup.VerticalOffset = presetHeaderStartOffsetY +
+                (point.Y - presetHeaderDragStart.Y);
+            e.Handled = true;
+        }
+
+        private void OnPresetHeaderMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!presetHeaderDragging) return;
+            EndPresetHeaderDrag();
+            e.Handled = true;
+        }
+
+        private void EndPresetHeaderDrag()
+        {
+            presetHeaderDragging = false;
+            try { if (PresetHeader != null) PresetHeader.ReleaseMouseCapture(); } catch { }
+        }
+
+        private void OnPresetCloseClick(object sender, RoutedEventArgs e)
+        {
+            EndPresetHeaderDrag();
+            ResetPresetDrag();
+            if (PresetPopup != null) PresetPopup.IsOpen = false;
+            e.Handled = true;
+        }
+
+        private void OnEditorPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape && PresetPopup != null && PresetPopup.IsOpen)
+            {
+                EndPresetHeaderDrag();
+                ResetPresetDrag();
+                PresetPopup.IsOpen = false;
+                e.Handled = true;
+                return;
+            }
+            if (e.Key != Key.Delete && e.Key != Key.Back) return;
+            if (PresetPopup != null && PresetPopup.IsOpen) return;
+            if (Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is PasswordBox) return;
+            if (Busy || !EditorEditable || !SupportsVibrationSegments ||
+                vibrationSegments.Count == 0) return;
+            e.Handled = true;
+            RemoveSelectedVibrationSegment();
+        }
+
         private void OnPresetsClick(object sender, RoutedEventArgs e)
         {
             if (Busy || !EditorEditable || !CanUseSnapPresets) return;
             UpdatePresetChipAvailability();
             PresetPopup.IsOpen = !PresetPopup.IsOpen;
             if (PresetPopup.IsOpen) UpdatePresetSliderLabels();
-        }
-
-        private void OnPresetChipMouseDown(object sender, MouseButtonEventArgs e)
-        {
-            if (Busy || !EditorEditable) return;
-            var chip = sender as Button;
-            var id = chip != null ? chip.Tag as string : null;
-            if (string.IsNullOrEmpty(id)) return;
-            if (e.ClickCount == 2)
-            {
-                presetDragStart = null;
-                presetDragId = null;
-                AddTriggerPreset(id, null);
-                e.Handled = true;
-                return;
-            }
-            presetDragStart = e.GetPosition(this);
-            presetDragId = id;
-        }
-
-        private void OnPresetChipMouseMove(object sender, MouseEventArgs e)
-        {
-            if (e.LeftButton != MouseButtonState.Pressed)
-            {
-                presetDragStart = null;
-                presetDragId = null;
-                return;
-            }
-            if (!presetDragStart.HasValue || string.IsNullOrEmpty(presetDragId)) return;
-            var current = e.GetPosition(this);
-            if (Math.Abs(current.X - presetDragStart.Value.X) < SystemParameters.MinimumHorizontalDragDistance &&
-                Math.Abs(current.Y - presetDragStart.Value.Y) < SystemParameters.MinimumVerticalDragDistance)
-                return;
-            var id = presetDragId;
-            presetDragStart = null;
-            presetDragId = null;
-            try
-            {
-                DragDrop.DoDragDrop((DependencyObject)sender,
-                    new DataObject(TriggerPresetDataFormat, id), DragDropEffects.Copy);
-            }
-            catch { }
-            e.Handled = true;
-        }
-
-        private void OnPresetChipMouseUp(object sender, MouseButtonEventArgs e)
-        {
-            presetDragStart = null;
-            presetDragId = null;
         }
 
         private bool CanAddTriggerPreset
@@ -2456,7 +2620,6 @@ namespace ApexSenseBridgeTray
             else added = AddModePreset(preset, level, dropPercent);
             if (added <= 0) return;
             editorDirty = true;
-            PresetPopup.IsOpen = false;
             UpdateEditorEnabledState();
             UpdateTriggerVisual();
         }
@@ -2964,10 +3127,6 @@ namespace ApexSenseBridgeTray
                 : "Loc_TriggerStudioNoEffects");
             TxtNoEffects.Visibility = effectItems.Count == 0 && weaponPresetItems.Count == 0
                 ? Visibility.Visible : Visibility.Collapsed;
-            if (BtnAddEffect != null)
-            {
-                BtnAddEffect.IsEnabled = effectItems.Count < 8 && EditorEditable && !Busy;
-            }
         }
 
         // Row in the Effects list for a detailed native Controller-Test weapon
@@ -3987,4 +4146,5 @@ namespace ApexSenseBridgeTray
         }
     }
 }
+
 

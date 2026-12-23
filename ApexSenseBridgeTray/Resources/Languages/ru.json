@@ -586,6 +586,38 @@
 
 
 
+  "Loc_TriggerStudioRemoveVibrationMenu": "Удалить участок",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetDragDropHint": "Отпустите: «{0}» → {1}%",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetCloseHint": "Закрыть окно пресетов",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPopupTitle": "Пресеты оружия",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescClub": "Тупой удар",
 
 
@@ -778,7 +810,7 @@
 
 
 
-  "Loc_TriggerStudioPresetCardsHint": "Выберите карточку оружия, настройте частоту и силу и перетащите её на таймлайн (или дважды кликните — старт как в тесте).",
+  "Loc_TriggerStudioPresetCardsHint": "Выберите оружие, настройте частоту и силу; перетащите на таймлайн или дважды кликните.",
 
 
 
@@ -873,8 +905,8 @@
   "Loc_TriggerStudioAddEffect": "+ Добавить эффект",
   "Loc_TriggerStudioRemoveEffect": "Удалить эффект",
   "Loc_TriggerStudioEffectLimit": "Максимум 8 эффектов в профиле.",
-  "Loc_TriggerStudioNoEffects": "Эффектов нет — только вибрация. Нажмите «+ Добавить эффект», чтобы добавить щелчок.",
-  "Loc_TriggerStudioEffectsHint": "Эффект срабатывает при пересечении его позиции. Удалите строку, чтобы убрать эффект; добавляйте сколько нужно.",
+  "Loc_TriggerStudioNoEffects": "Эффектов нет. Добавьте оружие или режим из «Пресеты».",
+  "Loc_TriggerStudioEffectsHint": "Оружейные пресеты и щелчки срабатывают в своей позиции. Удалите строку, чтобы убрать эффект.",
   "Loc_TriggerStudioBothTriggersNote": "Эффект применяется к записанному триггеру выбранной игры; предпросмотр без галочки тоже играет только на нём. Включите «Применять к обоим триггерам», чтобы охватить все триггерные эффекты игры и воспроизводить их на L + R. Перезапустите мост, чтобы применить.",
   "Loc_TriggerStudioTabRecord": "Запись",
   "Loc_TriggerStudioTabGames": "Игры и триггеры",
@@ -901,8 +933,8 @@
   "Loc_TriggerStudioSaveAllHint": "Сохраняет свой профиль для каждого записанного эффекта этой игры.",
   "Loc_TriggerStudioSavedAllFormat": "Сохранено эффектов: {0}. Перезапустите мост, чтобы применить их.",
   "Loc_TriggerStudioWeaponEffectsTitle": "Выстрелы",
-  "Loc_TriggerStudioWeaponEffectsHint": "Каждая строка — выстрел в указанной позиции. Меняйте позицию, силу и характер выстрела; добавляйте сколько нужно.",
-  "Loc_TriggerStudioWeaponNoEffects": "Выстрелов нет — эффект будет беззвучным. Нажмите «+ Добавить эффект», чтобы добавить выстрел.",
+  "Loc_TriggerStudioWeaponEffectsHint": "Оружейные пресеты и выстрелы в указанной позиции. Меняйте позицию и силу; удалите строку, чтобы убрать.",
+  "Loc_TriggerStudioWeaponNoEffects": "Эффектов нет. Добавьте оружие из «Пресеты».",
   "Loc_TriggerStudioWeaponNoEffectsShort": "Выстрелов нет",
   "Loc_TriggerStudioShot": "Выстрел",
   "Loc_TriggerStudioShots": "Выстрелы",
