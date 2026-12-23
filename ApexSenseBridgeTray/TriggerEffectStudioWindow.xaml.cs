@@ -152,6 +152,8 @@ namespace ApexSenseBridgeTray
         private Point presetHeaderDragStart;
         private double presetHeaderStartOffsetX;
         private double presetHeaderStartOffsetY;
+        private int presetPreviewVersion;
+        private bool presetPreviewRunning;
         private int presetPendingStrength = 100;
         private int presetPendingFrequency = 2;
         private RecordedTriggerEffect selectedRecorded;
@@ -230,6 +232,7 @@ namespace ApexSenseBridgeTray
             InitializeComponent();
             WindowCorners.ApplyRounded(this);
             PreviewKeyDown += OnEditorPreviewKeyDown;
+            Closed += (s, e) => StopPresetPreview();
 
             testService = new ControllerTestService(() => this.settings.SelectedControllerKey);
             profiles = TriggerStudioProfiles.Load(TriggerStudioPaths.ProfilesPath);
@@ -393,7 +396,7 @@ namespace ApexSenseBridgeTray
             var editable = EditorEditable && !Busy;
             EditorPanel.IsEnabled = editable;
             BtnPlay.IsEnabled = editable;
-            BtnStopPlayback.IsEnabled = playbackRunning;
+            BtnStopPlayback.IsEnabled = playbackRunning || presetPreviewRunning;
             BtnSave.IsEnabled = editable;
             BtnDelete.IsEnabled = EditorEditable && !Busy && HasSavedProfileForSelection;
             UpdateVibrationSegmentButtons();
@@ -886,6 +889,7 @@ namespace ApexSenseBridgeTray
         private async void OnPlaySelectedClick(object sender, RoutedEventArgs e)
         {
             if (Busy) return;
+            StopPresetPreview();
             var selected = GetSelectedTimelineEntries();
             if (selected.Count == 0) return;
             if (selected.Count == 1)
@@ -1526,6 +1530,7 @@ namespace ApexSenseBridgeTray
             isLoading = false;
             UpdateTriggerTargetBadge();
             if (PresetPopup != null) PresetPopup.IsOpen = false;
+            StopPresetPreview();
             effectItems = new List<TriggerEffectItem>();
             weaponPresetItems = new List<TriggerWeaponPresetEffect>();
             vibrationSegments = new List<TriggerVibrationSegment>();
@@ -2316,7 +2321,250 @@ namespace ApexSenseBridgeTray
                 var percent = Clamp((int)Math.Round(point.X / trackWidth * 100.0), 1, 100);
                 AddTriggerPreset(id, percent);
             }
+            else if (!moved && !Busy)
+            {
+                // A plain click selects the card/chip and immediately auditions
+                // that preset on the gamepad (no need to drag it in first).
+                var preset = TriggerEditorPresets.Find(id);
+                if (preset != null && EditorEditable)
+                    _ = PreviewPresetOnGamepadAsync(preset);
+            }
             e.Handled = true;
+        }
+
+        // ---------- Instant gamepad audition on card/mode selection ----------
+
+        private TriggerKickdownProfile BuildPresetPreviewProfile(TriggerEditorPreset preset,
+            int strengthPercent, int periodPercent)
+        {
+            var source = ReadEditorProfile();
+            if (source == null)
+            {
+                source = new TriggerKickdownProfile
+                {
+                    Game = SelectedGame ?? settings.TriggerStudioGameProcess ?? string.Empty,
+                    Name = SelectedGame ?? string.Empty,
+                    Mode = 0x21,
+                    SourceSide = selectedRecorded != null ? selectedRecorded.Side : "rt",
+                    StartPercent = 0, ClickPercent = 1, MediumPercent = 0, Frequency = 85,
+                    Effects = new List<TriggerEffectItem>(),
+                    WeaponPresets = new List<TriggerWeaponPresetEffect>(),
+                    VibrationSegments = new List<TriggerVibrationSegment>(),
+                    VibrationSegmentsSpecified = true,
+                    VibrationBoostPercent = 100
+                };
+            }
+            var preview = source.Clone();
+            preview.Mode = 0x21;
+            preview.Effects = new List<TriggerEffectItem>();
+            preview.WeaponPresets = new List<TriggerWeaponPresetEffect>();
+            preview.VibrationSegments = new List<TriggerVibrationSegment>();
+            preview.VibrationSegmentsSpecified = true;
+            preview.StartPercent = 0;
+            preview.ClickPercent = 1;
+            preview.MediumPercent = 0;
+            preview.Frequency = 85;
+            var level = PresetLevelFromStrength(strengthPercent);
+            if (preset.IsWeapon)
+            {
+                var presetName = preset.Id.StartsWith("weapon:", StringComparison.OrdinalIgnoreCase)
+                    ? preset.Id.Substring("weapon:".Length) : preset.Id;
+                preview.WeaponPresets.Add(new TriggerWeaponPresetEffect
+                {
+                    Preset = presetName,
+                    Level = 4,
+                    StartRaw = Clamp(preset.DefaultStartRaw, 0, 255),
+                    StrengthPercent = Clamp(strengthPercent, 25, 150),
+                    PeriodPercent = PresetHasFrequencyControl(preset)
+                        ? Clamp(periodPercent, 25, 200) : 100
+                });
+                return preview;
+            }
+            if (preset.Kind == TriggerEditorPresetKind.Snap)
+            {
+                preview.Effects.Add(new TriggerEffectItem
+                {
+                    PositionPercent = 60, Shape = 1,
+                    StrengthPercent = Clamp(strengthPercent, 25, 150)
+                });
+                return preview;
+            }
+            // Continuous modes: mirror AddModePreset's native-equivalent pattern
+            // (default starts, no overlap trimming — this is a standalone audition).
+            var created = new List<TriggerVibrationSegment>();
+            var nativeStrength = PresetVibrationStrength[level];
+            if (preset.Kind == TriggerEditorPresetKind.Pulsation)
+            {
+                created.Add(new TriggerVibrationSegment
+                {
+                    StartPercent = 10, EndPercent = 100,
+                    MediumPercent = PresetVibrationMediumPercent[level], Frequency = 130
+                });
+            }
+            else if (preset.Kind == TriggerEditorPresetKind.Resistance)
+            {
+                const int firstZone = 1, lastZone = 9, span = lastZone - firstZone;
+                for (var zone = firstZone; zone <= lastZone; ++zone)
+                {
+                    var sectionStart = (int)Math.Round(10 + 90 * (double)(zone - firstZone) / 9.0);
+                    var sectionEnd = zone == lastZone
+                        ? 100
+                        : (int)Math.Round(10 + 90 * (double)(zone - firstZone + 1) / 9.0);
+                    if (sectionEnd <= sectionStart) sectionEnd = Math.Min(100, sectionStart + 1);
+                    var zoneStrength = 1 + ((nativeStrength - 1) * (zone - firstZone) + span / 2) / span;
+                    created.Add(new TriggerVibrationSegment
+                    {
+                        StartPercent = sectionStart, EndPercent = sectionEnd,
+                        MediumPercent = Clamp(40 * zoneStrength, 0, 400), Frequency = 85
+                    });
+                }
+            }
+            else
+            {
+                const double start = 10, end = 70;
+                const int steps = 8;
+                for (var step = 0; step < steps; ++step)
+                {
+                    var sectionStart = (int)Math.Round(start + (end - start) * step / steps);
+                    var sectionEnd = step == steps - 1
+                        ? (int)end
+                        : (int)Math.Round(start + (end - start) * (step + 1) / steps);
+                    if (sectionEnd <= sectionStart) sectionEnd = Math.Min(100, sectionStart + 1);
+                    var midpoint = (sectionStart + sectionEnd) / 2.0;
+                    var draw = ClampDouble((midpoint - start) / (end - start), 0.0, 1.0);
+                    created.Add(new TriggerVibrationSegment
+                    {
+                        StartPercent = sectionStart, EndPercent = sectionEnd,
+                        MediumPercent = Clamp((int)Math.Round(30.0 * nativeStrength * draw), 0, 400),
+                        Frequency = 85
+                    });
+                }
+                preview.Effects.Add(new TriggerEffectItem
+                {
+                    PositionPercent = 70, Shape = 1,
+                    StrengthPercent = PresetBowSnapStrengthPercent[level]
+                });
+            }
+            preview.VibrationSegments = created;
+            if (created.Count > 0)
+            {
+                preview.StartPercent = created[0].StartPercent;
+                preview.ClickPercent = created[0].EndPercent;
+                preview.MediumPercent = created[0].MediumPercent;
+                preview.Frequency = created[0].Frequency;
+            }
+            return preview;
+        }
+
+        private async Task PreviewPresetOnGamepadAsync(TriggerEditorPreset preset)
+        {
+            if (preset == null || Busy || !EditorEditable) return;
+            var version = ++presetPreviewVersion;
+            var strengthPercent = PresetStrengthPercentValue();
+            var periodPercent = PresetHasFrequencyControl(preset)
+                ? PresetFrequencyPeriodPercent() : 100;
+            TriggerKickdownProfile preview;
+            try
+            {
+                preview = BuildPresetPreviewProfile(preset, strengthPercent, periodPercent);
+            }
+            catch (Exception ex)
+            {
+                SetEditorStatus(string.Format(
+                    LocalizationManager.Get("Loc_TriggerStudioSimulateFailed"), ex.Message));
+                return;
+            }
+            var game = string.IsNullOrWhiteSpace(preview.Game) ? SelectedGame : preview.Game;
+            var playbackSide = "both";
+            if (ChkApplyBoth.IsChecked != true)
+                playbackSide = string.Equals(preview.SourceSide, "lt", StringComparison.OrdinalIgnoreCase)
+                    ? "lt" : "rt";
+            var hadBridge = SessionActive || (sessionManager != null && sessionManager.IsSessionActive);
+            if (hadBridge || (sessionManager != null && sessionManager.IsBusy))
+            {
+                sessionOperationPending = true;
+                UpdateEditorEnabledState();
+                SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioStoppingBridgeForPlay"));
+                var stopped = await StopBridgeForPlaybackAsync();
+                sessionOperationPending = false;
+                UpdateEditorEnabledState();
+                if (version != presetPreviewVersion) return;
+                if (!stopped)
+                {
+                    var stopReason = string.IsNullOrWhiteSpace(lastBridgeError)
+                        ? LocalizationManager.Get("Loc_TriggerStudioSimulateFailedGeneric")
+                        : lastBridgeError;
+                    SetEditorStatus(string.Format(
+                        LocalizationManager.Get("Loc_TriggerStudioSimulateFailed"), stopReason));
+                    return;
+                }
+            }
+            if (version != presetPreviewVersion) return;
+            try
+            {
+                TriggerStudioProfiles.WriteSinglePreview(TriggerStudioPaths.PreviewProfilePath, preview);
+            }
+            catch (Exception ex)
+            {
+                SetEditorStatus(string.Format(
+                    LocalizationManager.Get("Loc_TriggerStudioSimulateFailed"), ex.Message));
+                return;
+            }
+            string resolvedTuningGame;
+            var strength = ResolvePlaybackTriggerStrength(game, out resolvedTuningGame);
+            if (presetPreviewRunning)
+            {
+                // Let the previous audition exit off the UI thread before the
+                // next preset is started; StopPresetPreview bumps the version.
+                await Task.Run(() => testService.StopCustomTriggerPlayback());
+                if (version != presetPreviewVersion) return;
+            }
+            presetPreviewRunning = false;
+            bool started;
+            try
+            {
+                started = testService.StartCustomTriggerPlayback(
+                    TriggerStudioPaths.PreviewProfilePath, playbackSide, strength);
+            }
+            catch (Exception ex)
+            {
+                SetEditorStatus(string.Format(
+                    LocalizationManager.Get("Loc_TriggerStudioSimulateFailed"), ex.Message));
+                UpdateEditorEnabledState();
+                return;
+            }
+            if (version != presetPreviewVersion) return;
+            if (!started)
+            {
+                var reason = testService.LastCliError;
+                if (string.IsNullOrWhiteSpace(reason))
+                    reason = LocalizationManager.Get("Loc_TriggerStudioSimulateFailedGeneric");
+                SetEditorStatus(string.Format(
+                    LocalizationManager.Get("Loc_TriggerStudioSimulateFailed"), reason));
+                UpdateEditorEnabledState();
+                return;
+            }
+            presetPreviewRunning = true;
+            UpdateEditorEnabledState();
+            SetEditorStatus(string.Format(
+                LocalizationManager.Get("Loc_TriggerStudioPresetPreviewing"),
+                LocalizationManager.Get(preset.NameKey)));
+            try
+            {
+                AppLog.WriteLine("tray_detection.log",
+                    "[TriggerStudio] Preset preview: id='" + preset.Id + "' strength=" + strength +
+                    " side=" + playbackSide + " game='" + (game ?? string.Empty) + "'");
+            }
+            catch { }
+        }
+
+        private void StopPresetPreview()
+        {
+            presetPreviewVersion++;
+            if (!presetPreviewRunning) return;
+            presetPreviewRunning = false;
+            try { testService.StopCustomTriggerPlayback(); } catch { }
+            try { UpdateEditorEnabledState(); } catch { }
         }
 
         private void UpdatePresetDragHover(MouseEventArgs e)
@@ -2445,13 +2693,21 @@ namespace ApexSenseBridgeTray
                 SliderPresetStrength == null || TxtPresetStrengthValue == null) return;
             var preset = TriggerEditorPresets.Find(selectedPresetCardId);
             var auto = PresetHasFrequencyControl(preset);
+            // Keep the Frequency row in the layout for every preset (dimmed and
+            // disabled for single-shot/melee) so selecting another card never
+            // changes the window height or shifts the controls below.
             if (PresetFrequencyPanel != null)
-                PresetFrequencyPanel.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
+            {
+                PresetFrequencyPanel.Visibility = Visibility.Visible;
+                PresetFrequencyPanel.Opacity = auto ? 1.0 : 0.42;
+            }
             SliderPresetFrequency.IsEnabled = auto && CanUseSnapPresets;
             var freq = Clamp(presetPendingFrequency, 0, 2);
-            TxtPresetFrequencyValue.Text = LocalizationManager.Get(freq == 0
-                ? "Loc_TriggerStudioPresetFreqLow"
-                : freq == 1 ? "Loc_TriggerStudioPresetFreqMedium" : "Loc_TriggerStudioPresetFreqHigh");
+            TxtPresetFrequencyValue.Text = auto
+                ? LocalizationManager.Get(freq == 0
+                    ? "Loc_TriggerStudioPresetFreqLow"
+                    : freq == 1 ? "Loc_TriggerStudioPresetFreqMedium" : "Loc_TriggerStudioPresetFreqHigh")
+                : "—";
             var strength = Clamp(presetPendingStrength, 25, 150);
             TxtPresetStrengthValue.Text = strength.ToString(CultureInfo.InvariantCulture) + "%";
         }
@@ -2541,6 +2797,7 @@ namespace ApexSenseBridgeTray
             EndPresetHeaderDrag();
             ResetPresetDrag();
             if (PresetPopup != null) PresetPopup.IsOpen = false;
+            StopPresetPreview();
             e.Handled = true;
         }
 
@@ -2551,6 +2808,7 @@ namespace ApexSenseBridgeTray
                 EndPresetHeaderDrag();
                 ResetPresetDrag();
                 PresetPopup.IsOpen = false;
+                StopPresetPreview();
                 e.Handled = true;
                 return;
             }
@@ -2569,6 +2827,7 @@ namespace ApexSenseBridgeTray
             UpdatePresetChipAvailability();
             PresetPopup.IsOpen = !PresetPopup.IsOpen;
             if (PresetPopup.IsOpen) UpdatePresetSliderLabels();
+            else StopPresetPreview();
         }
 
         private bool CanAddTriggerPreset
@@ -2857,6 +3116,7 @@ namespace ApexSenseBridgeTray
             try
             {
                 if (PresetPopup != null) PresetPopup.IsOpen = false;
+                StopPresetPreview();
                 var weapon = profile.Mode == 0x25;
                 editorVibrationMode = profile.Mode;
                 BandPanel.Visibility = weapon ? Visibility.Collapsed : Visibility.Visible;
@@ -3526,6 +3786,7 @@ namespace ApexSenseBridgeTray
         private async void OnPlayClick(object sender, RoutedEventArgs e)
         {
             if (Busy || !EditorEditable) return;
+            StopPresetPreview();
             var profile = ReadEditorProfile();
             if (profile == null) return;
             settings.TriggerStudioGameProcess = TriggerGameDetector.NormalizeProcessName(profile.Game);
@@ -3622,6 +3883,12 @@ namespace ApexSenseBridgeTray
 
         private async void OnStopPlaybackClick(object sender, RoutedEventArgs e)
         {
+            if (!playbackRunning && presetPreviewRunning)
+            {
+                StopPresetPreview();
+                SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioPlaybackStopped"));
+                return;
+            }
             if (!playbackRunning) return;
             playbackRunning = false;
             stoppingPlayback = true;
@@ -3664,6 +3931,13 @@ namespace ApexSenseBridgeTray
                 {
                     SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioPlaybackStopped"));
                 }
+            }
+            if (presetPreviewRunning && !testService.IsCustomPlaybackRunning)
+            {
+                // The audition process exited on its own (device lost/error):
+                // just restore the buttons; the Popup stays open for another try.
+                presetPreviewRunning = false;
+                UpdateEditorEnabledState();
             }
 
             if (!playbackRunning && SessionActive)
@@ -4146,5 +4420,3 @@ namespace ApexSenseBridgeTray
         }
     }
 }
-
-

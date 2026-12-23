@@ -586,6 +586,14 @@
 
 
 
+  "Loc_TriggerStudioPresetPreviewing": "Preset “{0}” is now playing on the gamepad — pull the trigger. Pick another or close the window (✕) to stop.",
+
+
+
+
+
+
+
   "Loc_TriggerStudioRemoveVibrationMenu": "Delete section",
 
 
@@ -810,7 +818,7 @@
 
 
 
-  "Loc_TriggerStudioPresetCardsHint": "Pick a weapon, tune frequency and strength; drag onto the timeline or double-click.",
+  "Loc_TriggerStudioPresetCardsHint": "Pick a weapon — the preset plays on the gamepad immediately. Tune frequency/strength; drag onto the timeline or double-click.",
 
 
 
