@@ -549,6 +549,9 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
         for (auto& effect : custom.effects) {
             effect.drive = (std::max)(0.0, effect.drive) * boost;
         }
+        for (auto& band : custom.vibrationBands) {
+            band.mediumDrive = (std::max)(0.0, band.mediumDrive) * boost;
+        }
         return custom;
     };
     if (profile.mode == 0x25) {
@@ -670,6 +673,9 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
     // Double its baseline so a low medium is audible at moderate boost and the
     // medium slider retains useful range at high boost.
     effect.custom.mediumDrive *= 2.0;
+    for (auto& band : effect.custom.vibrationBands) {
+        band.mediumDrive *= 2.0;
+    }
     effect.restoreNativeFeedback = false;
     effect.custom.enabled = true;
     effect.custom.restoreNative = false;
@@ -817,6 +823,60 @@ bool parseTriggerEffectList(const std::string& value,
     return true;
 }
 
+bool parseVibrationBandList(const std::string& value,
+                            std::vector<Apex6VibrationBand>& bands,
+                            std::string& error) {
+    bands.clear();
+    const auto trimmed = trimTriggerProfileValue(value);
+    if (trimmed.empty()) return true;
+    std::size_t offset = 0;
+    while (offset <= trimmed.size()) {
+        const auto separator = trimmed.find(';', offset);
+        const auto item = trimTriggerProfileValue(trimmed.substr(
+            offset, separator == std::string::npos ? std::string::npos : separator - offset));
+        if (!item.empty()) {
+            if (bands.size() >= 4) {
+                error = "too many vibration segments (maximum 4)";
+                return false;
+            }
+            std::vector<std::string> parts;
+            std::size_t partOffset = 0;
+            while (partOffset <= item.size()) {
+                const auto partSeparator = item.find(':', partOffset);
+                parts.push_back(trimTriggerProfileValue(item.substr(
+                    partOffset, partSeparator == std::string::npos
+                        ? std::string::npos : partSeparator - partOffset)));
+                if (partSeparator == std::string::npos) break;
+                partOffset = partSeparator + 1;
+            }
+            if (parts.size() != 4) {
+                error = "vibration segment must be start:end:medium:frequency";
+                return false;
+            }
+            unsigned long start = 0, end = 0, medium = 0, frequency = 0;
+            if (!parseTriggerProfileUnsigned(parts[0], start) || start > 99 ||
+                !parseTriggerProfileUnsigned(parts[1], end) || end < 1 || end > 100 ||
+                start >= end ||
+                !parseTriggerProfileUnsigned(parts[2], medium) || medium > 300 ||
+                !parseTriggerProfileUnsigned(parts[3], frequency) ||
+                frequency < 1 || frequency > 255) {
+                error = "invalid vibration segment";
+                return false;
+            }
+            Apex6VibrationBand band{};
+            band.startPercent = static_cast<double>(start);
+            band.endPercent = static_cast<double>(end);
+            band.mediumDrive = static_cast<double>(medium) / 100.0 *
+                               kApex6TriggerFeedbackKickdownMediumDrive;
+            band.frequency = static_cast<double>(frequency);
+            bands.push_back(band);
+        }
+        if (separator == std::string::npos) break;
+        offset = separator + 1;
+    }
+    return true;
+}
+
 } // namespace
 
 std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
@@ -952,6 +1012,13 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
             } else {
                 current.customization.vibrationBoost = static_cast<double>(number) / 100.0;
             }
+        } else if (key == "vibration_segments" || key == "vibration_bands") {
+            std::string bandError;
+            if (!parseVibrationBandList(value, current.customization.vibrationBands,
+                                        bandError)) {
+                if (pendingError.empty())
+                    pendingError = bandError + " on line " + std::to_string(lineNumber);
+            }
         } else if (key == "start" || key == "click" || key == "end" || key == "medium" ||
                    key == "burst" || key == "frequency") {
             if (!parseTriggerProfileUnsigned(value, number)) {
@@ -1007,17 +1074,50 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
                                  static_cast<double>(kAxisRange) / 100.0;
             const double start = (std::clamp)(effect.custom.startPercent, 0.0, 100.0) *
                                  static_cast<double>(kAxisRange) / 100.0;
-            // "End vibration" at 100% must include the fully pressed position
-            // (255): otherwise the band switches off exactly when the trigger
-            // bottoms out. A band ending below 100% still stops before the end.
-            const bool insideBand = current >= start &&
-                (current < click ||
-                 (click >= static_cast<double>(kAxisRange) && current <= static_cast<double>(kAxisRange)));
-            envelope.amplitude = insideBand
-                ? (std::max)(0.0, effect.custom.mediumDrive) : 0.0;
             envelope.continuous = true;
-            if (effect.custom.frequency > 0.0) {
-                envelope.frequency = (std::clamp)(effect.custom.frequency, 1.0, 255.0);
+            if (!effect.custom.vibrationBands.empty()) {
+                // Multi-section vibration: each section owns its start/end,
+                // strength and frequency. Adjacent sections meet at their
+                // boundary; if two overlap, the stronger one is heard.
+                double bandAmplitude = 0.0;
+                double bandFrequency = effect.custom.frequency;
+                for (const auto& band : effect.custom.vibrationBands) {
+                    const double bandStart =
+                        (std::clamp)(band.startPercent, 0.0, 100.0) *
+                        static_cast<double>(kAxisRange) / 100.0;
+                    const double bandEnd =
+                        (std::clamp)(band.endPercent, 0.0, 100.0) *
+                        static_cast<double>(kAxisRange) / 100.0;
+                    // "End vibration" at 100% includes the fully pressed 255;
+                    // sections ending below 100% stop before the end.
+                    const bool inside = current >= bandStart &&
+                        (current < bandEnd ||
+                         (bandEnd >= static_cast<double>(kAxisRange) &&
+                          current <= static_cast<double>(kAxisRange)));
+                    if (!inside) continue;
+                    const double amplitude = (std::max)(0.0, band.mediumDrive);
+                    if (amplitude > bandAmplitude) {
+                        bandAmplitude = amplitude;
+                        bandFrequency = band.frequency;
+                    }
+                }
+                envelope.amplitude = bandAmplitude;
+                if (bandAmplitude > 0.0) {
+                    envelope.frequency =
+                        (std::clamp)(bandFrequency, 1.0, 255.0);
+                }
+            } else {
+                // "End vibration" at 100% must include the fully pressed position
+                // (255): otherwise the band switches off exactly when the trigger
+                // bottoms out. A band ending below 100% still stops before the end.
+                const bool insideBand = current >= start &&
+                    (current < click ||
+                     (click >= static_cast<double>(kAxisRange) && current <= static_cast<double>(kAxisRange)));
+                envelope.amplitude = insideBand
+                    ? (std::max)(0.0, effect.custom.mediumDrive) : 0.0;
+                if (effect.custom.frequency > 0.0) {
+                    envelope.frequency = (std::clamp)(effect.custom.frequency, 1.0, 255.0);
+                }
             }
             if (effect.custom.effectsSpecified) {
                 const auto count = (std::min)(
@@ -1228,8 +1328,7 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
         (effect.type == Apex6TriggerType::Feedback ||
          effect.type == Apex6TriggerType::Bow) &&
         envelope.frequency > 0.0 &&
-        envelope.frequency < kApex6TriggerCarrierFrequency &&
-        effect.custom.frequency < kApex6TriggerCarrierFrequency;
+        envelope.frequency < kApex6TriggerCarrierFrequency;
     if (envelope.continuous && sampleOffset) {
         state.phase = std::fmod(static_cast<double>(*sampleOffset % 1000U) *
                                envelope.frequency / 1000.0, 1.0);

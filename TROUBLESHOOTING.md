@@ -781,6 +781,17 @@ part of upstream 1.2.0.
     >100% boosts the continuous band towards 127 instead of stopping at 96:
     GTA 6 GAS (medium 85%, boost 150%) gives ~25.5 at 100% and ~51 at 200%;
     a click already at 127 stays at 127.
+    **Need two vibration bands on one trigger (e.g. gas 30–60% and 60–100%).**
+    Feedback profiles have a «Участки вибрации» row in Trigger Effect Studio:
+    pick a section with the dropdown, edit start/end/medium/frequency with the
+    sliders, and use «+ Участок» to append another (30–60% → adds 60–100%;
+    from 60–100% → adds 30–60%). Up to 4 sections. They are stored as
+    `vibration_segments=30:60:100:100;60:100:180:130` in
+    `trigger_profiles.ini` (legacy single-band profiles have no key). The
+    trigger bar and timeline show each section in its own colour; the boundary
+    belongs to the next section and 100% includes full press. If sections
+    overlap, the stronger one is played. Restart Tray to get the new UI, save
+    the profile, and restart the bridge for the game.
     **Resistance or braking feels much weaker than weapon shots.** Custom
     profiles have a per-profile **«Усиление вибрации» / Vibration boost**
     slider (100–1000%, default 100%). It is a multiplier for medium vibration

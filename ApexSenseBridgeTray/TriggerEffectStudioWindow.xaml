@@ -549,6 +549,26 @@
                                 </Grid>
 
                                 <StackPanel Grid.Row="1">
+                                <Grid x:Name="VibrationSegmentsBar" Margin="0,0,0,4" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioVibrationSegments}"
+                                               Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="CboVibrationSegments" Grid.Column="1" Style="{StaticResource StudioCombo}"
+                                              Height="26" SelectionChanged="OnVibrationSegmentSelectionChanged"
+                                              ToolTip="{DynamicResource Loc_TriggerStudioVibrationSegmentsHint}"/>
+                                    <Button x:Name="BtnAddVibrationSegment" Grid.Column="2" Content="{DynamicResource Loc_TriggerStudioVibrationAdd}"
+                                            Style="{StaticResource BtnSecondary}" Padding="8,0" FontSize="11" Height="26"
+                                            Margin="6,0,0,0" Click="OnAddVibrationSegmentClick"
+                                            ToolTip="{DynamicResource Loc_TriggerStudioVibrationSegmentsHint}"/>
+                                    <Button x:Name="BtnRemoveVibrationSegment" Grid.Column="3" Content="{DynamicResource Loc_TriggerStudioVibrationRemove}"
+                                            Style="{StaticResource BtnSecondary}" Padding="8,0" FontSize="11" Height="26"
+                                            Margin="4,0,0,0" Click="OnRemoveVibrationSegmentClick"/>
+                                </Grid>
                                 <Grid x:Name="BandPanel" Margin="0,0,0,2">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="205"/>
@@ -645,7 +665,7 @@
                                                    Style="{StaticResource StudioSmallText}" FontSize="10.5"/>
                                     </Grid>
 
-                                    <ScrollViewer x:Name="EffectsScroll" MaxHeight="150"
+                                    <ScrollViewer x:Name="EffectsScroll" MaxHeight="120"
                                                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel x:Name="EffectsPanel"/>
                                     </ScrollViewer>

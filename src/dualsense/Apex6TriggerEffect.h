@@ -169,6 +169,17 @@ struct Apex6CustomEffect {
     bool operator==(const Apex6CustomEffect&) const = default;
 };
 
+// One vibration section along the trigger travel (0..100%). A profile may
+// contain several non-overlapping sections with their own strength/frequency.
+struct Apex6VibrationBand {
+    double startPercent = 0.0;
+    double endPercent = 100.0;
+    double mediumDrive = 0.0;
+    double frequency = kApex6TriggerCarrierFrequency;
+
+    bool operator==(const Apex6VibrationBand&) const = default;
+};
+
 // A Tray-recorded, user-edited kickdown rendering for one Feedback effect.
 struct Apex6KickdownCustomization {
     bool enabled = false;
@@ -179,6 +190,9 @@ struct Apex6KickdownCustomization {
     double frequency = 85.0;
     std::uint8_t shape = 0;
     std::vector<Apex6CustomEffect> effects;
+    // Optional multi-section vibration (Feedback). Empty keeps the legacy
+    // single start/click/medium/frequency band above.
+    std::vector<Apex6VibrationBand> vibrationBands;
     bool effectsSpecified = false;
     // Per-profile "Vibration boost" from the Trigger Effect Studio (1.0 = 100%).
     // Multiplies the generated band/click drives so continuous resistance or

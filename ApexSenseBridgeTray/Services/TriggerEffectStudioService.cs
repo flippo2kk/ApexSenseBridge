@@ -285,6 +285,27 @@ namespace ApexSenseBridgeTray.Services
         }
     }
 
+    // One vibration section on the trigger travel (0..100%). A profile can
+    // contain up to four sections, each with its own strength and frequency.
+    internal sealed class TriggerVibrationSegment
+    {
+        public int StartPercent = 30;
+        public int EndPercent = 60;
+        public int MediumPercent = 100;
+        public int Frequency = 85;
+
+        public TriggerVibrationSegment Clone()
+        {
+            return new TriggerVibrationSegment
+            {
+                StartPercent = StartPercent,
+                EndPercent = EndPercent,
+                MediumPercent = MediumPercent,
+                Frequency = Frequency
+            };
+        }
+    }
+
     internal sealed class TriggerEffectPreset
     {
         public int Id;
@@ -363,6 +384,9 @@ namespace ApexSenseBridgeTray.Services
         // Written as vibration_boost and applied by the engine on top of the
         // medium band and click drives, without moving trigger positions.
         public int VibrationBoostPercent = 100;
+        // Optional multi-section vibration for Feedback profiles. The legacy
+        // Start/Click/Medium/Frequency above mirror the first section.
+        public List<TriggerVibrationSegment> VibrationSegments = new List<TriggerVibrationSegment>();
         public int Frequency = 85;
         public List<TriggerEffectItem> Effects = new List<TriggerEffectItem>();
 
@@ -373,6 +397,12 @@ namespace ApexSenseBridgeTray.Services
             if (Effects != null)
             {
                 foreach (var effect in Effects) copy.Effects.Add(effect.Clone());
+            }
+            copy.VibrationSegments = new List<TriggerVibrationSegment>();
+            if (VibrationSegments != null)
+            {
+                foreach (var segment in VibrationSegments)
+                    if (segment != null) copy.VibrationSegments.Add(segment.Clone());
             }
             return copy;
         }
@@ -407,6 +437,15 @@ namespace ApexSenseBridgeTray.Services
             builder.AppendLine("click=" + ClickPercent.ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("medium=" + MediumPercent.ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("vibration_boost=" + VibrationBoostPercent.ToString(CultureInfo.InvariantCulture));
+            if (VibrationSegments != null && VibrationSegments.Count > 1)
+            {
+                builder.AppendLine("vibration_segments=" + string.Join(";",
+                    VibrationSegments.Select(segment =>
+                        segment.StartPercent.ToString(CultureInfo.InvariantCulture) + ":" +
+                        segment.EndPercent.ToString(CultureInfo.InvariantCulture) + ":" +
+                        segment.MediumPercent.ToString(CultureInfo.InvariantCulture) + ":" +
+                        segment.Frequency.ToString(CultureInfo.InvariantCulture))));
+            }
             builder.AppendLine("burst=" + (first != null ? first.StrengthPercent : 0).ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("shape=" + TriggerEffectPreset.IniNameFor(first != null ? first.Shape : 0));
             builder.AppendLine("frequency=" + Frequency.ToString(CultureInfo.InvariantCulture));
@@ -464,6 +503,27 @@ namespace ApexSenseBridgeTray.Services
                         if (string.IsNullOrWhiteSpace(current.Name)) current.Name = current.Game;
                         if (string.IsNullOrWhiteSpace(current.Id)) current.Id = Guid.NewGuid().ToString("N");
                         if (!effectsSeen) current.Effects = new List<TriggerEffectItem>();
+                        if (current.VibrationSegments == null || current.VibrationSegments.Count == 0)
+                        {
+                            current.VibrationSegments = new List<TriggerVibrationSegment>
+                            {
+                                new TriggerVibrationSegment
+                                {
+                                    StartPercent = Math.Max(0, Math.Min(99, current.StartPercent)),
+                                    EndPercent = Math.Max(1, Math.Min(100, current.ClickPercent)),
+                                    MediumPercent = Math.Max(0, Math.Min(300, current.MediumPercent)),
+                                    Frequency = Math.Max(1, Math.Min(255, current.Frequency))
+                                }
+                            };
+                        }
+                        else
+                        {
+                            var firstSegment = current.VibrationSegments[0];
+                            current.StartPercent = firstSegment.StartPercent;
+                            current.ClickPercent = firstSegment.EndPercent;
+                            current.MediumPercent = firstSegment.MediumPercent;
+                            current.Frequency = firstSegment.Frequency;
+                        }
                         finished.Add(current);
                     }
                     else
@@ -551,6 +611,39 @@ namespace ApexSenseBridgeTray.Services
                         case "vibration_boost":
                         case "vibration_gain":
                             current.VibrationBoostPercent = ParseInt(value, 100, 1000, 100);
+                            break;
+                        case "vibration_segments":
+                        case "vibration_bands":
+                            var segments = new List<TriggerVibrationSegment>();
+                            foreach (var rawSegment in value.Split(';'))
+                            {
+                                var piece = rawSegment.Trim();
+                                if (piece.Length == 0) continue;
+                                var parts = piece.Split(':');
+                                if (parts.Length < 4) continue;
+                                int segmentStart, segmentEnd, segmentMedium, segmentFrequency;
+                                if (!int.TryParse(parts[0].Trim(), NumberStyles.Integer,
+                                        CultureInfo.InvariantCulture, out segmentStart) ||
+                                    !int.TryParse(parts[1].Trim(), NumberStyles.Integer,
+                                        CultureInfo.InvariantCulture, out segmentEnd) ||
+                                    !int.TryParse(parts[2].Trim(), NumberStyles.Integer,
+                                        CultureInfo.InvariantCulture, out segmentMedium) ||
+                                    !int.TryParse(parts[3].Trim(), NumberStyles.Integer,
+                                        CultureInfo.InvariantCulture, out segmentFrequency))
+                                    continue;
+                                segmentStart = Math.Max(0, Math.Min(99, segmentStart));
+                                segmentEnd = Math.Max(1, Math.Min(100, segmentEnd));
+                                if (segmentStart >= segmentEnd) continue;
+                                segments.Add(new TriggerVibrationSegment
+                                {
+                                    StartPercent = segmentStart,
+                                    EndPercent = segmentEnd,
+                                    MediumPercent = Math.Max(0, Math.Min(300, segmentMedium)),
+                                    Frequency = Math.Max(1, Math.Min(255, segmentFrequency))
+                                });
+                                if (segments.Count >= 4) break;
+                            }
+                            if (segments.Count > 0) current.VibrationSegments = segments;
                             break;
                         case "frequency":
                             current.Frequency = ParseInt(value, 1, 255, 85);

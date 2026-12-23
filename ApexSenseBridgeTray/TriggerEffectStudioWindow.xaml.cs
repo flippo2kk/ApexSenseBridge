@@ -53,6 +53,10 @@ namespace ApexSenseBridgeTray
         private TriggerRecordingSession recording;
         private List<RecordedTriggerEffect> recordedEffects = new List<RecordedTriggerEffect>();
         private List<TriggerEffectItem> effectItems = new List<TriggerEffectItem>();
+        private List<TriggerVibrationSegment> vibrationSegments = new List<TriggerVibrationSegment>();
+        private int selectedVibrationSegmentIndex;
+        private bool updatingVibrationSegments;
+        private byte editorVibrationMode = 0x21;
         private RecordedTriggerEffect selectedRecorded;
         private TriggerKickdownProfile selectedModified;
         private bool editingModified;
@@ -75,6 +79,7 @@ namespace ApexSenseBridgeTray
         private static readonly Brush TrackBrush = Frozen(Color.FromRgb(42, 53, 82));
         private static readonly Brush GameZoneBrush = Frozen(Color.FromArgb(0x55, 0x2E, 0x6B, 0xFF));
         private static readonly Brush BandBrush = Frozen(Color.FromArgb(0xCC, 0x1E, 0x6F, 0xE8));
+        private static readonly Brush BandAltBrush = Frozen(Color.FromArgb(0xCC, 0x17, 0x9A, 0xA8));
         private static readonly Brush ClickBrush = Frozen(Color.FromRgb(0xFF, 0xC8, 0x57));
         private static readonly Brush MutedBrush = Frozen(Color.FromRgb(0x6E, 0x79, 0x95));
         private static readonly Brush TextBrush = Frozen(Color.FromRgb(0xF4, 0xF6, 0xFB));
@@ -256,6 +261,7 @@ namespace ApexSenseBridgeTray
             BtnSave.IsEnabled = editable;
             BtnDelete.IsEnabled = EditorEditable && !Busy && HasSavedProfileForSelection;
             BtnAddEffect.IsEnabled = editable && effectItems.Count < 8;
+            UpdateVibrationSegmentButtons();
             ChkApplyBoth.IsEnabled = editable;
             TxtName.IsEnabled = editable;
             EffectList.IsHitTestVisible = !Busy;
@@ -540,16 +546,30 @@ namespace ApexSenseBridgeTray
             }
             if (entry.Effect.Mode != 0x25)
             {
-                var bandLeft = trackWidth * Clamp(profile.StartPercent, 0, 100) / 100.0;
-                var bandRight = trackWidth * Clamp(profile.ClickPercent, 0, 100) / 100.0;
-                var band = new Rectangle
+                var bands = profile.VibrationSegments != null && profile.VibrationSegments.Count > 0
+                    ? profile.VibrationSegments
+                    : new List<TriggerVibrationSegment>
+                    {
+                        new TriggerVibrationSegment
+                        {
+                            StartPercent = profile.StartPercent,
+                            EndPercent = profile.ClickPercent
+                        }
+                    };
+                for (var bandIndex = 0; bandIndex < bands.Count; ++bandIndex)
                 {
-                    Width = Math.Max(2.0, bandRight - bandLeft),
-                    Height = trackHeight, RadiusX = 6, RadiusY = 6, Fill = BandBrush
-                };
-                Canvas.SetLeft(band, left + bandLeft);
-                Canvas.SetTop(band, trackY);
-                canvas.Children.Add(band);
+                    var bandLeft = trackWidth * Clamp(bands[bandIndex].StartPercent, 0, 100) / 100.0;
+                    var bandRight = trackWidth * Clamp(bands[bandIndex].EndPercent, 0, 100) / 100.0;
+                    var band = new Rectangle
+                    {
+                        Width = Math.Max(2.0, bandRight - bandLeft),
+                        Height = trackHeight, RadiusX = 6, RadiusY = 6,
+                        Fill = bandIndex % 2 == 0 ? BandBrush : BandAltBrush
+                    };
+                    Canvas.SetLeft(band, left + bandLeft);
+                    Canvas.SetTop(band, trackY);
+                    canvas.Children.Add(band);
+                }
             }
             var positions = (profile.Effects ?? new List<TriggerEffectItem>())
                 .Select(item => Clamp(item.PositionPercent, 1, 100))
@@ -618,7 +638,8 @@ namespace ApexSenseBridgeTray
                 MediumPercent = 0,
                 VibrationBoostPercent = 100,
                 Frequency = 85,
-                Effects = new List<TriggerEffectItem>()
+                Effects = new List<TriggerEffectItem>(),
+                VibrationSegments = new List<TriggerVibrationSegment>()
             };
             var hasBand = false;
             foreach (var entry in selected)
@@ -627,6 +648,27 @@ namespace ApexSenseBridgeTray
                 if (entry.Effect.Mode != 0x25)
                 {
                     hasBand = true;
+                    if (entry.Effect.Mode == 0x21 && merged.VibrationSegments.Count < 4)
+                    {
+                        var sourceSegments = profile.VibrationSegments != null &&
+                                             profile.VibrationSegments.Count > 0
+                            ? profile.VibrationSegments
+                            : new List<TriggerVibrationSegment>
+                            {
+                                new TriggerVibrationSegment
+                                {
+                                    StartPercent = profile.StartPercent,
+                                    EndPercent = profile.ClickPercent,
+                                    MediumPercent = profile.MediumPercent,
+                                    Frequency = profile.Frequency
+                                }
+                            };
+                        foreach (var segment in sourceSegments)
+                        {
+                            if (merged.VibrationSegments.Count >= 4) break;
+                            merged.VibrationSegments.Add(segment.Clone());
+                        }
+                    }
                     merged.StartPercent = Math.Min(merged.StartPercent, profile.StartPercent);
                     merged.ClickPercent = Math.Max(merged.ClickPercent, profile.ClickPercent);
                     double equivalent;
@@ -672,6 +714,13 @@ namespace ApexSenseBridgeTray
                 merged.ClickPercent = Clamp(merged.ClickPercent, 1, 100);
                 if (merged.StartPercent >= merged.ClickPercent)
                     merged.StartPercent = Math.Max(0, merged.ClickPercent - 1);
+                if (merged.VibrationSegments.Count > 0)
+                {
+                    merged.StartPercent = merged.VibrationSegments[0].StartPercent;
+                    merged.ClickPercent = merged.VibrationSegments[0].EndPercent;
+                    merged.MediumPercent = merged.VibrationSegments[0].MediumPercent;
+                    merged.Frequency = merged.VibrationSegments[0].Frequency;
+                }
             }
             merged.Effects = merged.Effects.OrderBy(item => item.PositionPercent).ToList();
             if (merged.MediumPercent == 0 && merged.Effects.Count == 0)
@@ -1322,6 +1371,12 @@ namespace ApexSenseBridgeTray
             isLoading = false;
             UpdateTriggerTargetBadge();
             effectItems = new List<TriggerEffectItem>();
+            vibrationSegments = new List<TriggerVibrationSegment>();
+            selectedVibrationSegmentIndex = 0;
+            updatingVibrationSegments = true;
+            if (CboVibrationSegments != null) CboVibrationSegments.Items.Clear();
+            updatingVibrationSegments = false;
+            if (VibrationSegmentsBar != null) VibrationSegmentsBar.Visibility = Visibility.Collapsed;
             BuildEffectRows();
             TxtNoEffects.Visibility = Visibility.Collapsed;
             UpdateEditorEnabledState();
@@ -1393,12 +1448,202 @@ namespace ApexSenseBridgeTray
                 gameText, effectId ?? string.Empty);
         }
 
+        // ---------- Multi-section vibration (Feedback profiles) ----------
+
+        private bool SupportsVibrationSegments
+        {
+            get { return editorVibrationMode == 0x21; }
+        }
+
+        private string FormatVibrationSegment(int index, TriggerVibrationSegment segment)
+        {
+            return string.Format(CultureInfo.InvariantCulture,
+                LocalizationManager.Get("Loc_TriggerStudioVibrationSegmentItemFormat"),
+                index + 1, segment.StartPercent, segment.EndPercent,
+                segment.MediumPercent, segment.Frequency);
+        }
+
+        private void InitializeVibrationSegments(TriggerKickdownProfile profile)
+        {
+            vibrationSegments = new List<TriggerVibrationSegment>();
+            if (profile.VibrationSegments != null)
+            {
+                foreach (var segment in profile.VibrationSegments)
+                    if (segment != null) vibrationSegments.Add(segment.Clone());
+            }
+            if (vibrationSegments.Count == 0)
+            {
+                vibrationSegments.Add(new TriggerVibrationSegment
+                {
+                    StartPercent = Clamp(profile.StartPercent, 0, 99),
+                    EndPercent = Clamp(profile.ClickPercent, 1, 100),
+                    MediumPercent = Clamp(profile.MediumPercent, 0, 300),
+                    Frequency = Clamp(profile.Frequency, 1, 180)
+                });
+            }
+            else if (vibrationSegments.Count > 4)
+            {
+                vibrationSegments = vibrationSegments.Take(4).ToList();
+            }
+            selectedVibrationSegmentIndex = 0;
+            RebuildVibrationSegmentSelector();
+            LoadSelectedVibrationSegmentIntoSliders();
+            UpdateVibrationSegmentButtons();
+        }
+
+        private void RebuildVibrationSegmentSelector()
+        {
+            updatingVibrationSegments = true;
+            try
+            {
+                CboVibrationSegments.Items.Clear();
+                for (var index = 0; index < vibrationSegments.Count; ++index)
+                    CboVibrationSegments.Items.Add(FormatVibrationSegment(index, vibrationSegments[index]));
+                if (vibrationSegments.Count > 0)
+                    CboVibrationSegments.SelectedIndex =
+                        Clamp(selectedVibrationSegmentIndex, 0, vibrationSegments.Count - 1);
+            }
+            finally
+            {
+                updatingVibrationSegments = false;
+            }
+            UpdateVibrationSegmentButtons();
+        }
+
+        private void RefreshSelectedVibrationSegmentText()
+        {
+            if (selectedVibrationSegmentIndex < 0 ||
+                selectedVibrationSegmentIndex >= vibrationSegments.Count ||
+                selectedVibrationSegmentIndex >= CboVibrationSegments.Items.Count) return;
+            updatingVibrationSegments = true;
+            try
+            {
+                CboVibrationSegments.Items[selectedVibrationSegmentIndex] =
+                    FormatVibrationSegment(selectedVibrationSegmentIndex,
+                        vibrationSegments[selectedVibrationSegmentIndex]);
+                CboVibrationSegments.SelectedIndex = selectedVibrationSegmentIndex;
+            }
+            finally
+            {
+                updatingVibrationSegments = false;
+            }
+        }
+
+        private void LoadSelectedVibrationSegmentIntoSliders()
+        {
+            if (selectedVibrationSegmentIndex < 0 ||
+                selectedVibrationSegmentIndex >= vibrationSegments.Count) return;
+            var segment = vibrationSegments[selectedVibrationSegmentIndex];
+            isLoading = true;
+            try
+            {
+                SliderStart.Value = Clamp(segment.StartPercent, 0, 99);
+                SliderEnd.Value = Clamp(segment.EndPercent, 1, 100);
+                if (SliderStart.Value >= SliderEnd.Value)
+                    SliderStart.Value = Math.Max(0, SliderEnd.Value - 1);
+                SliderMedium.Value = Clamp(segment.MediumPercent, 0, 300);
+                SliderFrequency.Value = Clamp(segment.Frequency, 1, 180);
+            }
+            finally
+            {
+                isLoading = false;
+            }
+            UpdateValueLabels();
+        }
+
+        private void CaptureSlidersIntoSelectedSegment()
+        {
+            if (selectedVibrationSegmentIndex < 0 ||
+                selectedVibrationSegmentIndex >= vibrationSegments.Count) return;
+            var segment = vibrationSegments[selectedVibrationSegmentIndex];
+            segment.StartPercent = Clamp((int)Math.Round(SliderStart.Value), 0, 99);
+            segment.EndPercent = Clamp((int)Math.Round(SliderEnd.Value), 1, 100);
+            if (segment.StartPercent >= segment.EndPercent)
+                segment.StartPercent = Math.Max(0, segment.EndPercent - 1);
+            segment.MediumPercent = Clamp((int)Math.Round(SliderMedium.Value), 0, 300);
+            segment.Frequency = Clamp((int)Math.Round(SliderFrequency.Value), 1, 180);
+        }
+
+        private void UpdateVibrationSegmentButtons()
+        {
+            if (VibrationSegmentsBar == null) return;
+            var editable = EditorEditable && !Busy && SupportsVibrationSegments;
+            VibrationSegmentsBar.Visibility = SupportsVibrationSegments && HasEditorSelection
+                ? Visibility.Visible : Visibility.Collapsed;
+            CboVibrationSegments.IsEnabled = editable && vibrationSegments.Count > 0;
+            BtnAddVibrationSegment.IsEnabled = editable && vibrationSegments.Count < 4;
+            BtnRemoveVibrationSegment.IsEnabled = editable && vibrationSegments.Count > 1;
+        }
+
+        private void OnVibrationSegmentSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (updatingVibrationSegments || isLoading || !IsInitialized) return;
+            var next = CboVibrationSegments.SelectedIndex;
+            if (next < 0 || next >= vibrationSegments.Count ||
+                next == selectedVibrationSegmentIndex) return;
+            CaptureSlidersIntoSelectedSegment();
+            selectedVibrationSegmentIndex = next;
+            LoadSelectedVibrationSegmentIntoSliders();
+            UpdateTriggerVisual();
+        }
+
+        private void OnAddVibrationSegmentClick(object sender, RoutedEventArgs e)
+        {
+            if (Busy || !EditorEditable || !SupportsVibrationSegments ||
+                vibrationSegments.Count >= 4) return;
+            CaptureSlidersIntoSelectedSegment();
+            var previous = vibrationSegments.Count > 0
+                ? vibrationSegments[Clamp(selectedVibrationSegmentIndex, 0, vibrationSegments.Count - 1)]
+                : new TriggerVibrationSegment();
+            int start, end;
+            if (previous.EndPercent < 99)
+            {
+                start = previous.EndPercent;
+                end = 100;
+            }
+            else
+            {
+                end = Math.Max(1, Math.Min(100, previous.StartPercent));
+                start = Math.Max(0, end - 30);
+                if (end <= 0) { start = 60; end = 100; }
+            }
+            vibrationSegments.Add(new TriggerVibrationSegment
+            {
+                StartPercent = start,
+                EndPercent = end,
+                MediumPercent = previous.MediumPercent,
+                Frequency = previous.Frequency
+            });
+            selectedVibrationSegmentIndex = vibrationSegments.Count - 1;
+            RebuildVibrationSegmentSelector();
+            LoadSelectedVibrationSegmentIntoSliders();
+            editorDirty = true;
+            UpdateTriggerVisual();
+        }
+
+        private void OnRemoveVibrationSegmentClick(object sender, RoutedEventArgs e)
+        {
+            if (Busy || !EditorEditable || !SupportsVibrationSegments ||
+                vibrationSegments.Count <= 1) return;
+            CaptureSlidersIntoSelectedSegment();
+            selectedVibrationSegmentIndex = Clamp(selectedVibrationSegmentIndex, 0,
+                vibrationSegments.Count - 1);
+            vibrationSegments.RemoveAt(selectedVibrationSegmentIndex);
+            selectedVibrationSegmentIndex = Math.Min(selectedVibrationSegmentIndex,
+                vibrationSegments.Count - 1);
+            RebuildVibrationSegmentSelector();
+            LoadSelectedVibrationSegmentIntoSliders();
+            editorDirty = true;
+            UpdateTriggerVisual();
+        }
+
         private void PopulateEditor(TriggerKickdownProfile profile)
         {
             isLoading = true;
             try
             {
                 var weapon = profile.Mode == 0x25;
+                editorVibrationMode = profile.Mode;
                 BandPanel.Visibility = weapon ? Visibility.Collapsed : Visibility.Visible;
                 TxtEffectsTitle.Text = LocalizationManager.Get(weapon
                     ? "Loc_TriggerStudioWeaponEffectsTitle"
@@ -1413,6 +1658,7 @@ namespace ApexSenseBridgeTray
                 SliderMedium.Value = weapon ? 0 : Clamp(profile.MediumPercent, 0, 300);
                 SliderVibrationBoost.Value = Clamp(profile.VibrationBoostPercent, 100, 1000);
                 SliderFrequency.Value = weapon ? 85 : Clamp(profile.Frequency, 1, 180);
+                InitializeVibrationSegments(profile);
                 effectItems = new List<TriggerEffectItem>();
                 if (profile.Effects != null)
                 {
@@ -1426,6 +1672,7 @@ namespace ApexSenseBridgeTray
                 isLoading = false;
             }
             UpdateValueLabels();
+            UpdateVibrationSegmentButtons();
             UpdateTriggerVisual();
         }
 
@@ -1436,7 +1683,7 @@ namespace ApexSenseBridgeTray
 
         private void OnEditorValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
-            if (isLoading || !IsLoaded) return;
+            if (isLoading || !IsInitialized) return;
             if (sender == SliderEnd && SliderEnd.Value <= SliderStart.Value)
             {
                 isLoading = true;
@@ -1448,6 +1695,11 @@ namespace ApexSenseBridgeTray
                 isLoading = true;
                 SliderEnd.Value = Math.Min(100, SliderStart.Value + 1);
                 isLoading = false;
+            }
+            if (SupportsVibrationSegments && HasEditorSelection)
+            {
+                CaptureSlidersIntoSelectedSegment();
+                RefreshSelectedVibrationSegmentText();
             }
             editorDirty = true;
             UpdateValueLabels();
@@ -1702,6 +1954,19 @@ namespace ApexSenseBridgeTray
                 profile.ClickPercent = 100;
                 profile.MediumPercent = 0;
                 profile.Frequency = 85;
+                profile.VibrationSegments = new List<TriggerVibrationSegment>();
+                return;
+            }
+            if (profile.Mode == 0x21 && vibrationSegments.Count > 0)
+            {
+                CaptureSlidersIntoSelectedSegment();
+                var first = vibrationSegments[0];
+                profile.StartPercent = Clamp(first.StartPercent, 0, 99);
+                profile.ClickPercent = Clamp(first.EndPercent, 1, 100);
+                profile.MediumPercent = Clamp(first.MediumPercent, 0, 300);
+                profile.Frequency = Clamp(first.Frequency, 1, 180);
+                profile.VibrationSegments = vibrationSegments
+                    .Select(segment => segment.Clone()).ToList();
                 return;
             }
             profile.StartPercent = Clamp((int)Math.Round(SliderStart.Value), 0, 99);
@@ -1710,6 +1975,7 @@ namespace ApexSenseBridgeTray
                 profile.StartPercent = Math.Max(0, profile.ClickPercent - 1);
             profile.MediumPercent = Clamp((int)Math.Round(SliderMedium.Value), 0, 300);
             profile.Frequency = Clamp((int)Math.Round(SliderFrequency.Value), 1, 180);
+            profile.VibrationSegments = new List<TriggerVibrationSegment>();
         }
 
         // ---------- Save / delete ----------
@@ -2271,20 +2537,35 @@ namespace ApexSenseBridgeTray
                 var profile = CurrentVisualProfile();
                 if (profile != null)
                 {
-                    var bandLeft = trackWidth * profile.StartPercent / 100.0;
-                    var bandRight = trackWidth * profile.ClickPercent / 100.0;
-                    var band = new Rectangle
+                    var bands = profile.VibrationSegments != null && profile.VibrationSegments.Count > 0
+                        ? profile.VibrationSegments
+                        : new List<TriggerVibrationSegment>
+                        {
+                            new TriggerVibrationSegment
+                            {
+                                StartPercent = profile.StartPercent,
+                                EndPercent = profile.ClickPercent,
+                                MediumPercent = profile.MediumPercent,
+                                Frequency = profile.Frequency
+                            }
+                        };
+                    for (var bandIndex = 0; bandIndex < bands.Count; ++bandIndex)
                     {
-                        Width = Math.Max(2.0, bandRight - bandLeft),
-                        Height = trackHeight,
-                        RadiusX = 8, RadiusY = 8,
-                        Fill = BandBrush
-                    };
-                    if (!weaponMode)
-                    {
-                        Canvas.SetLeft(band, bandLeft);
-                        Canvas.SetTop(band, trackY);
-                        canvas.Children.Add(band);
+                        var bandLeft = trackWidth * Clamp(bands[bandIndex].StartPercent, 0, 100) / 100.0;
+                        var bandRight = trackWidth * Clamp(bands[bandIndex].EndPercent, 0, 100) / 100.0;
+                        var band = new Rectangle
+                        {
+                            Width = Math.Max(2.0, bandRight - bandLeft),
+                            Height = trackHeight,
+                            RadiusX = 8, RadiusY = 8,
+                            Fill = bandIndex % 2 == 0 ? BandBrush : BandAltBrush
+                        };
+                        if (!weaponMode)
+                        {
+                            Canvas.SetLeft(band, bandLeft);
+                            Canvas.SetTop(band, trackY);
+                            canvas.Children.Add(band);
+                        }
                     }
 
                     var positions = (profile.Effects ?? new List<TriggerEffectItem>())
@@ -2334,17 +2615,34 @@ namespace ApexSenseBridgeTray
 
                     if (!weaponMode)
                     {
-                        var bandText = MakeText(
-                            LocalizationManager.Get("Loc_TriggerStudioLegendVibration") + " " +
-                            profile.StartPercent.ToString(CultureInfo.InvariantCulture) + "–" +
-                            profile.ClickPercent.ToString(CultureInfo.InvariantCulture) + "%",
-                            11.5, TextBrush);
-                        bandText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                        var bandX = Math.Min(Math.Max(2.0, bandLeft),
-                            width - bandText.DesiredSize.Width - 2.0);
-                        Canvas.SetLeft(bandText, bandX);
-                        Canvas.SetTop(bandText, trackY + trackHeight + 10);
-                        canvas.Children.Add(bandText);
+                        for (var bandIndex = 0; bandIndex < bands.Count; ++bandIndex)
+                        {
+                            var band = bands[bandIndex];
+                            string bandTextValue;
+                            if (bands.Count == 1)
+                            {
+                                bandTextValue =
+                                    LocalizationManager.Get("Loc_TriggerStudioLegendVibration") + " " +
+                                    band.StartPercent.ToString(CultureInfo.InvariantCulture) + "–" +
+                                    band.EndPercent.ToString(CultureInfo.InvariantCulture) + "%";
+                            }
+                            else
+                            {
+                                bandTextValue = string.Format(CultureInfo.InvariantCulture,
+                                    LocalizationManager.Get("Loc_TriggerStudioVibrationSegmentTimelineFormat"),
+                                    band.StartPercent, band.EndPercent,
+                                    band.MediumPercent, band.Frequency);
+                            }
+                            var bandText = MakeText(bandTextValue, 11.5,
+                                bandIndex % 2 == 0 ? TextBrush : BandAltBrush);
+                            bandText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                            var bandLeft = trackWidth * Clamp(band.StartPercent, 0, 100) / 100.0;
+                            var bandX = Math.Min(Math.Max(2.0, bandLeft),
+                                width - bandText.DesiredSize.Width - 2.0);
+                            Canvas.SetLeft(bandText, bandX);
+                            Canvas.SetTop(bandText, trackY + trackHeight + 10);
+                            canvas.Children.Add(bandText);
+                        }
                     }
                 }
             }

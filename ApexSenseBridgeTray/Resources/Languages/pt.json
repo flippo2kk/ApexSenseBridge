@@ -546,6 +546,18 @@
   "Loc_TriggerStudioFrequency": "Vibration frequency, Hz",
 "Loc_TriggerStudioVibrationBoost": "Vibration boost",
   "Loc_TriggerStudioVibrationBoostHint": "Boost is a multiplier for medium vibration and clicks: 100% as configured, 1000% = x10. Frequencies below 85 Hz are rendered as 85 Hz carrier pulses: lower frequency pulses slower, not quieter.",
+
+  "Loc_TriggerStudioVibrationSegments": "Vibration sections",
+
+  "Loc_TriggerStudioVibrationSegmentItemFormat": "{0}: {1}–{2}% · {3}% · {4} Hz",
+
+  "Loc_TriggerStudioVibrationSegmentTimelineFormat": "{0}–{1}% · {2}% · {3} Hz",
+
+  "Loc_TriggerStudioVibrationAdd": "+ Section",
+
+  "Loc_TriggerStudioVibrationRemove": "Remove",
+
+  "Loc_TriggerStudioVibrationSegmentsHint": "Several vibration sections along the trigger travel: pick a section and edit its start, end, medium vibration and frequency. For example 30–60% one vibration, 60–100% another. If sections overlap, the stronger one is heard.",
   "Loc_TriggerStudioShape": "Click character",
   "Loc_TriggerStudioShape0": "Button (tick + thock)",
   "Loc_TriggerStudioShape1": "Shot",

@@ -546,6 +546,18 @@
   "Loc_TriggerStudioFrequency": "Частота вибрации, Гц",
 "Loc_TriggerStudioVibrationBoost": "Усиление вибрации",
   "Loc_TriggerStudioVibrationBoostHint": "Усиление — множитель средней вибрации и щелчков: 100% — как настроено, 1000% — ×10. Частота ниже 85 Гц передаётся как пульсация 85-Гц несущей: ниже частота — медленнее пульс, но не тише.",
+
+  "Loc_TriggerStudioVibrationSegments": "Участки вибрации",
+
+  "Loc_TriggerStudioVibrationSegmentItemFormat": "{0}: {1}–{2}% · {3}% · {4} Гц",
+
+  "Loc_TriggerStudioVibrationSegmentTimelineFormat": "{0}–{1}% · {2}% · {3} Гц",
+
+  "Loc_TriggerStudioVibrationAdd": "+ Участок",
+
+  "Loc_TriggerStudioVibrationRemove": "Удалить",
+
+  "Loc_TriggerStudioVibrationSegmentsHint": "Несколько участков вибрации на ходе триггера: выберите участок и настройте начало, конец, среднюю вибрацию и частоту. Например, 30–60% — одна вибрация, 60–100% — другая. При перекрытии звучит более сильный участок.",
   "Loc_TriggerStudioShape": "Характер щелчка",
   "Loc_TriggerStudioShape0": "Кнопка (тик + ток)",
   "Loc_TriggerStudioShape1": "Выстрел",

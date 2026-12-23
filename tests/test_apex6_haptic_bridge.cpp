@@ -1575,6 +1575,59 @@ void testCustomTriggerBandAtFullPress() {
     assert(settledPeak(bowBand, 255) > 0);
 }
 
+void testCustomTriggerMultipleVibrationBands() {
+    using namespace asb::dualsense;
+    const auto path = std::filesystem::current_path() /
+                      "asb-apex6-multiband-test.ini";
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\n"
+                "game=vodka.exe\n"
+                "name=Two bands\n"
+                "side=rt\n"
+                "mode=0x21\n"
+                "match=exact\n"
+                "mask=128\n"
+                "packed=0\n"
+                "start=30\n"
+                "click=60\n"
+                "medium=100\n"
+                "frequency=100\n"
+                "vibration_segments=30:60:100:100;60:100:180:130\n"
+                "burst=0\n"
+                "effects=\n";
+    }
+    std::string error;
+    const auto loaded = loadApex6TriggerProfiles(path.string(), error);
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    assert(error.empty() && loaded.size() == 1);
+    const auto& profile = loaded.front();
+    assert(profile.customization.vibrationBands.size() == 2);
+    assert(profile.customization.vibrationBands[0].startPercent == 30.0 &&
+           profile.customization.vibrationBands[0].endPercent == 60.0 &&
+           profile.customization.vibrationBands[0].mediumDrive == 10.0 &&
+           profile.customization.vibrationBands[0].frequency == 100.0);
+    assert(profile.customization.vibrationBands[1].startPercent == 60.0 &&
+           profile.customization.vibrationBands[1].endPercent == 100.0 &&
+           profile.customization.vibrationBands[1].mediumDrive == 18.0 &&
+           profile.customization.vibrationBands[1].frequency == 130.0);
+    const auto effect = makeApex6CustomTriggerProfileEffect(profile);
+    assert(effect.type == Apex6TriggerType::Feedback && effect.custom.enabled);
+    assert(effect.custom.vibrationBands.size() == 2);
+    assert(settledPeak(effect, 20) == 0);
+    // Band 1: 30-60%, medium 100% -> 10 raw, doubled Feedback baseline -> ~20.
+    const int first = settledPeak(effect, 100);
+    assert(first >= 17 && first <= 21);
+    // Band 2: 60-100%, medium 180% -> 18 raw -> ~36 (different vibration).
+    const int second = settledPeak(effect, 200);
+    assert(second >= 32 && second <= 37);
+    assert(second > first + 10);
+    assert(settledPeak(effect, 150) >= 17 && settledPeak(effect, 150) <= 21);
+    assert(settledPeak(effect, 153) >= 32 && settledPeak(effect, 153) <= 37);
+    assert(settledPeak(effect, 255) >= 32 && settledPeak(effect, 255) <= 37);
+}
+
 void testCustomTriggerMultiEffectProfile() {
     using namespace asb::dualsense;
     const auto path = std::filesystem::current_path() /
@@ -3148,6 +3201,7 @@ int main() {
     testSingleZoneFeedbackUsesGameZone();
     testCustomTriggerProfileKickdown();
     testCustomTriggerBandAtFullPress();
+    testCustomTriggerMultipleVibrationBands();
     testCustomTriggerMultiEffectProfile();
     testDiagnosticEffectsDecodeAsNativeEffects();
     testDiagnosticSweepPosition();
