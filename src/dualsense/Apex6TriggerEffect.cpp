@@ -19,11 +19,6 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr std::uint8_t kMaximumDrive = kApex6TriggerMaximumDrive;
 constexpr std::uint8_t kNativeDrive = kApex6TriggerNativeMaximumDrive;
-// The old click mapping reached the 127 actuator limit already at 100%
-// ("strength 200%" was indistinguishable from 100%). Map 0..200% linearly to
-// 0..127 instead: 100% is half drive, 200% reaches the actuator ceiling.
-constexpr double kClickDrivePerStrengthPercent =
-    kApex6TriggerFeedbackKickdownBurstDrive * 0.5;
 constexpr unsigned kMaximumBurstDrive = 255;
 constexpr unsigned kZoneCount = 10;
 constexpr double kZonesPerPosition = 10.0 / 256.0;
@@ -139,6 +134,36 @@ std::int8_t driveSample(double value) noexcept {
         static_cast<std::int32_t>(std::lround(value)), -kMaximumDrive, kMaximumDrive));
 }
 
+// A burst already at the 127 amplitude ceiling cannot get louder. Strengths
+// above 100% (drive > 127) therefore extend the click's energy by stretching
+// its hold/release timing (up to 2x at 200%): same peak, longer and stronger
+// pulse. Strengths <= 100% keep the original shape.
+Apex6ImpactShape stretchBurstShape(Apex6ImpactShape shape, double scale) noexcept {
+    if (!(scale > 1.0)) return shape;
+    const auto scaleSamples = [scale](std::uint16_t value) {
+        const auto scaled = std::lround(static_cast<double>(value) * scale);
+        return static_cast<std::uint16_t>((std::clamp)(
+            scaled, 0L, static_cast<long>(65535U)));
+    };
+    if (shape.segmentCount == 0) {
+        shape.holdSamples = scaleSamples(shape.holdSamples);
+        shape.releaseSamples = scaleSamples(shape.releaseSamples);
+        shape.tailSamples = scaleSamples(shape.tailSamples);
+        return shape;
+    }
+    const auto count = (std::min)(
+        static_cast<std::size_t>(shape.segmentCount), kApex6ImpactMaximumSegments);
+    for (std::size_t index = 0; index < count; ++index) {
+        auto& segment = shape.segments[index];
+        segment.startSample = scaleSamples(segment.startSample);
+        segment.lengthSamples = scaleSamples(segment.lengthSamples);
+        segment.riseSamples *= scale;
+        segment.holdSamples *= scale;
+        segment.decaySamples *= scale;
+    }
+    return shape;
+}
+
 void startBurst(Apex6TriggerRenderState& state, const Apex6ImpactShape& shape,
                 unsigned drive) noexcept {
     const unsigned total = apex6ImpactTotalSamples(shape);
@@ -148,6 +173,20 @@ void startBurst(Apex6TriggerRenderState& state, const Apex6ImpactShape& shape,
     state.burstElapsed = 0;
     state.burstLength = static_cast<std::uint16_t>((std::min)(total, 65535U));
     ++state.burstsStarted;
+}
+
+// Custom user-edited click strengths span 0..200%. Values above 100% already
+// peak at the 127 amplitude limit, so they extend the click time instead.
+void startCustomClickBurst(Apex6TriggerRenderState& state,
+                           const Apex6ImpactShape& shape,
+                           unsigned drive) noexcept {
+    Apex6ImpactShape burstShape = shape;
+    if (drive > kMaximumDrive) {
+        const double scale = (std::min)(
+            2.0, static_cast<double>(drive) / static_cast<double>(kMaximumDrive));
+        burstShape = stretchBurstShape(shape, scale);
+    }
+    startBurst(state, burstShape, drive);
 }
 
 bool crossedBreakPoint(Apex6TriggerRenderState& state, double position,
@@ -769,7 +808,7 @@ bool parseTriggerEffectList(const std::string& value,
             effect.positionPercent = (std::clamp)(position, 1UL, 100UL);
             effect.shape = *shape;
             effect.drive = (std::clamp)(strength, 0UL, 200UL) / 100.0 *
-                           kClickDrivePerStrengthPercent;
+                           kApex6TriggerFeedbackKickdownBurstDrive;
             effects.push_back(effect);
         }
         if (separator == std::string::npos) break;
@@ -928,7 +967,7 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
                                                     kApex6TriggerFeedbackKickdownMediumDrive;
             } else if (key == "burst") {
                 current.customization.clickDrive = (std::clamp)(number, 0UL, 200UL) / 100.0 *
-                                                   kClickDrivePerStrengthPercent;
+                                                   kApex6TriggerFeedbackKickdownBurstDrive;
             } else {
                 current.customization.frequency = (std::clamp)(number, 1UL, 255UL);
             }
@@ -1006,16 +1045,16 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
                         continue;
                     }
                     state.customEffectArmed &= ~bit;
-                    startBurst(state, apex6KickdownClickShapeForId(item.shape),
-                               static_cast<unsigned>((std::clamp)(item.drive, 0.0, 255.0)));
+                    startCustomClickBurst(state, apex6KickdownClickShapeForId(item.shape),
+                                          static_cast<unsigned>((std::clamp)(item.drive, 0.0, 255.0)));
                 }
             } else {
                 const double rearm =
                     (std::max)(0.0, start - kApex6TriggerFeedbackKickdownRearmMargin);
                 if (crossedBreakPoint(state, current, rearm, click)) {
-                    startBurst(state, apex6KickdownClickShapeForId(effect.custom.shape),
-                               static_cast<unsigned>((std::clamp)(
-                                   effect.custom.clickDrive, 0.0, 255.0)));
+                    startCustomClickBurst(state, apex6KickdownClickShapeForId(effect.custom.shape),
+                                          static_cast<unsigned>((std::clamp)(
+                                              effect.custom.clickDrive, 0.0, 255.0)));
                 }
             }
             break;
@@ -1086,8 +1125,8 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
             }
             if (snapDrive > 0.0 && crossedBreakPoint(
                     state, current, start + kApex6TriggerRearmMargin, snapPosition)) {
-                startBurst(state, apex6KickdownClickShapeForId(snapShape),
-                           static_cast<unsigned>((std::clamp)(snapDrive, 0.0, 255.0)));
+                startCustomClickBurst(state, apex6KickdownClickShapeForId(snapShape),
+                                      static_cast<unsigned>((std::clamp)(snapDrive, 0.0, 255.0)));
             }
             const bool insideDraw = end > start &&
                 (current < end ||
