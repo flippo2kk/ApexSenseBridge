@@ -22,6 +22,8 @@ struct LightbarBridgeStats {
     std::uint64_t writes = 0;
     std::uint64_t deduplicated = 0;
     std::uint64_t driftRestores = 0;
+    std::uint64_t originalRestores = 0;
+    std::uint64_t livePolicyUpdates = 0;
     std::uint64_t writeFailures = 0;
     std::uint64_t lastWriteMilliseconds = 0;
     std::uint64_t maximumWriteMilliseconds = 0;
@@ -31,6 +33,20 @@ struct LightbarColor {
     std::uint8_t red = 0;
     std::uint8_t green = 0;
     std::uint8_t blue = 0;
+
+    bool operator==(const LightbarColor&) const noexcept = default;
+};
+
+// A snapshot of the Tray-written live state file. defaultEnabled/default
+// control the fallback default; gameRunning/activeGameColor describe the
+// currently running game's per-game override.
+struct LightbarLiveState {
+    bool defaultEnabled = false;
+    std::optional<LightbarColor> defaultColor;
+    bool gameRunning = false;
+    std::optional<LightbarColor> activeGameColor;
+
+    bool operator==(const LightbarLiveState&) const noexcept = default;
 };
 
 class LightbarBridge {
@@ -43,11 +59,15 @@ public:
     // ignored). defaultColor is written immediately and is the fallback for
     // black or missing game color feedback; non-black feedback shows the game
     // color. syncGameColors=false keeps the configured color static.
+    // liveStateFile, when present, is polled while the bridge runs so live
+    // default/per-game policy changes apply (and the original Space Station
+    // lighting is restored when a static override ends).
     explicit LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot = 0,
                             std::uint8_t maxBrightnessPercent = 100,
                             std::optional<LightbarColor> gameColor = std::nullopt,
                             std::optional<LightbarColor> defaultColor = std::nullopt,
-                            bool syncGameColors = true);
+                            bool syncGameColors = true,
+                            std::filesystem::path liveStateFile = {});
     ~LightbarBridge();
 
     LightbarBridge(const LightbarBridge&) = delete;
@@ -79,6 +99,10 @@ private:
     bool writeWorkingColor(std::uint8_t r, std::uint8_t g, std::uint8_t b,
                            std::string& error);
     bool targetDrifted(std::uint8_t r, std::uint8_t g, std::uint8_t b);
+    void refreshEffectiveColorsFromLive();
+    bool applyLiveStateLocked(const LightbarLiveState& state,
+                              bool& restoreOriginal);
+    bool restoreOriginalLighting(std::string& error);
     void recordFailure(std::string error) noexcept;
 
     flydigi::Apex5Device& device_;
@@ -87,6 +111,11 @@ private:
     std::optional<LightbarColor> gameColor_;
     std::optional<LightbarColor> defaultColor_;
     bool syncGameColors_ = true;
+    std::filesystem::path liveStateFile_;
+    std::optional<LightbarColor> startupGameColor_;
+    std::optional<LightbarColor> startupDefaultColor_;
+    LightbarLiveState liveState_;
+    bool liveStateSeen_ = false;
     // Static targets (default fallback / per-game override / idle color) are
     // protected against unrelated lighting writes such as Flydigi Space
     // Station turning the lightbar off during a session. Worker thread only.
@@ -132,6 +161,8 @@ private:
     std::atomic_uint64_t writes_{0};
     std::atomic_uint64_t deduplicated_{0};
     std::atomic_uint64_t driftRestores_{0};
+    std::atomic_uint64_t originalRestores_{0};
+    std::atomic_uint64_t livePolicyUpdates_{0};
     std::atomic_uint64_t writeFailures_{0};
 };
 

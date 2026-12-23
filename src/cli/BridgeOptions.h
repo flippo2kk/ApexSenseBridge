@@ -47,6 +47,9 @@ struct BridgeCommandOptions {
     // (RRGGBB), applied only on verified RGB-capable controllers.
     std::optional<std::array<std::uint8_t, 3>> lightbarGameColor;
     std::optional<std::array<std::uint8_t, 3>> lightbarDefaultColor;
+    // Tray-written live policy state file (default/per-game color, game
+    // running state) polled by the bridge while the session runs.
+    std::string lightbarStateFile;
     bool zoneEmulation = true;
     bool verifyVirtualInput = false;
     // Ask the elevated helper to reconnect the physical controller before the

@@ -234,7 +234,8 @@ std::vector<std::wstring> buildChildArguments(
                 value == "--lightbar-brightness" || value == "--xinput-index" ||
                 value == "--reattach-seconds" ||
                 value == "--lightbar-game-color" ||
-                value == "--lightbar-default-color") {
+                value == "--lightbar-default-color" ||
+                value == "--lightbar-state-file") {
                 skipValue = true;
                 continue;
             }

@@ -781,10 +781,18 @@ part of upstream 1.2.0.
     Station or another app changes a default/per-game static color while the
     bridge or helper is running, the bridge notices the divergence and
     restores the configured color (unless the game itself sends a non-black
-    color). A new color applies immediately outside the bridge and after the
-    next bridge restart inside it. If a game's own lightbar color overrides
-    your default, the game is probably sending a non-black color; set a
-    per-game RGB override to force a fixed color for it.
+    color). A running bridge reads a live policy snapshot, so a per-game color
+    applies when its game starts even in a manual bridge that was already
+    running, and default/per-game color changes apply immediately without a
+    bridge restart. When a game exits, its per-game color is disabled, or the
+    default RGB is off and no override remains, the bridge restores the
+    original Space Station lighting (Gradient, Streaming, Breathing, etc.)
+    instead of leaving the last game color; the idle helper does the same
+    after the game exits outside a bridge. With default RGB off, the Space
+    Station mode is the baseline; per-game color still works outside a bridge
+    while its game is running. If a game's own lightbar color overrides your
+    default, the game is probably sending a non-black color; set a per-game
+    RGB override to force a fixed color for it.
 
 **How to go back to a single bridge.** Turn **Dual bridge** off
 on the Home tile (this also stops a forced manual dual session) or in

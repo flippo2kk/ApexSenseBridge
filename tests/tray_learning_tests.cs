@@ -5910,11 +5910,13 @@ internal static class TrayLearningTests
         Assert(builder != null, "EngineSessionManager.BuildArguments was not found.");
         Func<TraySettings, string, string> build = (settings, gameTitle) =>
             (string)builder.Invoke(null, new object[] { "standard", settings, 2, gameTitle });
+        string stateFileArgument = " --lightbar-state-file \"" + LightbarIdleService.StateFilePath + "\"";
 
         var plain = new TraySettings();
         string baseline = build(plain, "Alpha Game");
-        Assert(!baseline.Contains("--lightbar-default-color") && !baseline.Contains("--lightbar-game-color"),
-            "An unconfigured RGB setup must not add lightbar color arguments.");
+        Assert(!baseline.Contains("--lightbar-default-color") && !baseline.Contains("--lightbar-game-color") &&
+               !baseline.Contains("--lightbar-state-file"),
+            "An unconfigured RGB setup must not add lightbar color or state-file arguments.");
         Assert(baseline.Contains("--controller-calibration apex5:") &&
                baseline.Contains("--touchpad-stick-buttons "),
             "The RGB change dropped existing bridge arguments.");
@@ -5925,6 +5927,7 @@ internal static class TrayLearningTests
         Assert(defaultArgs.Contains(" --lightbar-default-color A1B2C3") &&
                !defaultArgs.Contains("--lightbar-game-color") &&
                !defaultArgs.Contains("#A1B2C3") &&
+               defaultArgs.Contains(stateFileArgument) &&
                defaultArgs.IndexOf(" --lightbar-default-color ", StringComparison.Ordinal) >
                defaultArgs.IndexOf("--controller-calibration apex6:", StringComparison.Ordinal),
             "An enabled default RGB color was not passed after the calibration args, or the SyncLightbar toggle gated it.");
@@ -5939,10 +5942,14 @@ internal static class TrayLearningTests
         string invalidDefault = build(defaults, "Alpha Game");
         Assert(!invalidDefault.Contains("--lightbar-default-color"),
             "An invalid default RGB color was passed to the bridge.");
+        Assert(invalidDefault.Contains(stateFileArgument),
+            "An enabled default RGB policy must still pass the live state file when its color is invalid.");
         defaults.DefaultRgbEnabled = false;
         defaults.DefaultRgbColor = "#A1B2C3";
-        Assert(!build(defaults, "Alpha Game").Contains("--lightbar-default-color"),
-            "A disabled default RGB color was passed to the bridge.");
+        string disabledDefault = build(defaults, "Alpha Game");
+        Assert(!disabledDefault.Contains("--lightbar-default-color") &&
+               !disabledDefault.Contains("--lightbar-state-file"),
+            "A disabled default RGB color without per-game colors was passed to the bridge.");
 
         var perGame = new TraySettings();
         perGame.GetControllerCalibration("apex5").SyncLightbar = false;
@@ -5950,21 +5957,31 @@ internal static class TrayLearningTests
         perGame.SetGameRgbColor("alphagame", "Alpha Game", "112233");
         string alphaArgs = build(perGame, "Alpha Game");
         Assert(alphaArgs.Contains(" --lightbar-game-color 112233") &&
+               alphaArgs.Contains(stateFileArgument) &&
                !alphaArgs.Contains("--lightbar-default-color"),
-            "The active game's per-game RGB override was not passed to the bridge.");
+            "The active game's per-game RGB override or the live state file was not passed to the bridge.");
         string otherArgs = build(perGame, "Other Game");
-        Assert(!otherArgs.Contains("--lightbar-game-color"),
-            "A per-game RGB override leaked into a different game's bridge arguments.");
+        Assert(!otherArgs.Contains("--lightbar-game-color") &&
+               otherArgs.Contains(stateFileArgument),
+            "A per-game RGB policy must pass the live state file to any session without leaking the active game color.");
+        string manualArgs = build(perGame, "Forced manual bridge");
+        Assert(!manualArgs.Contains("--lightbar-game-color") &&
+               manualArgs.Contains(stateFileArgument),
+            "A manual bridge session (generic session title) must still pass the live state file for the running game.");
         perGame.SetGameRgbColor("alphagame", "Alpha Game", "not-a-color");
-        Assert(!build(perGame, "Alpha Game").Contains("--lightbar-game-color"),
-            "An invalid per-game RGB override was passed to the bridge.");
+        string removedArgs = build(perGame, "Alpha Game");
+        Assert(!removedArgs.Contains("--lightbar-game-color") &&
+               !removedArgs.Contains("--lightbar-state-file"),
+            "An invalid per-game RGB override was passed to the bridge, or the state file stayed after the policy was removed.");
 
         // A color stored only under the normalized identity must still resolve
         // when StartSession passes the display title.
         var normalizedOnly = new TraySettings();
         normalizedOnly.GameRgbColors = new Dictionary<string, string> { { "alphagame", "#445566" } };
-        Assert(build(normalizedOnly, "Alpha Game").Contains(" --lightbar-game-color 445566"),
-            "The per-game lookup did not resolve the display title to a normalized-keyed color.");
+        string normalizedArgs = build(normalizedOnly, "Alpha Game");
+        Assert(normalizedArgs.Contains(" --lightbar-game-color 445566") &&
+               normalizedArgs.Contains(stateFileArgument),
+            "The per-game lookup did not resolve the display title to a normalized-keyed color, or dropped the state file.");
 
         var both = new TraySettings
         {
@@ -5977,12 +5994,14 @@ internal static class TrayLearningTests
         string bothArgs = build(both, "Alpha Game");
         int defaultIndex = bothArgs.IndexOf(" --lightbar-default-color 003791", StringComparison.Ordinal);
         int gameIndex = bothArgs.IndexOf(" --lightbar-game-color AABBCC", StringComparison.Ordinal);
+        int stateIndex = bothArgs.IndexOf(" --lightbar-state-file \"", StringComparison.Ordinal);
         int calibrationIndex = bothArgs.IndexOf("--controller-calibration apex6:", StringComparison.Ordinal);
-        Assert(defaultIndex > calibrationIndex && gameIndex > defaultIndex,
-            "Default and per-game RGB arguments must be appended after the calibration args in a stable order.");
+        Assert(defaultIndex > calibrationIndex && gameIndex > defaultIndex && stateIndex > gameIndex,
+            "Default, per-game and state-file RGB arguments must be appended after the calibration args in a stable order.");
         Assert(bothArgs.Contains("--lightbar-default-color 003791") &&
-               bothArgs.Contains("--lightbar-game-color AABBCC"),
-            "Default and per-game RGB arguments must be able to coexist.");
+               bothArgs.Contains("--lightbar-game-color AABBCC") &&
+               bothArgs.Contains(stateFileArgument),
+            "Default, per-game and state-file RGB arguments must be able to coexist.");
     }
 
     private static void TestLightbarIdleStateText(string testRoot)
@@ -5991,6 +6010,7 @@ internal static class TrayLearningTests
             "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"steamAppId\":1101,\"steamAppIdVerified\":true,\"executables\":[\"AlphaGame.exe\",\"AlphaLauncher.exe\"]}," +
             "{\"title\":\"Beta Game\",\"normalized\":\"betagame\",\"profile\":\"standard\",\"steamAppId\":1102,\"steamAppIdVerified\":true,\"executables\":[\"Beta.exe\"]}," +
             "{\"title\":\"Gamma Game\",\"normalized\":\"gammagame\",\"profile\":\"standard\",\"steamAppId\":1103,\"steamAppIdVerified\":true,\"executables\":[\"Gamma.exe\"]}," +
+            "{\"title\":\"GTA 6\",\"normalized\":\"gta6\",\"profile\":\"standard\",\"steamAppId\":1105,\"steamAppIdVerified\":true,\"executables\":[\"GTA6.exe\"]}," +
             "{\"title\":\"Learned Game\",\"normalized\":\"learnedgame\",\"profile\":\"standard\",\"steamAppId\":1104,\"steamAppIdVerified\":true,\"executables\":[\"LearnedGame.exe\"]}" +
             "]}";
         var games = CreateGameList(catalogJson);
@@ -6000,24 +6020,35 @@ internal static class TrayLearningTests
             using (var service = new LightbarIdleService(settings, games, learning))
                 return service.BuildStateText();
         };
+        Func<TraySettings, ExecutableLearningService, Func<string>, string> buildStateWithProvider =
+            (settings, learning, provider) =>
+            {
+                games.SetCustomGames(settings.GetCustomGames());
+                using (var service = new LightbarIdleService(settings, games, learning, provider))
+                    return service.BuildStateText();
+            };
 
         var empty = new TraySettings();
         Assert(buildState(empty, null) == "",
             "A fresh profile with no RGB settings must not produce helper state.");
+        Assert(buildStateWithProvider(empty, null, () => "GTA 6") == "",
+            "A running game without any RGB policy must not produce helper state.");
 
         var defaultOnly = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "a1b2c3" };
         defaultOnly.GetControllerCalibration("apex5").LightbarBrightnessPercent = 30;
         defaultOnly.GetControllerCalibration("apex6").LightbarBrightnessPercent = 80;
         string defaultState = buildState(defaultOnly, null);
-        Assert(defaultState == "version=1\ndefaultEnabled=1\ndefault=A1B2C3\napex5Brightness=30\napex6Brightness=80\n",
+        Assert(defaultState == "version=1\ndefaultEnabled=1\ndefault=A1B2C3\napex5Brightness=30\napex6Brightness=80\ngameRunning=0\n",
             "Default-only lightbar state is wrong: " + defaultState.Replace("\n", "\\n"));
 
         var plainDefault = new TraySettings { DefaultRgbEnabled = true };
         string plainState = buildState(plainDefault, null);
         Assert(plainState.Contains("default=003791\n") &&
                plainState.Contains("apex5Brightness=100\n") &&
-               plainState.Contains("apex6Brightness=100\n"),
-            "Missing calibrations must default to full brightness and #003791.");
+               plainState.Contains("apex6Brightness=100\n") &&
+               plainState.Contains("gameRunning=0\n") &&
+               !plainState.Contains("activeGameColor="),
+            "Missing calibrations must default to full brightness, #003791 and gameRunning=0.");
 
         var clamped = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "#112233" };
         clamped.ControllerCalibrations = new Dictionary<string, ControllerCalibration>
@@ -6041,12 +6072,25 @@ internal static class TrayLearningTests
             state.Replace("\n", "\\n"));
         Assert(state.Contains("game=334455|Gamma.exe\n"),
             "The second configured game did not produce its own line.");
+        Assert(state.Contains("gameRunning=0\n") && !state.Contains("activeGameColor="),
+            "Without a running game the state must set gameRunning=0 and omit activeGameColor.");
         Assert(state.Split('\n').Count(line => line.StartsWith("game=112233|", StringComparison.Ordinal)) == 1,
             "The normalized/title aliases produced duplicate game lines.");
         int alphaIndex = state.IndexOf("game=112233|", StringComparison.Ordinal);
         int gammaIndex = state.IndexOf("game=334455|", StringComparison.Ordinal);
         Assert(alphaIndex > 0 && gammaIndex > alphaIndex,
             "Game lines are not sorted deterministically by canonical game identity.");
+
+        string unconfiguredRunning = buildStateWithProvider(catalogState, null, () => "Beta Game");
+        Assert(unconfiguredRunning.Contains("gameRunning=1\n") &&
+               !unconfiguredRunning.Contains("activeGameColor=") &&
+               unconfiguredRunning.Contains("game=112233|AlphaGame.exe|AlphaLauncher.exe\n"),
+            "A running game without an RGB override must set gameRunning=1 without an activeGameColor line.");
+        string activeWithoutDefault = buildStateWithProvider(catalogState, null, () => "Alpha Game");
+        Assert(activeWithoutDefault.Contains("defaultEnabled=0\n") &&
+               activeWithoutDefault.Contains("gameRunning=1\n") &&
+               activeWithoutDefault.Contains("activeGameColor=112233\n"),
+            "A running per-game color must be emitted even when the default RGB toggle is off.");
 
         var syncOn = new TraySettings { DefaultRgbEnabled = true };
         syncOn.GetControllerCalibration("apex5").SyncLightbar = true;
@@ -6093,6 +6137,49 @@ internal static class TrayLearningTests
             "The custom game executable was not emitted in the lightbar state.");
         Assert(customState.Split('\n').Count(line => line.StartsWith("game=445566|", StringComparison.Ordinal)) == 1,
             "The custom game's normalized/title aliases produced duplicate game lines.");
+        string runningCustomState = buildStateWithProvider(customSettings, null, () => "My Custom");
+        Assert(runningCustomState.Contains("gameRunning=1\n") &&
+               runningCustomState.Contains("activeGameColor=445566\n"),
+            "A running custom game title did not resolve its per-game active color.");
+
+        // The motivating case: a manual bridge runs under its generic title
+        // while GTA 6 is actually running; the state file must carry its blue.
+        var gtaSettings = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "#003791" };
+        gtaSettings.SetGameRgbColor("gta6", "GTA 6", "#00007C");
+        string gtaState = buildStateWithProvider(gtaSettings, null, () => "GTA 6");
+        Assert(gtaState.Contains("gameRunning=1\n") &&
+               gtaState.Contains("activeGameColor=00007C\n") &&
+               !gtaState.Contains("activeGameColor=#") &&
+               gtaState.Contains("game=00007C|GTA6.exe\n"),
+            "The running GTA 6 game did not emit gameRunning=1 and its bare activeGameColor: " +
+            gtaState.Replace("\n", "\\n"));
+        int brightnessLine = gtaState.IndexOf("apex6Brightness=", StringComparison.Ordinal);
+        int runningLine = gtaState.IndexOf("gameRunning=", StringComparison.Ordinal);
+        int activeLine = gtaState.IndexOf("activeGameColor=", StringComparison.Ordinal);
+        int gameLine = gtaState.IndexOf("game=00007C|", StringComparison.Ordinal);
+        Assert(brightnessLine >= 0 && runningLine > brightnessLine && activeLine > runningLine &&
+               gameLine > activeLine,
+            "gameRunning/activeGameColor must sit after brightness and before game lines.");
+
+        var normalizedRunning = new TraySettings { DefaultRgbEnabled = true };
+        normalizedRunning.GameRgbColors = new Dictionary<string, string> { { "gta6", "#00007C" } };
+        Assert(buildStateWithProvider(normalizedRunning, null, () => "GTA 6").Contains("activeGameColor=00007C\n"),
+            "A running display title must resolve a per-game color stored only under its normalized identity.");
+
+        string whitespaceRunning = buildStateWithProvider(gtaSettings, null, () => "   ");
+        Assert(whitespaceRunning.Contains("gameRunning=0\n") &&
+               !whitespaceRunning.Contains("activeGameColor="),
+            "A whitespace running-game title must behave like no running game.");
+        string throwingRunning = buildStateWithProvider(gtaSettings, null,
+            () => { throw new InvalidOperationException("running game probe failed"); });
+        Assert(throwingRunning.Contains("gameRunning=0\n") &&
+               !throwingRunning.Contains("activeGameColor=") &&
+               throwingRunning.Contains("default=003791\n"),
+            "A throwing running-game provider must be ignored without dropping the rest of the state.");
+        string nullRunning = buildStateWithProvider(gtaSettings, null, () => null);
+        Assert(nullRunning.Contains("gameRunning=0\n") &&
+               !nullRunning.Contains("activeGameColor="),
+            "A null running-game title must behave like no running game.");
 
         var junk = new TraySettings();
         junk.GameExecutables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -6124,6 +6211,8 @@ internal static class TrayLearningTests
         noPatterns.SetGameRgbColor("unknown game", "Unknown Game", "#112233");
         Assert(buildState(noPatterns, null) == "",
             "A valid color without any executable patterns must not produce a game line or helper state.");
+        Assert(buildStateWithProvider(noPatterns, null, () => "Unknown Game") == "",
+            "A running game without a usable state rule must not produce helper state.");
     }
 
     private static void TestLightbarIdleWiringContract()
@@ -6139,17 +6228,32 @@ internal static class TrayLearningTests
 
         int fieldIndex = app.IndexOf("private LightbarIdleService lightbarIdleService;", StringComparison.Ordinal);
         int learnIndex = app.IndexOf("learningService.InitializeAsync();", StringComparison.Ordinal);
-        int createIndex = app.IndexOf("new LightbarIdleService(settings, gameListService, learningService)", StringComparison.Ordinal);
+        int createIndex = app.IndexOf("new LightbarIdleService(settings, gameListService, learningService, GetLightbarRunningGameTitle)", StringComparison.Ordinal);
         int startIndex = app.IndexOf("lightbarIdleService.Start();", StringComparison.Ordinal);
+        int monitorIndex = app.IndexOf("monitorService = new ProcessMonitorService(", StringComparison.Ordinal);
         const string disposeCall = "lightbarIdleService.Dispose();";
         int disposeCount = (app.Length - app.Replace(disposeCall, "").Length) / disposeCall.Length;
-        Assert(fieldIndex >= 0 && learnIndex >= 0 && createIndex > learnIndex &&
-               startIndex > createIndex && disposeCount >= 2,
-            "App does not create, start and dispose the LightbarIdleService in both cleanup paths.");
+        Assert(fieldIndex >= 0 && learnIndex >= 0 && monitorIndex >= 0 && createIndex > learnIndex &&
+               createIndex > monitorIndex && startIndex > createIndex && disposeCount >= 2,
+            "App does not create (after monitorService/learning), start and dispose the LightbarIdleService in both cleanup paths.");
         Assert(trayProject.Contains("<Compile Include=\"Services\\LightbarIdleService.cs\" />") &&
                testProject.Contains("<Compile Include=\"..\\ApexSenseBridgeTray\\Services\\LightbarIdleService.cs\">") &&
                testProject.Contains("<Link>Production\\LightbarIdleService.cs</Link>"),
             "LightbarIdleService.cs is not compiled by the Tray and learning-test projects.");
+
+        int providerStart = app.IndexOf("private string GetLightbarRunningGameTitle()", StringComparison.Ordinal);
+        int providerEnd = providerStart >= 0
+            ? app.IndexOf("internal void RefreshDockProfileSync()", providerStart, StringComparison.Ordinal)
+            : -1;
+        string provider = providerStart >= 0 && providerEnd > providerStart
+            ? app.Substring(providerStart, providerEnd - providerStart)
+            : string.Empty;
+        Assert(provider.Contains("BridgeSession.ReadActiveSession()") &&
+               provider.Contains("LocalizationManager.Get(\"Loc_ManualBridgeGameTitle\")") &&
+               provider.Contains("TryGetRunningGameWindow") &&
+               provider.Contains("catch") &&
+               provider.Contains("return null;"),
+            "App's running-game provider does not prefer the auto-session title and fall back to the running game window.");
 
         Assert(LightbarIdleService.StateFilePath ==
                Path.Combine(TriggerStudioPaths.DataDirectory, "lightbar_idle_state.txt") &&
@@ -6174,12 +6278,20 @@ internal static class TrayLearningTests
                service.Contains("lightbar_idle_state.txt") &&
                service.Contains("lightbar_idle.stop"),
             "The lightbar-idle supervisor does not implement the expected lifecycle contract.");
+        Assert(service.Contains("Func<string> runningGameTitleProvider = null") &&
+               service.Contains("runningGameTitleProvider") &&
+               service.Contains("ReadRunningGameTitle") &&
+               service.Contains("gameRunning=") &&
+               service.Contains("activeGameColor="),
+            "LightbarIdleService does not expose the running-game provider or the live policy state lines.");
         Assert(engine.Contains("BuildLightbarColorArguments(settings, gameTitle)") &&
                engine.Contains("--lightbar-default-color") &&
                engine.Contains("--lightbar-game-color") &&
+               engine.Contains("--lightbar-state-file") &&
+               engine.Contains("LightbarIdleService.StateFilePath") &&
                engine.Contains("settings.DefaultRgbEnabled") &&
                engine.Contains("settings.GetGameRgbColor(gameTitle)"),
-            "EngineSessionManager does not append the lightbar RGB arguments.");
+            "EngineSessionManager does not append the lightbar RGB or live state-file arguments.");
         Assert(traySettingsSource.Contains("settings.NormalizeRgbSettings();") &&
                traySettingsSource.Contains("if (GameRgbColors != null) RemoveDictionaryKeys(GameRgbColors, keys);"),
             "TraySettings does not normalize RGB settings on load or clean them with custom games.");

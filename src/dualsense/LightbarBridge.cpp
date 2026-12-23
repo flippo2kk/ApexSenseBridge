@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <string_view>
 #include <system_error>
 #include <thread>
 
@@ -22,6 +23,110 @@ namespace {
 constexpr auto kApex6MinInterval = std::chrono::milliseconds(50);
 constexpr std::uint64_t kApex6MaximumWrites = 300;
 constexpr int kApex6ColorTolerance = 6;
+constexpr auto kLiveStatePollInterval = std::chrono::milliseconds(500);
+
+std::string_view trimLiveStateText(std::string_view text) noexcept {
+    const auto isSpace = [](char ch) {
+        return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
+    };
+    while (!text.empty() && isSpace(text.front())) text.remove_prefix(1);
+    while (!text.empty() && isSpace(text.back())) text.remove_suffix(1);
+    return text;
+}
+
+std::optional<LightbarColor> parseLiveStateColor(std::string_view text) noexcept {
+    text = trimLiveStateText(text);
+    if (text.size() == 7 && text.front() == '#') text.remove_prefix(1);
+    if (text.size() != 6) return std::nullopt;
+    const auto nibble = [](char ch) -> int {
+        if (ch >= '0' && ch <= '9') return ch - '0';
+        if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+        if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+        return -1;
+    };
+    std::array<int, 6> values{};
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        values[index] = nibble(text[index]);
+        if (values[index] < 0) return std::nullopt;
+    }
+    return LightbarColor{
+        static_cast<std::uint8_t>((values[0] << 4) | values[1]),
+        static_cast<std::uint8_t>((values[2] << 4) | values[3]),
+        static_cast<std::uint8_t>((values[4] << 4) | values[5])};
+}
+
+// Reads the live Tray policy snapshot. Returns false without touching `state`
+// on a missing/unreadable file or an incomplete/malformed snapshot, so a
+// transient read failure never clears the policy currently in effect.
+bool readLiveStateFile(const std::filesystem::path& path,
+                       LightbarLiveState& state) {
+    if (path.empty()) return false;
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    const std::string text((std::istreambuf_iterator<char>(input)),
+                           std::istreambuf_iterator<char>());
+    if (!input.good() && !input.eof()) return false;
+    if (text.empty()) return false;
+
+    LightbarLiveState parsed;
+    bool recognized = false;
+    bool versionUnsupported = false;
+    std::size_t position = 0;
+    while (position < text.size()) {
+        std::size_t lineEnd = text.find('\n', position);
+        if (lineEnd == std::string::npos) lineEnd = text.size();
+        std::string_view line(text.data() + position, lineEnd - position);
+        position = lineEnd + 1;
+        line = trimLiveStateText(line);
+        if (line.empty() || line.front() == '#') continue;
+        const auto separator = line.find('=');
+        if (separator == std::string_view::npos) continue;
+        const std::string_view key = trimLiveStateText(line.substr(0, separator));
+        const std::string_view value = trimLiveStateText(line.substr(separator + 1));
+        if (key == "version") {
+            if (value != "1") versionUnsupported = true;
+        } else if (key == "defaultEnabled") {
+            recognized = true;
+            if (value == "1") {
+                parsed.defaultEnabled = true;
+            } else if (value == "0") {
+                parsed.defaultEnabled = false;
+            } else {
+                return false;
+            }
+        } else if (key == "default") {
+            recognized = true;
+            if (value.empty()) {
+                parsed.defaultColor.reset();
+            } else {
+                const auto color = parseLiveStateColor(value);
+                if (!color) return false;
+                parsed.defaultColor = *color;
+            }
+        } else if (key == "gameRunning") {
+            recognized = true;
+            if (value == "1") {
+                parsed.gameRunning = true;
+            } else if (value == "0") {
+                parsed.gameRunning = false;
+            } else {
+                return false;
+            }
+        } else if (key == "activeGameColor") {
+            recognized = true;
+            if (value.empty()) {
+                parsed.activeGameColor.reset();
+            } else {
+                const auto color = parseLiveStateColor(value);
+                if (!color) return false;
+                parsed.activeGameColor = *color;
+            }
+        }
+    }
+    if (versionUnsupported || !recognized) return false;
+    state = parsed;
+    return true;
+}
 
 } // namespace
 
@@ -29,13 +134,31 @@ LightbarBridge::LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot,
                                std::uint8_t maxBrightnessPercent,
                                std::optional<LightbarColor> gameColor,
                                std::optional<LightbarColor> defaultColor,
-                               bool syncGameColors)
+                               bool syncGameColors,
+                               std::filesystem::path liveStateFile)
     : device_(device),
       slot_(slot),
       maxBrightness_((std::min)(maxBrightnessPercent, std::uint8_t{100})),
       gameColor_(gameColor),
       defaultColor_(defaultColor),
-      syncGameColors_(syncGameColors) {
+      syncGameColors_(syncGameColors),
+      liveStateFile_(std::move(liveStateFile)),
+      startupGameColor_(gameColor),
+      startupDefaultColor_(defaultColor) {
+    const auto initializeLivePolicy = [this] {
+        if (liveStateFile_.empty()) return;
+        LightbarLiveState initial;
+        if (readLiveStateFile(liveStateFile_, initial)) {
+            liveState_ = initial;
+            liveStateSeen_ = true;
+            // Count the initial snapshot too: the summary then shows that the
+            // bridge is actually driven by a live state file.
+            livePolicyUpdates_.fetch_add(1, std::memory_order_relaxed);
+        }
+        // With no readable live snapshot the startup arguments remain the
+        // effective policy (auto sessions keep working if Tray misses a tick).
+        refreshEffectiveColorsFromLive();
+    };
     apex6_ = device_.identity() && device_.identity()->isApex6();
     if (apex6_) {
         std::string apex6Error;
@@ -44,6 +167,7 @@ LightbarBridge::LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot,
             return;
         }
         hasBackup_ = true;
+        initializeLivePolicy();
         applyInitialColorTarget();
         running_.store(true, std::memory_order_relaxed);
         worker_ = std::thread(&LightbarBridge::workerLoop, this);
@@ -58,6 +182,7 @@ LightbarBridge::LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot,
                                    std::uint8_t{100});
     workingConfig_ = backupConfig_;
     hasBackup_ = true;
+    initializeLivePolicy();
     applyInitialColorTarget();
     running_.store(true, std::memory_order_relaxed);
     worker_ = std::thread(&LightbarBridge::workerLoop, this);
@@ -74,6 +199,119 @@ void LightbarBridge::applyInitialColorTarget() {
     hasTarget_ = true;
     hasWritten_ = false;
     protectTarget_ = true;
+}
+
+void LightbarBridge::refreshEffectiveColorsFromLive() {
+    if (liveStateSeen_) {
+        gameColor_ = liveState_.activeGameColor ? liveState_.activeGameColor
+                                                : startupGameColor_;
+        if (liveState_.defaultEnabled) {
+            defaultColor_ = liveState_.defaultColor;
+        } else {
+            defaultColor_.reset();
+        }
+    } else {
+        gameColor_ = startupGameColor_;
+        defaultColor_ = startupDefaultColor_;
+    }
+}
+
+bool LightbarBridge::applyLiveStateLocked(const LightbarLiveState& state,
+                                          bool& restoreOriginal) {
+    restoreOriginal = false;
+    if (liveStateSeen_ && state == liveState_) return false;
+
+    const auto oldGame = gameColor_;
+    const auto oldDefault = defaultColor_;
+    const bool oldStatic = oldGame.has_value() || oldDefault.has_value();
+    const bool oldGameRunning = liveStateSeen_ && liveState_.gameRunning;
+
+    liveState_ = state;
+    liveStateSeen_ = true;
+    refreshEffectiveColorsFromLive();
+
+    const bool newStatic = gameColor_.has_value() || defaultColor_.has_value();
+    const bool gameEnded = oldGameRunning && !state.gameRunning;
+    restoreOriginal = !newStatic && (oldStatic || gameEnded);
+    livePolicyUpdates_.fetch_add(1, std::memory_order_relaxed);
+    if (restoreOriginal) {
+        // The original backup becomes the visible target again. Invalidate the
+        // written-target state so a later static policy always writes, even if
+        // its color matches the last color written before this restore.
+        hasTarget_ = false;
+        protectTarget_ = false;
+        hasWritten_ = false;
+        acknowledgedWriteRequests_ = writeRequests_;
+        return true;
+    }
+    if (!newStatic) {
+        // Feedback-only mode: keep following DualSense feedback (if enabled),
+        // but do not protect a static target.
+        protectTarget_ = false;
+        return true;
+    }
+    const bool effectiveChanged =
+        oldGame != gameColor_ || oldDefault != defaultColor_;
+    if (!effectiveChanged && !gameEnded) {
+        // A snapshot change that does not touch the static policy (for
+        // example gameRunning 0->1 without an active per-game color) must not
+        // overwrite a game feedback color that is currently displayed.
+        return true;
+    }
+    const LightbarColor& color = gameColor_ ? *gameColor_ : *defaultColor_;
+    targetRed_ = color.red;
+    targetGreen_ = color.green;
+    targetBlue_ = color.blue;
+    hasTarget_ = true;
+    protectTarget_ = true;
+    return true;
+}
+
+bool LightbarBridge::restoreOriginalLighting(std::string& error) {
+    namespace apex6 = flydigi::apex6;
+    error.clear();
+    if (!hasBackup_) {
+        error = "No original lighting backup is available.";
+        return false;
+    }
+    if (apex6_) {
+        if (apex6Backup_.empty()) {
+            error = "The Apex 6 Pro lighting backup is empty.";
+            return false;
+        }
+        std::string lastError;
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            lastError.clear();
+            std::vector<std::uint8_t> readBack;
+            if (device_.writeApex6Ram(apex6::kRamLighting, apex6Backup_,
+                                      lastError) &&
+                device_.readApex6Ram(apex6::kRamLighting, readBack,
+                                     lastError) &&
+                readBack == apex6Backup_) {
+                apex6Dirty_ = false;
+                // Keep apex6BackupFile_ on disk until the final restore() so a
+                // crash still restores the original Space Station lighting.
+                apex6WrittenRam_.clear();
+                return true;
+            }
+            if (lastError.empty()) {
+                lastError = "The restored Apex 6 Pro lighting did not read "
+                            "back identically.";
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        }
+        error = lastError;
+        return false;
+    }
+    auto latchedBackup = backupConfig_;
+    latchedBackup[2] = 1;
+    if (!device_.writeRgbConfig(slot_, latchedBackup, error) ||
+        !device_.writeRgbConfigRange(slot_, 0, 1, backupConfig_, error) ||
+        !device_.applyProfile(slot_, error)) {
+        return false;
+    }
+    workingConfig_ = backupConfig_;
+    return true;
 }
 
 LightbarBridge::~LightbarBridge() {
@@ -134,12 +372,6 @@ void LightbarBridge::handle(const DualSenseFeedback& feedback) {
     if (!feedback.hasLightbarColor() || !running_.load(std::memory_order_relaxed)) {
         return;
     }
-    // Fixed per-game colors and static (unsynchronized) configured colors own
-    // the lightbar; DualSense feedback must not replace them.
-    if (!syncGameColors_ || gameColor_) {
-        return;
-    }
-
     std::uint8_t r = feedback.lightbarRed;
     std::uint8_t g = feedback.lightbarGreen;
     std::uint8_t b = feedback.lightbarBlue;
@@ -147,6 +379,12 @@ void LightbarBridge::handle(const DualSenseFeedback& feedback) {
 
     {
         std::lock_guard lock(mutex_);
+        // Live policy polling mutates gameColor_/defaultColor_ from the worker
+        // thread, so fixed/static checks and fallback semantics are evaluated
+        // under the same mutex.
+        if (!syncGameColors_ || gameColor_) {
+            return;
+        }
         const int tolerance = apex6_ ? kApex6ColorTolerance : 3;
         if (defaultColor_ && !nonBlack) {
             // Black means the game is not currently supplying a lightbar
@@ -210,8 +448,34 @@ void LightbarBridge::workerLoop() noexcept {
     constexpr auto kDriftCheckInterval = std::chrono::milliseconds(3000);
     auto lastSend = std::chrono::steady_clock::now() - kMinInterval;
     auto nextDriftCheck = std::chrono::steady_clock::now() + kDriftCheckInterval;
+    auto nextLivePoll = std::chrono::steady_clock::now();
 
     while (running_.load(std::memory_order_relaxed)) {
+        if (!liveStateFile_.empty() &&
+            std::chrono::steady_clock::now() >= nextLivePoll) {
+            LightbarLiveState snapshot;
+            const bool snapshotRead = readLiveStateFile(liveStateFile_, snapshot);
+            nextLivePoll =
+                std::chrono::steady_clock::now() + kLiveStatePollInterval;
+            if (snapshotRead) {
+                bool restoreOriginal = false;
+                {
+                    std::lock_guard lock(mutex_);
+                    applyLiveStateLocked(snapshot, restoreOriginal);
+                }
+                if (restoreOriginal) {
+                    std::string restoreError;
+                    if (!restoreOriginalLighting(restoreError)) {
+                        recordFailure(std::move(restoreError));
+                        running_.store(false, std::memory_order_relaxed);
+                        break;
+                    }
+                    originalRestores_.fetch_add(
+                        1, std::memory_order_release);
+                }
+            }
+        }
+
         std::uint8_t r = 0;
         std::uint8_t g = 0;
         std::uint8_t b = 0;
@@ -228,14 +492,28 @@ void LightbarBridge::workerLoop() noexcept {
                                        targetGreen_ != writtenGreen_ ||
                                        targetBlue_ != writtenBlue_));
             };
+            auto waitDeadline = std::chrono::steady_clock::time_point::max();
+            if (!liveStateFile_.empty()) {
+                waitDeadline = (std::min)(waitDeadline, nextLivePoll);
+            }
             if (protectTarget_ && hasWritten_ && hasTarget_) {
-                cv_.wait_until(lock, nextDriftCheck, ready);
+                waitDeadline = (std::min)(waitDeadline, nextDriftCheck);
+            }
+            if (waitDeadline != std::chrono::steady_clock::time_point::max()) {
+                cv_.wait_until(lock, waitDeadline, ready);
             } else {
                 cv_.wait(lock, ready);
             }
 
             if (!running_.load(std::memory_order_relaxed)) {
                 break;
+            }
+
+            if (!liveStateFile_.empty() &&
+                std::chrono::steady_clock::now() >= nextLivePoll) {
+                // Let the outer loop poll the live state file before taking a
+                // target snapshot, so a stale write cannot win over new policy.
+                continue;
             }
 
             const auto nextSend = lastSend + kMinInterval;
@@ -246,6 +524,13 @@ void LightbarBridge::workerLoop() noexcept {
                 if (!running_.load(std::memory_order_relaxed)) {
                     break;
                 }
+            }
+
+            if (!liveStateFile_.empty() &&
+                std::chrono::steady_clock::now() >= nextLivePoll) {
+                // The live policy deadline passed while waiting for the write
+                // pacing interval; poll before writing the stale target.
+                continue;
             }
 
             r = targetRed_;
@@ -410,6 +695,10 @@ LightbarBridgeStats LightbarBridge::stats() const noexcept {
     result.writes = writes_.load(std::memory_order_relaxed);
     result.deduplicated = deduplicated_.load(std::memory_order_relaxed);
     result.driftRestores = driftRestores_.load(std::memory_order_relaxed);
+    result.originalRestores =
+        originalRestores_.load(std::memory_order_acquire);
+    result.livePolicyUpdates =
+        livePolicyUpdates_.load(std::memory_order_relaxed);
     result.writeFailures = writeFailures_.load(std::memory_order_relaxed);
     result.lastWriteMilliseconds = lastWriteMilliseconds_;
     result.maximumWriteMilliseconds = maximumWriteMilliseconds_;

@@ -200,6 +200,12 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             } else {
                 options.lightbarDefaultColor = *color;
             }
+        } else if (value == "--lightbar-state-file") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = "--lightbar-state-file requires a path.";
+                return false;
+            }
+            options.lightbarStateFile = argv[i];
         } else if (value == "--zone-emulation") {
             options.zoneEmulation = true;
         } else if (value == "--no-zone-emulation") {
@@ -562,6 +568,7 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
            "[--lightbar-game-color RRGGBB|#RRGGBB] "
            "[--lightbar-default-color RRGGBB|#RRGGBB] "
+           "[--lightbar-state-file PATH] "
            "[--dock-profile-sync] "
            "[--haptic-threshold 0..95] "
            "[--trigger-strength 0..200] [--vibration-strength 0..200] "

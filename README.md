@@ -132,7 +132,13 @@ remains 1.2.4. Full notes are in [`RELEASE_NOTES_1.2.5.md`](RELEASE_NOTES_1.2.5.
   the physical APEX 5 / APEX 6 Pro while no bridge is running). The idle helper
   does not blink on the periodic controller identity probes and re-applies a
   static color if another app (Flydigi Space Station) changes the lighting.
-  The default color can be turned off.
+  A live policy snapshot also drives a running bridge: a per-game color is
+  applied when its game starts even if the manual bridge was already running,
+  and color changes apply without restarting the bridge. When the game exits
+  or no override remains, the bridge restores the original Space Station
+  lighting (Gradient, Streaming, Breathing, etc.) instead of keeping the last
+  game color. With **RGB по умолчанию** off, that Space Station mode is the
+  baseline outside a per-game color. The default color can be turned off.
 - **Learned files Delete button.** Ticking learned-file checkboxes now enables
   **Удалить** immediately (previously the button could stay disabled after the
   row-click/detail change).
@@ -757,7 +763,14 @@ the short periodic identity probes (so the idle color does not blink off and
 on) and re-applies a static target if Space Station changes the lighting
 during the session. With **RGB по умолчанию** enabled, black game feedback is
 treated as "no color" and the default is shown; disable the default to follow
-the game's black feedback instead. The APEX 6 Pro keeps what is
+the game's black feedback instead. While a bridge is running, a small live
+policy snapshot written by the Tray (`lightbar_idle_state.txt`) tells it which
+game is running and which per-game color applies; manual bridges therefore
+pick up a per-game color when the game starts and apply changed colors without
+restart, and on game exit restore the original Space Station lighting mode
+instead of leaving the last game color. Outside a bridge the helper applies
+the per-game color while its game runs and restores the Space Station mode
+after it exits. The APEX 6 Pro keeps what is
 written to its lighting setting after a power cycle, so the bridge first saves
 your Space Station lighting in
 `%LOCALAPPDATA%\ApexSenseBridge\apex6_led_backup.bin`, coalesces color changes

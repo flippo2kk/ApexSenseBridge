@@ -145,7 +145,7 @@ namespace ApexSenseBridgeTray
                 StartupDiagnostics.Mark("tray-icon");
                 InitializeNotifyIcon();
                 dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
-                lightbarIdleService = new LightbarIdleService(settings, gameListService, learningService);
+                lightbarIdleService = new LightbarIdleService(settings, gameListService, learningService, GetLightbarRunningGameTitle);
                 lightbarIdleService.Start();
                 StartupDiagnostics.Mark("events");
                 showDashboardEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ApexSenseBridge.Tray.ShowDashboard.v1");
@@ -1153,6 +1153,40 @@ namespace ApexSenseBridgeTray
             if (notifyIcon != null) notifyIcon.Dispose();
             if (singleInstanceMutex != null) singleInstanceMutex.Dispose();
             base.OnExit(e);
+        }
+
+        // The bridge engine reads the idle state file live. During a manual
+        // bridge the session title is the generic manual-bridge label, not the
+        // game title, so fall back to the actual running game window (which
+        // also resolves custom games) for the active-game RGB policy. Auto
+        // sessions already carry the real game title. Called about once a
+        // second from the idle service timer: never cache stale state.
+        private string GetLightbarRunningGameTitle()
+        {
+            try
+            {
+                var session = BridgeSession.ReadActiveSession();
+                string manualTitle = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
+                if (session != null &&
+                    !string.IsNullOrWhiteSpace(session.Game) &&
+                    !string.Equals(session.Game.Trim(), (manualTitle ?? string.Empty).Trim(),
+                                   StringComparison.OrdinalIgnoreCase))
+                {
+                    return session.Game.Trim();
+                }
+                if (monitorService != null)
+                {
+                    IntPtr windowHandle;
+                    string runningGame;
+                    if (monitorService.TryGetRunningGameWindow(out windowHandle, out runningGame) &&
+                        !string.IsNullOrWhiteSpace(runningGame))
+                    {
+                        return runningGame.Trim();
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
         internal void RefreshDockProfileSync()

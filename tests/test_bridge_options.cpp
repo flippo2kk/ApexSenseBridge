@@ -74,6 +74,7 @@ int main() {
     assert(defaults.options.lightbarBrightnessPercent == 100);
     assert(!defaults.options.lightbarGameColor);
     assert(!defaults.options.lightbarDefaultColor);
+    assert(defaults.options.lightbarStateFile.empty());
 
     const auto complete = parse({
         "3", "--seconds", "42", "--viiper", "C:\\Tools\\Viiper.exe",
@@ -82,6 +83,7 @@ int main() {
         "--lightbar-brightness", "40",
         "--lightbar-game-color", "#12aBfF",
         "--lightbar-default-color", "0a1B2C",
+        "--lightbar-state-file", "C:\\State\\lightbar_idle_state.txt",
         "--haptic-threshold", "25", "--apex4-gyro-strength", "175",
         "--apex4-gyro-yaw-strength", "225", "--verify-virtual-input",
         "--release-physical-controller", "--defer-physical-controller-stop",
@@ -110,6 +112,8 @@ int main() {
     assert(complete.options.lightbarDefaultColor);
     assert((*complete.options.lightbarDefaultColor ==
             std::array<std::uint8_t, 3>{0x0A, 0x1B, 0x2C}));
+    assert(complete.options.lightbarStateFile ==
+           "C:\\State\\lightbar_idle_state.txt");
     assert(complete.options.hapticThresholdPercent == 25);
     assert(complete.options.apex4GyroStrengthPercent == 175);
     assert(complete.options.apex4GyroYawStrengthPercent == 225);
@@ -330,6 +334,20 @@ int main() {
     }
     assert(!parse({"--lightbar-game-color"}).succeeded);
     assert(!parse({"--lightbar-default-color"}).succeeded);
+    {
+        const auto live = parse(
+            {"--lightbar-state-file", "C:\\State\\lightbar_idle_state.txt"});
+        assert(live.succeeded);
+        assert(live.options.lightbarStateFile ==
+               "C:\\State\\lightbar_idle_state.txt");
+        assert(!live.options.syncLightbar);
+        assert(!live.options.lightbarGameColor);
+        assert(!live.options.lightbarDefaultColor);
+        assert(usage.find("--lightbar-state-file PATH") !=
+               std::string_view::npos);
+    }
+    assert(!parse({"--lightbar-state-file"}).succeeded);
+    assert(!parse({"--lightbar-state-file", ""}).succeeded);
     assert(usage.find("YAW[:RGBBRIGHTNESS]") != std::string_view::npos);
     assert(usage.find("--vibration-strength 0..200") != std::string_view::npos);
     assert(usage.find("[--no-zone-emulation]") != std::string_view::npos);

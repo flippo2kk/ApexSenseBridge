@@ -48,6 +48,7 @@ namespace ApexSenseBridgeTray.Services
         private readonly TraySettings settings;
         private readonly CloudGameListService gameListService;
         private readonly ExecutableLearningService learningService;
+        private readonly Func<string> runningGameTitleProvider;
         private readonly string stateFile = StateFilePath;
         private readonly string stopFile = StopFilePath;
         private readonly Timer stateTimer;
@@ -62,11 +63,13 @@ namespace ApexSenseBridgeTray.Services
 
         public LightbarIdleService(TraySettings settings,
                                    CloudGameListService gameListService,
-                                   ExecutableLearningService learningService)
+                                   ExecutableLearningService learningService,
+                                   Func<string> runningGameTitleProvider = null)
         {
             this.settings = settings;
             this.gameListService = gameListService;
             this.learningService = learningService;
+            this.runningGameTitleProvider = runningGameTitleProvider;
             stateTimer = new Timer(_ => Refresh(), null,
                                    Timeout.Infinite, Timeout.Infinite);
             restartTimer = new Timer(_ => EnsureRunning(), null,
@@ -320,7 +323,10 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        // Builds the exact state file consumed by the lightbar-idle helper.
+        // Builds the exact state file consumed by the lightbar-idle helper and
+        // read live by a bridge via --lightbar-state-file. The gameRunning /
+        // activeGameColor lines let a manual bridge follow the actually
+        // running game instead of its generic manual-bridge session title.
         // Returns an empty string when neither the default nor any game rule
         // would take effect, so the helper is not started at all.
         internal string BuildStateText()
@@ -332,6 +338,7 @@ namespace ApexSenseBridgeTray.Services
             bool defaultEnabled = current.DefaultRgbEnabled && defaultColor.Length == 7;
             var gameLines = BuildGameLines(current);
             if (!defaultEnabled && gameLines.Count == 0) return string.Empty;
+            string runningGame = ReadRunningGameTitle();
 
             var builder = new StringBuilder();
             builder.Append("version=1\n");
@@ -346,6 +353,18 @@ namespace ApexSenseBridgeTray.Services
             builder.Append("apex6Brightness=")
                 .Append(BrightnessFor(current, "apex6").ToString(CultureInfo.InvariantCulture))
                 .Append('\n');
+            bool gameRunning = runningGame.Length > 0;
+            builder.Append("gameRunning=").Append(gameRunning ? '1' : '0').Append('\n');
+            if (gameRunning)
+            {
+                string activeGameColor = current.GetGameRgbColor(runningGame);
+                if (activeGameColor.Length == 7)
+                {
+                    builder.Append("activeGameColor=")
+                        .Append(activeGameColor.Substring(1))
+                        .Append('\n');
+                }
+            }
             foreach (var line in gameLines)
             {
                 builder.Append("game=").Append(line).Append('\n');
@@ -360,6 +379,24 @@ namespace ApexSenseBridgeTray.Services
                 ? calibration.LightbarBrightnessPercent
                 : 100;
             return Math.Max(0, Math.Min(100, brightness));
+        }
+
+        // The running-game provider is called on every state refresh (~1 s):
+        // the engine applies the active game's color live during a manual
+        // bridge, whose session title is not the game title. Never let a
+        // failing process/window probe break the state file.
+        private string ReadRunningGameTitle()
+        {
+            if (runningGameTitleProvider == null) return string.Empty;
+            try
+            {
+                string title = runningGameTitleProvider();
+                return string.IsNullOrWhiteSpace(title) ? string.Empty : title.Trim();
+            }
+            catch
+            {
+                return string.Empty;
+            }
         }
 
         private List<string> BuildGameLines(TraySettings current)

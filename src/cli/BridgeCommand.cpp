@@ -431,16 +431,18 @@ int commandBridgeTriggers(int argc, char** argv) {
         options.apex6SampleRateHz = 1000;
         options.apex6SampleRateExplicit = false;
     }
-    // Lightbar control - feedback synchronization and/or a configured default
-    // or per-game color - is available only on verified RGB-capable
-    // controllers. A plain Apex 4 has no RGB control: ignore the options and
-    // let the session start normally.
+    // Lightbar control - feedback synchronization, a configured default or
+    // per-game color, or a live Tray policy state file - is available only on
+    // verified RGB-capable controllers. A plain Apex 4 has no RGB control:
+    // ignore the options and let the session start normally.
     const bool lightbarRgbCapable = apex5 || apex6Pro;
     const bool lightbarColorRequested =
         options.lightbarGameColor.has_value() ||
         options.lightbarDefaultColor.has_value();
+    const bool lightbarStateRequested = !options.lightbarStateFile.empty();
     const bool lightbarControlRequested =
-        (options.syncLightbar || lightbarColorRequested) && lightbarRgbCapable;
+        (options.syncLightbar || lightbarColorRequested ||
+         lightbarStateRequested) && lightbarRgbCapable;
     const auto apex4TriggerCapability =
         asb::flydigi::classifyApex4TriggerInterface(device->info());
     if (apex4) {
@@ -868,7 +870,8 @@ int commandBridgeTriggers(int argc, char** argv) {
               static_cast<std::uint8_t>((std::min)(options.lightbarBrightnessPercent, 100U)),
               lightbarColorOption(options.lightbarGameColor),
               lightbarColorOption(options.lightbarDefaultColor),
-              options.syncLightbar)
+              options.syncLightbar,
+              std::filesystem::path(options.lightbarStateFile))
         : std::unique_ptr<asb::dualsense::LightbarBridge>{};
     if (lightbarBridge && lightbarBridge->failed()) {
         const std::string message =
@@ -1551,12 +1554,15 @@ int commandBridgeTriggers(int argc, char** argv) {
 
     std::string lightbarStartupLine;
     if (lightbarBridge) {
+        const bool liveState = !options.lightbarStateFile.empty();
         const std::string description =
             options.lightbarGameColor
                 ? "DualSense lightbar fixed per-game color enabled (brightness "
                 : options.syncLightbar
                       ? "DualSense lightbar RGB synchronization enabled (brightness "
-                      : "DualSense lightbar RGB static color enabled (brightness ";
+                      : (options.lightbarDefaultColor || !liveState)
+                            ? "DualSense lightbar RGB static color enabled (brightness "
+                            : "DualSense lightbar live RGB policy enabled (brightness ";
         lightbarStartupLine =
             description + std::to_string(lightbarBridge->brightness()) +
             "%: slider " + std::to_string(lightbarBridge->maxBrightness()) +
@@ -1572,6 +1578,9 @@ int commandBridgeTriggers(int argc, char** argv) {
                 (options.syncLightbar
                      ? " (fallback for black or missing game colors)."
                      : " (static).");
+        }
+        if (liveState) {
+            lightbarStartupLine += " Live state: " + options.lightbarStateFile + ".";
         }
         lightbarStartupLine += '\n';
     }
@@ -3201,6 +3210,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                   << "lightbar_writes=" << lightbarStats.writes << '\n'
                   << "lightbar_deduplicated=" << lightbarStats.deduplicated << '\n'
                   << "lightbar_drift_restores=" << lightbarStats.driftRestores << '\n'
+                  << "lightbar_original_restores=" << lightbarStats.originalRestores << '\n'
+                  << "lightbar_live_policy_updates=" << lightbarStats.livePolicyUpdates << '\n'
                   << "lightbar_write_failures=" << lightbarStats.writeFailures << '\n';
         if (options.lightbarGameColor) {
             std::cout << "lightbar_game_color="

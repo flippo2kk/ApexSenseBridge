@@ -681,7 +681,10 @@ namespace ApexSenseBridgeTray.Services
 
         // Default and per-game lightbar colors are independent of the
         // SyncLightbar toggle: the engine uses them as the bridge's fallback /
-        // fixed color whenever a game has no usable lightbar feedback.
+        // fixed color whenever a game has no usable lightbar feedback. The
+        // shared idle state file is also passed when an RGB policy is
+        // configured so the engine can follow the actually running game live
+        // (a manual-bridge session title is not the game title).
         internal static string BuildLightbarColorArguments(TraySettings settings, string gameTitle)
         {
             if (settings == null) return string.Empty;
@@ -695,6 +698,13 @@ namespace ApexSenseBridgeTray.Services
             string gameColor = settings.GetGameRgbColor(gameTitle);
             if (gameColor.Length == 7)
                 arguments.Append(" --lightbar-game-color ").Append(gameColor.Substring(1));
+            if (settings.DefaultRgbEnabled ||
+                (settings.GameRgbColors != null && settings.GameRgbColors.Count > 0))
+            {
+                arguments.Append(" --lightbar-state-file \"")
+                    .Append(LightbarIdleService.StateFilePath)
+                    .Append('"');
+            }
             return arguments.ToString();
         }
 
