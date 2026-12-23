@@ -1,4 +1,4 @@
-using ApexSenseBridgeTray.Common;
+﻿using ApexSenseBridgeTray.Common;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -514,7 +514,7 @@ namespace ApexSenseBridgeTray.Services
                                 {
                                     StartPercent = Math.Max(0, Math.Min(99, current.StartPercent)),
                                     EndPercent = Math.Max(1, Math.Min(100, current.ClickPercent)),
-                                    MediumPercent = Math.Max(0, Math.Min(300, current.MediumPercent)),
+                                    MediumPercent = Math.Max(0, Math.Min(400, current.MediumPercent)),
                                     Frequency = Math.Max(1, Math.Min(255, current.Frequency))
                                 }
                             };
@@ -615,7 +615,7 @@ namespace ApexSenseBridgeTray.Services
                             current.ClickPercent = ParseInt(value, 1, 100, 80);
                             break;
                         case "medium":
-                            current.MediumPercent = ParseInt(value, 0, 300, 100);
+                            current.MediumPercent = ParseInt(value, 0, 400, 100);
                             break;
                         case "vibration_boost":
                         case "vibration_gain":
@@ -647,7 +647,7 @@ namespace ApexSenseBridgeTray.Services
                                 {
                                     StartPercent = segmentStart,
                                     EndPercent = segmentEnd,
-                                    MediumPercent = Math.Max(0, Math.Min(300, segmentMedium)),
+                                    MediumPercent = Math.Max(0, Math.Min(400, segmentMedium)),
                                     Frequency = Math.Max(1, Math.Min(255, segmentFrequency))
                                 });
                                 if (segments.Count >= 16) break;
@@ -1405,3 +1405,4 @@ namespace ApexSenseBridgeTray.Services
         }
     }
 }
+

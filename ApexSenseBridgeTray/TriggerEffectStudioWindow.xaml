@@ -1,4 +1,4 @@
-<Window x:Class="ApexSenseBridgeTray.TriggerEffectStudioWindow"
+﻿<Window x:Class="ApexSenseBridgeTray.TriggerEffectStudioWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource Loc_TriggerStudioTitle}"
@@ -619,7 +619,7 @@
                                     <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioMedium}"
                                                Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
                                     <Slider x:Name="SliderMedium" Grid.Row="2" Grid.Column="1" Style="{StaticResource EffectSlider}"
-                                            Minimum="0" Maximum="300" TickFrequency="5" IsSnapToTickEnabled="True"
+                                            Minimum="0" Maximum="400" TickFrequency="5" IsSnapToTickEnabled="True"
                                             ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="TxtMediumValue" Grid.Row="2" Grid.Column="2" Text="100%"
                                                Style="{StaticResource StudioValueLabel}"/>
@@ -763,3 +763,4 @@
         </Grid>
     </Border>
 </Window>
+

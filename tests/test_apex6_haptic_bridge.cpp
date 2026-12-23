@@ -1672,6 +1672,24 @@ void testCustomTriggerMultipleVibrationBands() {
     const auto rejected = loadApex6TriggerProfiles(sixteenPath.string(), error);
     assert(rejected.empty());
     assert(error.find("maximum 16") != std::string::npos);
+
+    // Native-matched vibration level 4 needs medium 400% (raw drive 40, doubled
+    // Feedback baseline -> 80, equal to the native 130 Hz amplitude 10*8).
+    {
+        std::ofstream file(sixteenPath, std::ios::out | std::ios::trunc);
+        file << "[profile]\ngame=vodka.exe\nname=Level4\nside=rt\nmode=0x21\n"
+                "match=exact\nmask=128\npacked=0\nstart=10\nclick=100\n"
+                "medium=100\nfrequency=130\nburst=0\neffects=\n"
+                "vibration_segments=10:100:400:130\n";
+    }
+    error.clear();
+    const auto high = loadApex6TriggerProfiles(sixteenPath.string(), error);
+    assert(error.empty() && high.size() == 1);
+    assert(high.front().customization.vibrationBands.size() == 1);
+    assert(high.front().customization.vibrationBands[0].mediumDrive == 40.0);
+    const auto highEffect = makeApex6CustomTriggerProfileEffect(high.front());
+    assert(highEffect.custom.vibrationBands[0].mediumDrive == 80.0);
+    assert(settledPeak(highEffect, 180) >= 72);
     std::filesystem::remove(sixteenPath, ignored);
 }
 

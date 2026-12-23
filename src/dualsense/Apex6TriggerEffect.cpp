@@ -857,7 +857,7 @@ bool parseVibrationBandList(const std::string& value,
             if (!parseTriggerProfileUnsigned(parts[0], start) || start > 99 ||
                 !parseTriggerProfileUnsigned(parts[1], end) || end < 1 || end > 100 ||
                 start >= end ||
-                !parseTriggerProfileUnsigned(parts[2], medium) || medium > 300 ||
+                !parseTriggerProfileUnsigned(parts[2], medium) || medium > 400 ||
                 !parseTriggerProfileUnsigned(parts[3], frequency) ||
                 frequency < 1 || frequency > 255) {
                 error = "invalid vibration segment";
@@ -1030,7 +1030,7 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
             } else if (key == "click" || key == "end") {
                 current.customization.clickPercent = (std::clamp)(number, 1UL, 100UL);
             } else if (key == "medium") {
-                current.customization.mediumDrive = (std::clamp)(number, 0UL, 300UL) / 100.0 *
+                current.customization.mediumDrive = (std::clamp)(number, 0UL, 400UL) / 100.0 *
                                                     kApex6TriggerFeedbackKickdownMediumDrive;
             } else if (key == "burst") {
                 current.customization.clickDrive = (std::clamp)(number, 0UL, 200UL) / 100.0 *

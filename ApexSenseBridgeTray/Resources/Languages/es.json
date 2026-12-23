@@ -556,11 +556,11 @@
   "Loc_TriggerStudioPresets": "Presets",
 
 
-  "Loc_TriggerStudioPresetsHint": "Presets from Controller Test: drag a preset onto the trigger timeline or double-click it — it is added as vibration sections. The strength level sets the medium vibration. Each section keeps editable length (drag its edges or use Start/End), frequency and strength. Resistance and bow add four rising sections, pulsation adds one section at its pulse frequency, weapons and Snap add one short section with their own frequency and length.",
+  "Loc_TriggerStudioPresetsHint": "Controller-Test presets 1:1: Snap and weapons (pistol, shotgun, sniper, sword, blade, dagger, axe, club) add the “Выстрел” click effect with strength 64/82/100/100% by level at 60% (drag to move). Machine gun, rifle, SMG, LMG and tactile pulsation add 130 Hz vibration (10–100%, medium 100/200/300/400%); resistance adds 9 zones (85 Hz, 40–320%); bow adds a 10–70% ramp (up to 240% at 85 Hz) plus a Snap click at 70% with strength 91/100/100/100%. Drag onto the timeline or double-click.",
 
 
 
-  "Loc_TriggerStudioPresetChipHint": "Drag onto the timeline or double-click to add “{0}” as vibration.",
+  "Loc_TriggerStudioPresetChipHint": "Drag onto the timeline or double-click: “{0}” (1:1 like in Controller Test).",
 
 
 
@@ -571,7 +571,14 @@
 
 
 
-  "Loc_TriggerStudioPresetAddedVibration": "Preset “{0}” added: {1}–{2}%, {3}%, {4} Hz. Length and frequency are editable.",
+  "Loc_TriggerStudioPresetAddedVibration": "Preset “{0}” added: vibration/ramp mode 1:1 with Controller Test; sections stay editable and draggable.",
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedEffect": "Preset “{0}” added: “Выстрел” click at {1}%, strength {2}% (1:1 with Controller Test).",
 
 
 

@@ -1,4 +1,4 @@
-using ApexSenseBridgeTray.Common;
+﻿using ApexSenseBridgeTray.Common;
 using ApexSenseBridgeTray.Models;
 using ApexSenseBridgeTray.Services;
 using Microsoft.Win32;
@@ -32,47 +32,45 @@ namespace ApexSenseBridgeTray
         Resistance,
         Snap,
         Pulsation,
-        Bow,
-        Weapon
+        Bow
     }
 
-    // A preset chip in the Trigger Editor palette. Every preset expands into
-    // one or more editable vibration sections (start/end, medium, frequency):
-    // weapons and Snap are a single short section, resistance/bow are four
-    // rising sections, pulsation is one long pulsating section.
+    // A preset chip in the Trigger Editor palette. Mapping mirrors Controller
+    // Test exactly (VirtualDualSenseProtocol.NormalizeTriggerMode):
+    //   Snap/weapon presets -> click effect "Выстрел" (native Apex6ImpactShape)
+    //   machinegun/rifle/smg/lmg -> 130 Hz vibration (native 0x26)
+    //   resistance -> nine-zone Feedback ramp (native 0x21)
+    //   pulsation -> 130 Hz vibration; bow -> linear ramp + Snap (native 0x22)
     internal sealed class TriggerEditorPreset
     {
         public string Id;
         public string NameKey;
         public TriggerEditorPresetKind Kind;
-        public int LengthPercent = 8;
-        public int Frequency = 85;
-        public double MediumScale = 1.0;
         public bool IsWeapon;
     }
 
     internal static class TriggerEditorPresets
     {
-        // The four effect modes and twelve weapon presets from Controller Test,
-        // expressed as vibration sections with an editable length/frequency.
         public static readonly IReadOnlyList<TriggerEditorPreset> All = new[]
         {
-            new TriggerEditorPreset { Id = "mode:resistance", NameKey = "Loc_TriggerModeResistance", Kind = TriggerEditorPresetKind.Resistance, Frequency = 85 },
-            new TriggerEditorPreset { Id = "mode:snap", NameKey = "Loc_TriggerModeWeapon", Kind = TriggerEditorPresetKind.Snap, LengthPercent = 5, Frequency = 160 },
+            new TriggerEditorPreset { Id = "mode:resistance", NameKey = "Loc_TriggerModeResistance", Kind = TriggerEditorPresetKind.Resistance },
+            new TriggerEditorPreset { Id = "mode:snap", NameKey = "Loc_TriggerModeWeapon", Kind = TriggerEditorPresetKind.Snap },
             new TriggerEditorPreset { Id = "mode:pulsation", NameKey = "Loc_TriggerModeVibration", Kind = TriggerEditorPresetKind.Pulsation },
             new TriggerEditorPreset { Id = "mode:bow", NameKey = "Loc_TriggerModeBow", Kind = TriggerEditorPresetKind.Bow },
-            new TriggerEditorPreset { Id = "weapon:machinegun", NameKey = "Loc_TriggerPresetMachineGun", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 20, Frequency = 25, MediumScale = 0.90, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:rifle", NameKey = "Loc_TriggerPresetRifle", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 8, Frequency = 110, MediumScale = 1.0, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:smg", NameKey = "Loc_TriggerPresetSubmachineGun", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 14, Frequency = 45, MediumScale = 0.90, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:lmg", NameKey = "Loc_TriggerPresetLightMachineGun", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 24, Frequency = 20, MediumScale = 1.0, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:pistol", NameKey = "Loc_TriggerPresetPistol", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 5, Frequency = 140, MediumScale = 0.85, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:shotgun", NameKey = "Loc_TriggerPresetShotgun", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 10, Frequency = 70, MediumScale = 1.25, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:sniperrifle", NameKey = "Loc_TriggerPresetSniperRifle", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 8, Frequency = 170, MediumScale = 1.30, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:sword", NameKey = "Loc_TriggerPresetSword", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 10, Frequency = 90, MediumScale = 1.0, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:blade", NameKey = "Loc_TriggerPresetBlade", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 6, Frequency = 150, MediumScale = 0.90, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:dagger", NameKey = "Loc_TriggerPresetDagger", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 4, Frequency = 180, MediumScale = 0.80, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:axe", NameKey = "Loc_TriggerPresetAxe", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 8, Frequency = 65, MediumScale = 1.10, IsWeapon = true },
-            new TriggerEditorPreset { Id = "weapon:club", NameKey = "Loc_TriggerPresetClub", Kind = TriggerEditorPresetKind.Weapon, LengthPercent = 10, Frequency = 45, MediumScale = 1.15, IsWeapon = true }
+            // Controller Test normalises these four weapon names to its vibration mode (0x26).
+            new TriggerEditorPreset { Id = "weapon:machinegun", NameKey = "Loc_TriggerPresetMachineGun", Kind = TriggerEditorPresetKind.Pulsation, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:rifle", NameKey = "Loc_TriggerPresetRifle", Kind = TriggerEditorPresetKind.Pulsation, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:smg", NameKey = "Loc_TriggerPresetSubmachineGun", Kind = TriggerEditorPresetKind.Pulsation, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:lmg", NameKey = "Loc_TriggerPresetLightMachineGun", Kind = TriggerEditorPresetKind.Pulsation, IsWeapon = true },
+            // The other eight weapon names normalise to Controller Test's weapon (Snap) mode (0x25).
+            new TriggerEditorPreset { Id = "weapon:pistol", NameKey = "Loc_TriggerPresetPistol", Kind = TriggerEditorPresetKind.Snap, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:shotgun", NameKey = "Loc_TriggerPresetShotgun", Kind = TriggerEditorPresetKind.Snap, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:sniperrifle", NameKey = "Loc_TriggerPresetSniperRifle", Kind = TriggerEditorPresetKind.Snap, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:sword", NameKey = "Loc_TriggerPresetSword", Kind = TriggerEditorPresetKind.Snap, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:blade", NameKey = "Loc_TriggerPresetBlade", Kind = TriggerEditorPresetKind.Snap, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:dagger", NameKey = "Loc_TriggerPresetDagger", Kind = TriggerEditorPresetKind.Snap, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:axe", NameKey = "Loc_TriggerPresetAxe", Kind = TriggerEditorPresetKind.Snap, IsWeapon = true },
+            new TriggerEditorPreset { Id = "weapon:club", NameKey = "Loc_TriggerPresetClub", Kind = TriggerEditorPresetKind.Snap, IsWeapon = true }
         };
 
         public static TriggerEditorPreset Find(string id)
@@ -132,10 +130,15 @@ namespace ApexSenseBridgeTray
         private int timelineDragStartEnd;
         private bool timelineDragMoved;
         private const string TriggerPresetDataFormat = "ApexSenseBridge.TriggerEditorPreset";
-        private static readonly int[] PresetClickStrengthPercent = { 60, 85, 110, 150 };
-        private static readonly int[] PresetMediumPercent = { 50, 80, 110, 150 };
-        private static readonly int[] PresetPulseFrequency = { 30, 45, 60, 80 };
-        private static readonly int[] PresetBowFrequency = { 65, 85, 110, 140 };
+        // Controller Test raw levels are 2/4/6/8. Snap drive = burstDriveForForce(level*8):
+        // 70+57*(force-8)/40 -> 81,104,127,127 -> 64/82/100/100% of the 127 click drive.
+        private static readonly int[] PresetClickStrengthPercent = { 64, 82, 100, 100 };
+        // Bow snap force = min(8, level+3)*8 -> drives 116,127,127,127 -> 91/100/100/100%.
+        private static readonly int[] PresetBowSnapStrengthPercent = { 91, 100, 100, 100 };
+        private static readonly int[] PresetVibrationStrength = { 2, 4, 6, 8 };
+        // Feedback medium percent = raw/20*100. Native vibration amplitude = 10*level,
+        // so medium percent = 50*level -> 100/200/300/400% (slider now goes to 400%).
+        private static readonly int[] PresetVibrationMediumPercent = { 100, 200, 300, 400 };
         private Point? presetDragStart;
         private string presetDragId;
         private RecordedTriggerEffect selectedRecorded;
@@ -809,7 +812,7 @@ namespace ApexSenseBridgeTray
                         equivalent = profile.MediumPercent;
                     }
                     merged.MediumPercent = Math.Max(merged.MediumPercent,
-                        Clamp((int)Math.Round(equivalent), 0, 300));
+                        Clamp((int)Math.Round(equivalent), 0, 400));
                     merged.VibrationBoostPercent = Math.Max(merged.VibrationBoostPercent,
                         Clamp(profile.VibrationBoostPercent, 100, 1000));
                     if (entry.Effect.Mode == 0x26 || entry.Effect.Mode == 0x22)
@@ -1610,7 +1613,7 @@ namespace ApexSenseBridgeTray
                 {
                     StartPercent = Clamp(profile.StartPercent, 0, 99),
                     EndPercent = Clamp(profile.ClickPercent, 1, 100),
-                    MediumPercent = Clamp(profile.MediumPercent, 0, 300),
+                    MediumPercent = Clamp(profile.MediumPercent, 0, 400),
                     Frequency = Clamp(profile.Frequency, 1, 180)
                 });
             }
@@ -1680,7 +1683,7 @@ namespace ApexSenseBridgeTray
                 SliderEnd.Value = Clamp(segment.EndPercent, 1, 100);
                 if (SliderStart.Value >= SliderEnd.Value)
                     SliderStart.Value = Math.Max(0, SliderEnd.Value - 1);
-                SliderMedium.Value = Clamp(segment.MediumPercent, 0, 300);
+                SliderMedium.Value = Clamp(segment.MediumPercent, 0, 400);
                 SliderFrequency.Value = Clamp(segment.Frequency, 1, 180);
             }
             finally
@@ -1699,7 +1702,7 @@ namespace ApexSenseBridgeTray
             segment.EndPercent = Clamp((int)Math.Round(SliderEnd.Value), 1, 100);
             if (segment.StartPercent >= segment.EndPercent)
                 segment.StartPercent = Math.Max(0, segment.EndPercent - 1);
-            segment.MediumPercent = Clamp((int)Math.Round(SliderMedium.Value), 0, 300);
+            segment.MediumPercent = Clamp((int)Math.Round(SliderMedium.Value), 0, 400);
             segment.Frequency = Clamp((int)Math.Round(SliderFrequency.Value), 1, 180);
         }
 
@@ -2011,7 +2014,7 @@ namespace ApexSenseBridgeTray
             return Math.Max(minimum, Math.Min(maximum, value));
         }
 
-        // ---------- Trigger / weapon preset palette (Controller Test presets) ----------
+        // ---------- Trigger / weapon preset palette (1:1 Controller Test mapping) ----------
 
         private void InitializePresetPalette()
         {
@@ -2046,6 +2049,11 @@ namespace ApexSenseBridgeTray
             UpdatePresetChipAvailability();
         }
 
+        private bool CanUseSnapPresets
+        {
+            get { return SupportsVibrationSegments || IsWeaponEditor; }
+        }
+
         private void UpdatePresetChipAvailability()
         {
             if (PresetModesPanel == null || PresetWeaponsPanel == null) return;
@@ -2056,19 +2064,22 @@ namespace ApexSenseBridgeTray
                 {
                     var chip = child as Button;
                     if (chip == null) continue;
-                    var allowed = editable && SupportsVibrationSegments;
+                    var preset = TriggerEditorPresets.Find(chip.Tag as string);
+                    if (preset == null) continue;
+                    var allowed = editable && (preset.Kind == TriggerEditorPresetKind.Snap
+                        ? CanUseSnapPresets
+                        : SupportsVibrationSegments);
                     chip.IsEnabled = allowed;
                     chip.Opacity = allowed ? 1.0 : 0.45;
                 }
             }
             if (BtnPresets != null)
-                BtnPresets.IsEnabled = EditorEditable && !Busy && HasEditorSelection &&
-                                      SupportsVibrationSegments;
+                BtnPresets.IsEnabled = EditorEditable && !Busy && HasEditorSelection && CanUseSnapPresets;
         }
 
         private void OnPresetsClick(object sender, RoutedEventArgs e)
         {
-            if (Busy || !EditorEditable || !SupportsVibrationSegments) return;
+            if (Busy || !EditorEditable || !CanUseSnapPresets) return;
             UpdatePresetChipAvailability();
             PresetPopup.IsOpen = !PresetPopup.IsOpen;
         }
@@ -2127,7 +2138,7 @@ namespace ApexSenseBridgeTray
             get
             {
                 return EditorEditable && !Busy && !isLoading && HasEditorSelection &&
-                       !playbackRunning && SupportsVibrationSegments;
+                       !playbackRunning && CanUseSnapPresets;
             }
         }
 
@@ -2151,37 +2162,15 @@ namespace ApexSenseBridgeTray
             e.Handled = true;
         }
 
-        private int DefaultPresetBandStart(TriggerEditorPreset preset)
-        {
-            if (vibrationSegments.Count == 0)
-                return preset.Kind == TriggerEditorPresetKind.Bow ? 20 : 30;
-            var selected = vibrationSegments[Clamp(selectedVibrationSegmentIndex, 0,
-                vibrationSegments.Count - 1)];
-            var limit = preset.Kind == TriggerEditorPresetKind.Bow ? 75 : 90;
-            if (selected.EndPercent > 0 && selected.EndPercent <= limit && selected.EndPercent < 100)
-                return selected.EndPercent;
-            return preset.Kind == TriggerEditorPresetKind.Bow ? 20 : 30;
-        }
-
-        private int DefaultFixedPresetStart(int length)
-        {
-            if (length >= 100) return 0;
-            var maximumStart = 100 - length;
-            if (vibrationSegments.Count == 0) return Clamp(30, 0, maximumStart);
-            var selected = vibrationSegments[Clamp(selectedVibrationSegmentIndex, 0,
-                vibrationSegments.Count - 1)];
-            if (selected.EndPercent < 100 && selected.EndPercent + length <= 100)
-                return selected.EndPercent;
-            return Clamp(30, 0, maximumStart);
-        }
-
         private void AddTriggerPreset(string id, int? dropPercent)
         {
             if (!CanAddTriggerPreset) return;
             var preset = TriggerEditorPresets.Find(id);
             if (preset == null) return;
             var level = Clamp(CboPresetLevel.SelectedIndex, 0, 3);
-            var added = AddBandPreset(preset, level, dropPercent);
+            var added = preset.Kind == TriggerEditorPresetKind.Snap
+                ? AddSnapPresetClick(preset, level, dropPercent)
+                : AddModePreset(preset, level, dropPercent);
             if (added <= 0) return;
             editorDirty = true;
             PresetPopup.IsOpen = false;
@@ -2189,90 +2178,116 @@ namespace ApexSenseBridgeTray
             UpdateTriggerVisual();
         }
 
-        // Every preset becomes editable vibration sections: length = start..end,
-        // frequency = Hz, intensity = medium percent from the chosen level.
-        private int AddBandPreset(TriggerEditorPreset preset, int level, int? dropPercent)
+        private int DefaultSnapPosition()
         {
-            var capacity = 16 - vibrationSegments.Count;
-            if (capacity <= 0)
+            if (effectItems.Count == 0) return 60; // Controller Test weapon break: zone 6 end = 154/255 = 60.4%
+            return Clamp(effectItems.Max(item => item.PositionPercent) + 10, 1, 100);
+        }
+
+        // Controller Test weapon / Snap raw effect: 0x25 zones 2 & 6, strength 2/4/6/8.
+        // It starts the default Apex6ImpactShape (same as click character "Выстрел",
+        // id 1) with burstDriveForForce(level*8): drive 81/104/127/127 -> click
+        // strength 64/82/100/100%. This reproduces the test waveform 1:1.
+        private int AddSnapPresetClick(TriggerEditorPreset preset, int level, int? dropPercent)
+        {
+            if (effectItems.Count >= 8)
             {
-                SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioVibrationSegmentLimit"));
+                SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioEffectLimit"));
                 return 0;
             }
-            var medium = PresetMediumPercent[level];
+            var position = dropPercent.HasValue ? Clamp(dropPercent.Value, 1, 100) : DefaultSnapPosition();
+            var strength = PresetClickStrengthPercent[level];
+            effectItems.Add(new TriggerEffectItem
+            {
+                PositionPercent = position,
+                Shape = 1, // "Выстрел" = Apex6ImpactShape{}, identical to native Weapon burst
+                StrengthPercent = strength
+            });
+            effectItems = effectItems.OrderBy(item => item.PositionPercent)
+                .ThenBy(item => item.Shape).ToList();
+            BuildEffectRows();
+            SetEditorStatus(string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetAddedEffect"),
+                LocalizationManager.Get(preset.NameKey), position, strength));
+            return 1;
+        }
+
+        // Native Feedback/Vibration/Bow modes from Controller Test. Their drive
+        // curves are reproduced with editable vibration sections:
+        //  * vibration 0x26: 130 Hz, zones 1-9, amplitude 10*level -> medium 50*level%
+        //  * resistance 0x21: zones 1-9 ramping 1..level, amplitude 8*zoneStrength
+        //    -> medium 40*zoneStrength%; frequency 85 Hz
+        //  * bow 0x22: linear ramp over zones 1-7 (10.2%..70.6%) amplitude 6*level*draw
+        //    -> medium 30*level*draw%; plus Snap at the end with bow snap strength.
+        private int AddModePreset(TriggerEditorPreset preset, int level, int? dropPercent)
+        {
+            if (!SupportsVibrationSegments)
+            {
+                SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioPresetNeedsFeedback"));
+                return 0;
+            }
+            var strength = PresetVibrationStrength[level];
             var created = new List<TriggerVibrationSegment>();
             if (preset.Kind == TriggerEditorPresetKind.Pulsation)
             {
-                var start = dropPercent.HasValue
-                    ? Clamp(dropPercent.Value, 0, 99)
-                    : DefaultPresetBandStart(preset);
+                var start = dropPercent.HasValue ? Clamp(dropPercent.Value, 0, 99) : 10;
                 created.Add(new TriggerVibrationSegment
                 {
-                    StartPercent = Clamp(start, 0, 99),
+                    StartPercent = start,
                     EndPercent = 100,
-                    MediumPercent = medium,
-                    Frequency = PresetPulseFrequency[level]
+                    MediumPercent = PresetVibrationMediumPercent[level],
+                    Frequency = 130
                 });
             }
-            else if (preset.Kind == TriggerEditorPresetKind.Resistance ||
-                     preset.Kind == TriggerEditorPresetKind.Bow)
+            else if (preset.Kind == TriggerEditorPresetKind.Resistance)
             {
-                // Progressive resistance / bow draw: four rising sections with
-                // their own medium and frequency; the last one reaches 100%.
-                var start = dropPercent.HasValue
-                    ? Clamp(dropPercent.Value, 0, 99)
-                    : DefaultPresetBandStart(preset);
+                var start = dropPercent.HasValue ? Clamp(dropPercent.Value, 0, 99) : 10;
                 start = Clamp(start, 0, 99);
-                var count = Math.Min(capacity, 4);
-                for (var step = 0; step < count; ++step)
+                const int firstZone = 1, lastZone = 9, span = lastZone - firstZone;
+                for (var zone = firstZone; zone <= lastZone; ++zone)
                 {
-                    var sectionStart = (int)Math.Round(start + (100 - start) * (double)step / count);
-                    var sectionEnd = step == count - 1
+                    var sectionStart = (int)Math.Round(start + (100 - start) * (double)(zone - firstZone) / 9.0);
+                    var sectionEnd = zone == lastZone
                         ? 100
-                        : (int)Math.Round(start + (100 - start) * (double)(step + 1) / count);
+                        : (int)Math.Round(start + (100 - start) * (double)(zone - firstZone + 1) / 9.0);
                     if (sectionEnd <= sectionStart) sectionEnd = Math.Min(100, sectionStart + 1);
                     if (sectionStart >= 100) { sectionStart = 99; sectionEnd = 100; }
-                    var factor = 0.40 + 0.60 * (step + 1) / count;
+                    var zoneStrength = 1 + ((strength - 1) * (zone - firstZone) + span / 2) / span;
                     created.Add(new TriggerVibrationSegment
                     {
                         StartPercent = sectionStart,
                         EndPercent = sectionEnd,
-                        MediumPercent = Clamp((int)Math.Round(medium * factor / 5.0) * 5, 0, 300),
-                        Frequency = preset.Kind == TriggerEditorPresetKind.Bow
-                            ? PresetBowFrequency[Math.Min(step, PresetBowFrequency.Length - 1)]
-                            : 85
+                        MediumPercent = Clamp(40 * zoneStrength, 0, 400),
+                        Frequency = 85
                     });
                 }
             }
-            else
+            else // Bow: Controller Test zones 1..7 -> 26..180 (~10.2%..70.6%), linear draw ramp.
             {
-                // Snap and weapon presets: one short section with the weapon's
-                // own default length and carrier frequency; both stay editable
-                // on the timeline (drag edges) and in the frequency slider.
-                var length = Clamp(preset.LengthPercent, 1, 99);
-                var start = dropPercent.HasValue
-                    ? Clamp(dropPercent.Value, 0, 100 - length)
-                    : DefaultFixedPresetStart(length);
-                start = Clamp(start, 0, 100 - length);
-                var end = Math.Min(100, start + length);
-                var scaledMedium = Clamp((int)Math.Round(medium * preset.MediumScale / 5.0) * 5, 0, 300);
-                created.Add(new TriggerVibrationSegment
+                var start = dropPercent.HasValue ? Clamp(dropPercent.Value, 0, 40) : 10;
+                var end = start + 60;
+                const int steps = 8;
+                for (var step = 0; step < steps; ++step)
                 {
-                    StartPercent = start,
-                    EndPercent = end,
-                    MediumPercent = scaledMedium,
-                    Frequency = Clamp(preset.Frequency, 1, 180)
-                });
+                    var sectionStart = start + (int)Math.Round(60.0 * step / steps);
+                    var sectionEnd = step == steps - 1 ? end : start + (int)Math.Round(60.0 * (step + 1) / steps);
+                    if (sectionEnd <= sectionStart) sectionEnd = Math.Min(100, sectionStart + 1);
+                    var midpoint = (sectionStart + sectionEnd) / 2.0;
+                    var draw = ClampDouble((midpoint - start) / 60.0, 0.0, 1.0);
+                    created.Add(new TriggerVibrationSegment
+                    {
+                        StartPercent = sectionStart,
+                        EndPercent = sectionEnd,
+                        MediumPercent = Clamp((int)Math.Round(30.0 * strength * draw), 0, 400),
+                        Frequency = 85
+                    });
+                }
             }
             if (created.Count == 0) return 0;
-            // A preset dropped onto the timeline must actually be heard there:
-            // trim/split existing sections that overlap its range, then add the
-            // preset sections on top. (Manual "+ Участок" still allows overlaps
-            // and the engine plays the stronger one.)
+            // The preset replaces overlapping old sections in its range, so the
+            // native-equivalent pattern is actually heard; keep at most 16 total.
             var surviving = TrimSegmentsForPreset(vibrationSegments, created);
             var remaining = Math.Max(0, 16 - created.Count);
-            if (surviving.Count > remaining)
-                surviving = surviving.Take(remaining).ToList();
+            if (surviving.Count > remaining) surviving = surviving.Take(remaining).ToList();
             vibrationSegments = surviving;
             vibrationSegments.AddRange(created);
             vibrationSegments = vibrationSegments
@@ -2283,6 +2298,18 @@ namespace ApexSenseBridgeTray
             RebuildVibrationSegmentSelector();
             LoadSelectedVibrationSegmentIntoSliders();
             UpdateVibrationSegmentButtons();
+            if (preset.Kind == TriggerEditorPresetKind.Bow && effectItems.Count < 8)
+            {
+                // Native bow snap at zone 7 end (~70.6%) with bow snap strength min(8,level+3).
+                effectItems.Add(new TriggerEffectItem
+                {
+                    PositionPercent = 70,
+                    Shape = 1, // concrete time-point of the bow release: same native impact click
+                    StrengthPercent = PresetBowSnapStrengthPercent[level]
+                });
+                effectItems = effectItems.OrderBy(item => item.PositionPercent).ToList();
+                BuildEffectRows();
+            }
             if (created.Count == 1)
             {
                 var item = created[0];
@@ -2309,8 +2336,6 @@ namespace ApexSenseBridgeTray
                 var next = new List<TriggerVibrationSegment>();
                 foreach (var segment in remaining)
                 {
-                    // Adjacent sections (one ends where the next begins) do not
-                    // overlap and stay untouched.
                     if (segment.EndPercent <= added.StartPercent ||
                         segment.StartPercent >= added.EndPercent)
                     {
@@ -2362,7 +2387,7 @@ namespace ApexSenseBridgeTray
                 SliderEnd.Value = weapon ? 100 : Clamp(profile.ClickPercent, 1, 100);
                 if (SliderStart.Value >= SliderEnd.Value)
                     SliderStart.Value = Math.Max(0, SliderEnd.Value - 1);
-                SliderMedium.Value = weapon ? 0 : Clamp(profile.MediumPercent, 0, 300);
+                SliderMedium.Value = weapon ? 0 : Clamp(profile.MediumPercent, 0, 400);
                 SliderVibrationBoost.Value = Clamp(profile.VibrationBoostPercent, 100, 1000);
                 SliderFrequency.Value = weapon ? 85 : Clamp(profile.Frequency, 1, 180);
                 InitializeVibrationSegments(profile);
@@ -2671,7 +2696,7 @@ namespace ApexSenseBridgeTray
                 var first = vibrationSegments[0];
                 profile.StartPercent = Clamp(first.StartPercent, 0, 99);
                 profile.ClickPercent = Clamp(first.EndPercent, 1, 100);
-                profile.MediumPercent = Clamp(first.MediumPercent, 0, 300);
+                profile.MediumPercent = Clamp(first.MediumPercent, 0, 400);
                 profile.Frequency = Clamp(first.Frequency, 1, 180);
                 profile.VibrationSegments = vibrationSegments
                     .Select(segment => segment.Clone()).ToList();
@@ -2681,7 +2706,7 @@ namespace ApexSenseBridgeTray
             profile.ClickPercent = Clamp((int)Math.Round(SliderEnd.Value), 1, 100);
             if (profile.StartPercent >= profile.ClickPercent)
                 profile.StartPercent = Math.Max(0, profile.ClickPercent - 1);
-            profile.MediumPercent = Clamp((int)Math.Round(SliderMedium.Value), 0, 300);
+            profile.MediumPercent = Clamp((int)Math.Round(SliderMedium.Value), 0, 400);
             profile.Frequency = Clamp((int)Math.Round(SliderFrequency.Value), 1, 180);
             profile.VibrationSegments = new List<TriggerVibrationSegment>();
         }
@@ -3472,3 +3497,4 @@ namespace ApexSenseBridgeTray
         }
     }
 }
+
