@@ -138,7 +138,11 @@ remains 1.2.4. Full notes are in [`RELEASE_NOTES_1.2.5.md`](RELEASE_NOTES_1.2.5.
   or no override remains, the bridge restores the original Space Station
   lighting (Gradient, Streaming, Breathing, etc.) instead of keeping the last
   game color. With **RGB по умолчанию** off, that Space Station mode is the
-  baseline outside a per-game color. The default color can be turned off.
+  baseline outside a per-game color. While no game is running, background
+  lightbar reports (for example Steam's default blue when the virtual
+  DualSense appears) are ignored, so turning the bridge on without a game
+  keeps the Space Station lighting (or the configured default). The default
+  color can be turned off.
 - **Learned files Delete button.** Ticking learned-file checkboxes now enables
   **Удалить** immediately (previously the button could stay disabled after the
   row-click/detail change).
@@ -770,7 +774,10 @@ pick up a per-game color when the game starts and apply changed colors without
 restart, and on game exit restore the original Space Station lighting mode
 instead of leaving the last game color. Outside a bridge the helper applies
 the per-game color while its game runs and restores the Space Station mode
-after it exits. The APEX 6 Pro keeps what is
+after it exits. While the live snapshot reports that no game is running,
+background lightbar feedback (such as Steam's default blue LED write when the
+virtual DualSense appears) is ignored, so enabling a bridge without a game
+does not replace Space Station lighting or the default color. The APEX 6 Pro keeps what is
 written to its lighting setting after a power cycle, so the bridge first saves
 your Space Station lighting in
 `%LOCALAPPDATA%\ApexSenseBridge\apex6_led_backup.bin`, coalesces color changes
