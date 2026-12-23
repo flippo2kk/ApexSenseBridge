@@ -1127,9 +1127,9 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
                 static_cast<unsigned>(std::abs(int(output[index].rightGrip))));
         }
         const auto scaledLeftTrigger = scaleApex6ActuatorStrength(
-            leftTrigger[index], triggerStrength, kApex6TriggerNativeMaximumDrive);
+            leftTrigger[index], triggerStrength, kApex6TriggerMaximumDrive);
         const auto scaledRightTrigger = scaleApex6ActuatorStrength(
-            rightTrigger[index], triggerStrength, kApex6TriggerNativeMaximumDrive);
+            rightTrigger[index], triggerStrength, kApex6TriggerMaximumDrive);
         leftTrigger[index] = limitApex6TriggerSample(scaledLeftTrigger, triggerCeilingPercent_);
         rightTrigger[index] = limitApex6TriggerSample(scaledRightTrigger, triggerCeilingPercent_);
         if (leftTrigger[index] != scaledLeftTrigger) ++triggerLimited;

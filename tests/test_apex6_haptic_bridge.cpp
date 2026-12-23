@@ -16,6 +16,7 @@
 #include <cassert>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <cstdlib>
 #include <deque>
@@ -1224,8 +1225,8 @@ void testCustomTriggerProfileKickdown() {
     assert(profile.customization.startPercent == 50.0);
     assert(profile.customization.clickPercent == 90.0);
     assert(profile.customization.mediumDrive == 15.0);
-    assert(profile.customization.clickDrive > 90.0 &&
-           profile.customization.clickDrive < 100.0);
+    assert(profile.customization.clickDrive > 40.0 &&
+           profile.customization.clickDrive < 55.0);
     assert(profile.customization.shape == 3);
     assert(profile.customization.frequency == 120.0);
     assert(profile.customization.vibrationBoost == 4.0);
@@ -1249,8 +1250,31 @@ void testCustomTriggerProfileKickdown() {
         burstPeak = (std::max)(burstPeak, peak(player.next(230)));
     }
     assert(player.state.burstsStarted == 1);
-    assert(burstPeak >= 70);
+    assert(burstPeak >= 30);
     for (unsigned frame = 0; frame < 8; ++frame) assert(peak(player.next(255)) == 0);
+
+    // "Сила, %" of a click spans 0..200% -> 0..127 drive. 100% is half drive
+    // and 200% reaches the actuator ceiling; previously 100% was already at
+    // the 127 clamp, so setting 200% changed nothing.
+    const auto clickPeakAtDrive = [&](double drive) {
+        auto candidate = profile;
+        candidate.customization.clickDrive = drive;
+        candidate.customization.vibrationBoost = 1.0;
+        const auto effect = makeApex6CustomTriggerProfileEffect(candidate);
+        Player burstPlayer{effect};
+        for (int position = 0; position <= 229; ++position) (void)burstPlayer.next(position);
+        int peakValue = 0;
+        const unsigned framesForClick = apex6ImpactFrames(apex6KickdownClickShapeForId(3));
+        for (unsigned frame = 0; frame < framesForClick; ++frame) {
+            peakValue = (std::max)(peakValue, peak(burstPlayer.next(230)));
+        }
+        return peakValue;
+    };
+    const int clickAt100 = clickPeakAtDrive(63.5);
+    const int clickAt200 = clickPeakAtDrive(127.0);
+    assert(clickAt100 >= 50 && clickAt100 <= 70);
+    assert(clickAt200 >= 120 && clickAt200 <= 127);
+    assert(clickAt200 > clickAt100 + 40);
 
     // "Vibration boost" is a plain multiplier; Feedback doubles its medium
     // baseline (medium 150 -> 30) so 400% reaches the native ceiling (120 raw,
@@ -1259,7 +1283,7 @@ void testCustomTriggerProfileKickdown() {
     const auto boosted = makeApex6CustomTriggerProfileEffect(profile);
     assert(boosted.type == Apex6TriggerType::Feedback && boosted.custom.enabled);
     assert(boosted.custom.mediumDrive == 120.0);
-    assert(boosted.custom.clickDrive > 300.0);
+    assert(boosted.custom.clickDrive > 150.0);
     assert(settledPeak(boosted, 120) == 0);
     assert(settledPeak(boosted, 130) >= 88 && settledPeak(boosted, 130) <= 96);
     assert(settledPeak(boosted, 225) >= 88 && settledPeak(boosted, 225) <= 96);
@@ -1489,7 +1513,7 @@ void testCustomTriggerProfileKickdown() {
     assert(shotgun.custom.mediumDrive == 0.0);
     assert(shotgun.custom.effects.size() == 1);
     assert(shotgun.custom.effects[0].positionPercent == 30.0);
-    assert(shotgun.custom.effects[0].drive > 120.0);
+    assert(shotgun.custom.effects[0].drive > 60.0);
     assert(settledPeak(shotgun, 100) == 0);
     assert(settledPeak(shotgun, 150) == 0);
     Player shotPlayer{shotgun};
@@ -1574,11 +1598,11 @@ void testCustomTriggerMultiEffectProfile() {
     assert(profile.customization.effects.size() == 2);
     assert(profile.customization.effects[0].positionPercent == 40.0);
     assert(profile.customization.effects[0].shape == 0);
-    assert(profile.customization.effects[0].drive == 127.0);
+    assert(profile.customization.effects[0].drive == 63.5);
     assert(profile.customization.effects[1].positionPercent == 70.0);
     assert(profile.customization.effects[1].shape == 5);
-    assert(profile.customization.effects[1].drive > 60.0 &&
-           profile.customization.effects[1].drive < 67.0);
+    assert(profile.customization.effects[1].drive > 30.0 &&
+           profile.customization.effects[1].drive < 34.0);
 
     // A match=any profile replaces Feedback on either trigger, regardless of
     // the game's original mask and packed strengths.
@@ -1611,14 +1635,14 @@ void testCustomTriggerMultiEffectProfile() {
         firstPeak = (std::max)(firstPeak, peak(player.next(102)));
     }
     assert(player.state.burstsStarted == 1);
-    assert(firstPeak >= 80);
+    assert(firstPeak >= 50);
     for (int position = 103; position < 179; ++position) (void)player.next(position);
     int secondPeak = 0;
     for (unsigned frame = 0; frame < 8; ++frame) {
         secondPeak = (std::max)(secondPeak, peak(player.next(179)));
     }
     assert(player.state.burstsStarted == 2);
-    assert(secondPeak >= 25 && secondPeak < firstPeak);
+    assert(secondPeak >= 20 && secondPeak < firstPeak);
     // The old single-click threshold (90%) must not add a third burst.
     for (int position = 180; position <= 255; ++position) (void)player.next(position);
     assert(player.state.burstsStarted == 2);
@@ -2019,7 +2043,7 @@ void testStrength(unsigned strength, double threshold, int pcmAmplitude = 30000,
     else assert(maximumGrip == int(scaleApex6GripPcm(
         static_cast<std::int16_t>(pcmAmplitude), strength, gain)));
     if (strength == 0) assert(maximumTrigger == 0);
-    else assert(maximumTrigger > 0 && maximumTrigger <= int((std::min)(strength, 100U)));
+    else assert(maximumTrigger > 0 && maximumTrigger <= 127);
     const auto stats = bridge.stats();
     if (strength == 0) assert(stats.waveformActiveRendered == 0);
     else assert(stats.waveformActiveRendered > 0);

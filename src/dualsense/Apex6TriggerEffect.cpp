@@ -19,6 +19,11 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr std::uint8_t kMaximumDrive = kApex6TriggerMaximumDrive;
 constexpr std::uint8_t kNativeDrive = kApex6TriggerNativeMaximumDrive;
+// The old click mapping reached the 127 actuator limit already at 100%
+// ("strength 200%" was indistinguishable from 100%). Map 0..200% linearly to
+// 0..127 instead: 100% is half drive, 200% reaches the actuator ceiling.
+constexpr double kClickDrivePerStrengthPercent =
+    kApex6TriggerFeedbackKickdownBurstDrive * 0.5;
 constexpr unsigned kMaximumBurstDrive = 255;
 constexpr unsigned kZoneCount = 10;
 constexpr double kZonesPerPosition = 10.0 / 256.0;
@@ -764,7 +769,7 @@ bool parseTriggerEffectList(const std::string& value,
             effect.positionPercent = (std::clamp)(position, 1UL, 100UL);
             effect.shape = *shape;
             effect.drive = (std::clamp)(strength, 0UL, 200UL) / 100.0 *
-                           kApex6TriggerFeedbackKickdownBurstDrive;
+                           kClickDrivePerStrengthPercent;
             effects.push_back(effect);
         }
         if (separator == std::string::npos) break;
@@ -923,7 +928,7 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
                                                     kApex6TriggerFeedbackKickdownMediumDrive;
             } else if (key == "burst") {
                 current.customization.clickDrive = (std::clamp)(number, 0UL, 200UL) / 100.0 *
-                                                   kApex6TriggerFeedbackKickdownBurstDrive;
+                                                   kClickDrivePerStrengthPercent;
             } else {
                 current.customization.frequency = (std::clamp)(number, 1UL, 255UL);
             }

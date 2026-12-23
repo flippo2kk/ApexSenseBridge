@@ -771,6 +771,15 @@ part of upstream 1.2.0.
     bridge for preview reconnects the physical controller immediately, even
     though the Studio window is in the foreground. Check `tray_detection.log`
     for `[TriggerStudio] Playback started: ... tuningGame=... strength=...`.
+    **Changing «Сила, %» to 200% or per-game trigger strength to 200% did not
+    make the click stronger.** The click strength used to reach the 127
+    actuator clamp already at 100%, so 200% was indistinguishable. Effect
+    «Сила, %» now maps 0–200% linearly to 0–127 (100% ≈ 64, 200% = 127), so
+    compare 100% vs 200%; at 200% the click is at the hardware maximum and
+    cannot go louder. Per-game trigger strength >100% now boosts the continuous
+    band towards 127 instead of stopping at 96: for GTA 6 GAS (medium 85%,
+    boost 150%) it gives ~25.5 at 100% and ~51 at 200%; a click already at 127
+    stays at 127.
     **Resistance or braking feels much weaker than weapon shots.** Custom
     profiles have a per-profile **«Усиление вибрации» / Vibration boost**
     slider (100–1000%, default 100%). It is a multiplier for medium vibration
