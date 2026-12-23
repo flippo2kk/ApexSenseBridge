@@ -773,15 +773,17 @@ part of upstream 1.2.0.
     for `[TriggerStudio] Playback started: ... tuningGame=... strength=...`.
     **Resistance or braking feels much weaker than weapon shots.** Custom
     profiles have a per-profile **«Усиление вибрации» / Vibration boost**
-    slider (100–1000%, default 100%). It is level-mapped: 100% is unchanged,
-    1000% drives nonzero band/click drives to the actuator ceiling (96), and
-    intermediate values move smoothly towards it. With medium 35% + 11 Hz +
-    1000%, the band now reaches 96 (previously 35) — 2.7× stronger at trigger
-    strength 100%. Use 800–1000% with low medium/frequency, 300–500% for a
-    moderate lift; zero stays zero and weapon bursts already at the ceiling
-    are unchanged. Preview uses the value immediately; for the game, save the
-    profile and restart the bridge to reload profiles. `vibration_boost=` is
-    stored in `trigger_profiles.ini`.
+    slider (100–1000%, default 100%). It is a multiplier for medium vibration
+    and clicks (100% as configured, 1000% = ×10); the Feedback medium baseline
+    is doubled, so medium 35% + 1000% gives 70/96 and medium 80% reaches 96/96
+    — the Medium slider remains a real strength control. A pure sine below
+    85 Hz is too slow for the trigger actuator and feels weak: for custom
+    Feedback/Bow below 85 Hz the engine now outputs the 85 Hz carrier
+    amplitude-modulated at the selected rate, so 11 Hz is 11 strong pulses per
+    second (lower frequency = slower pulsing, not weaker). ≥85 Hz keeps the
+    plain sine; native Vibration/Rhythm are unchanged. Preview uses the value
+    immediately; for the game, save the profile and restart the bridge.
+    `vibration_boost=` is stored in `trigger_profiles.ini`.
     **Vibration stops when the trigger is pressed all the way (end at 100%).**
     Fixed in 1.2.5: the band's upper bound at 100% now includes the fully
     pressed position (255) for Feedback and Bow draw; an explicit end below

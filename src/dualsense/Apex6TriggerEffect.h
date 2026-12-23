@@ -228,6 +228,9 @@ struct Apex6TriggerEffect {
 
 struct Apex6TriggerRenderState {
     double phase = 0.0;
+    // Second phase for the 85 Hz carrier used by low-frequency continuous
+    // bands (amplitude-modulated at the selected frequency).
+    double carrierPhase = 0.0;
     double amplitude = 0.0;
     Apex6ImpactShape burstShape{};
     std::uint64_t burstsStarted = 0;
@@ -250,6 +253,7 @@ struct Apex6TriggerRenderState {
         const Apex6TriggerRenderState kept = *this;
         *this = {};
         phase = kept.phase;
+        carrierPhase = kept.carrierPhase;
         amplitude = kept.amplitude;
         hasAmplitude = kept.hasAmplitude && kept.amplitude > 0.0;
         burstShape = kept.burstShape;

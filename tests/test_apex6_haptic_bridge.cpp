@@ -1252,22 +1252,24 @@ void testCustomTriggerProfileKickdown() {
     assert(burstPeak >= 70);
     for (unsigned frame = 0; frame < 8; ++frame) assert(peak(player.next(255)) == 0);
 
-    // "Vibration boost" is level-mapped: 400% moves the continuous band a third
-    // of the way to the native ceiling (medium 150 -> 15 becomes 42), while a
-    // click drive already at the ceiling stays there. The raw legacy helper
-    // above intentionally keeps the unboosted customization.
+    // "Vibration boost" is a plain multiplier; Feedback doubles its medium
+    // baseline (medium 150 -> 30) so 400% reaches the native ceiling (120 raw,
+    // clamped to 96). Click drive grows multiplicatively as well but is
+    // already clamped by the actuator ceiling.
     const auto boosted = makeApex6CustomTriggerProfileEffect(profile);
     assert(boosted.type == Apex6TriggerType::Feedback && boosted.custom.enabled);
-    assert(boosted.custom.mediumDrive == 42.0);
-    assert(boosted.custom.clickDrive > 94.0);
+    assert(boosted.custom.mediumDrive == 120.0);
+    assert(boosted.custom.clickDrive > 300.0);
     assert(settledPeak(boosted, 120) == 0);
-    assert(settledPeak(boosted, 130) >= 38 && settledPeak(boosted, 130) <= 46);
-    assert(settledPeak(boosted, 225) >= 38 && settledPeak(boosted, 225) <= 46);
+    assert(settledPeak(boosted, 130) >= 88 && settledPeak(boosted, 130) <= 96);
+    assert(settledPeak(boosted, 225) >= 88 && settledPeak(boosted, 225) <= 96);
     assert(settledPeak(boosted, 235) == 0);
 
-    // The reported weak case: medium 35% (raw 3.5) and frequency 11 Hz at
-    // boost 1000% must reach the native actuator ceiling instead of staying
-    // at ~35/255. The slow 11 Hz sine needs a longer window than 12 ms.
+    // The reported weak case: medium 35% and frequency 11 Hz at boost 1000%.
+    // Feedback doubles medium baseline (3.5 -> 7); boost x10 gives 70 (was 35).
+    // The low frequency is rendered as 85 Hz carrier pulses, so 11 Hz keeps
+    // full carrier strength instead of fading with a slow sine. Medium 80%
+    // still gives a stronger 96/96, preserving the medium slider's control.
     Apex6TriggerCustomProfile low{};
     low.mode = 0x21;
     low.customization.startPercent = 54.0;
@@ -1278,13 +1280,24 @@ void testCustomTriggerProfileKickdown() {
     low.customization.effectsSpecified = true;
     const auto lowBoosted = makeApex6CustomTriggerProfileEffect(low);
     assert(lowBoosted.type == Apex6TriggerType::Feedback && lowBoosted.custom.enabled);
-    assert(lowBoosted.custom.mediumDrive == 96.0);
+    assert(lowBoosted.custom.mediumDrive == 70.0);
     Player lowPlayer{lowBoosted};
     int lowPeak = 0;
     for (int frame = 0; frame < 200; ++frame) {
         lowPeak = (std::max)(lowPeak, peak(lowPlayer.next(180)));
     }
-    assert(lowPeak >= 90);
+    assert(lowPeak >= 60);
+
+    auto louder = low;
+    louder.customization.mediumDrive = 8.0; // 80% medium
+    const auto louderEff = makeApex6CustomTriggerProfileEffect(louder);
+    assert(louderEff.custom.mediumDrive == 160.0); // clamped to 96 in the renderer
+    Player louderPlayer{louderEff};
+    int louderPeak = 0;
+    for (int frame = 0; frame < 200; ++frame) {
+        louderPeak = (std::max)(louderPeak, peak(louderPlayer.next(180)));
+    }
+    assert(louderPeak >= 88 && louderPeak > lowPeak);
 
     // Shape ids map to distinct click characters.
     assert(apex6ImpactBodySamples(apex6KickdownClickShapeForId(2)) <
@@ -1359,7 +1372,7 @@ void testCustomTriggerProfileKickdown() {
     boostedVibrationProfile.customization.vibrationBoost = 4.0;
     const auto boostedVibration = makeApex6CustomTriggerProfileEffect(boostedVibrationProfile);
     assert(boostedVibration.type == Apex6TriggerType::Vibration);
-    assert(boostedVibration.zoneStrengths[3] == 4 && boostedVibration.zoneStrengths[7] == 4);
+    assert(boostedVibration.zoneStrengths[3] == 8 && boostedVibration.zoneStrengths[7] == 8);
     assert(settledPeak(boostedVibration, 100) > settledPeak(vibration, 100));
 
     // A recorded Rhythm effect keeps its pulse train when edited.
@@ -1433,8 +1446,8 @@ void testCustomTriggerProfileKickdown() {
     boostedBowProfile.customization.vibrationBoost = 4.0;
     const auto boostedBow = makeApex6CustomTriggerProfileEffect(boostedBowProfile);
     assert(boostedBow.type == Apex6TriggerType::Bow && boostedBow.custom.enabled);
-    assert(boostedBow.custom.mediumDrive == 24.0);
-    assert(settledPeak(boostedBow, 100) >= 10 && settledPeak(boostedBow, 100) > settledPeak(bow, 100));
+    assert(boostedBow.custom.mediumDrive == 48.0);
+    assert(settledPeak(boostedBow, 100) >= 20 && settledPeak(boostedBow, 100) > settledPeak(bow, 100));
     Player bowPlayer{bow};
     for (int position = 0; position <= 127; ++position) (void)bowPlayer.next(position);
     assert(bowPlayer.state.burstsStarted == 0);
@@ -1502,8 +1515,8 @@ void testCustomTriggerBandAtFullPress() {
     assert(band.type == Apex6TriggerType::Feedback && band.custom.enabled);
     const int nearFull = settledPeak(band, 250);
     const int atFull = settledPeak(band, 255);
-    assert(nearFull >= 20 && nearFull <= 28);
-    assert(atFull >= 20 && atFull <= 28);
+    assert(nearFull >= 42 && nearFull <= 54);
+    assert(atFull >= 42 && atFull <= 54);
     assert(atFull * 10 >= nearFull * 8);
     assert(settledPeak(band, 5) == 0);
 

@@ -545,7 +545,7 @@
   "Loc_TriggerStudioBurst": "Click strength, %",
   "Loc_TriggerStudioFrequency": "Vibration frequency, Hz",
 "Loc_TriggerStudioVibrationBoost": "Vibration boost",
-  "Loc_TriggerStudioVibrationBoostHint": "Vibration boost: 100% is unchanged, 1000% drives the band and clicks to the actuator ceiling, and intermediate values move smoothly towards it. Useful with low medium vibration or frequency; bursts are already at the ceiling.",
+  "Loc_TriggerStudioVibrationBoostHint": "Boost is a multiplier for medium vibration and clicks: 100% as configured, 1000% = x10. Frequencies below 85 Hz are rendered as 85 Hz carrier pulses: lower frequency pulses slower, not quieter.",
   "Loc_TriggerStudioShape": "Click character",
   "Loc_TriggerStudioShape0": "Button (tick + thock)",
   "Loc_TriggerStudioShape1": "Shot",

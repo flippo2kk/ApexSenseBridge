@@ -171,6 +171,25 @@ std::int8_t sample(double& phase, double frequency, double amplitude) noexcept {
         value, -kMaximumDrive, kMaximumDrive));
 }
 
+// A pure sine below the trigger actuator's usable range (for example 11 Hz)
+// moves too slowly to be felt strongly. Render low "vibration frequency"
+// instead as amplitude modulation of the 85 Hz carrier: the trigger still
+// receives full-strength carrier pulses at the selected rate (slower frequency
+// = slower pulsing, not weaker vibration). At >= 85 Hz the plain sine is kept.
+std::int8_t carrierModulatedSample(double& phase, double& carrierPhase,
+                                    double frequency, double carrierFrequency,
+                                    double amplitude) noexcept {
+    const double modulation = 0.5 - 0.5 * std::cos(phase * 2.0 * kPi);
+    const auto value = static_cast<std::int32_t>(std::lround(
+        std::sin(carrierPhase * 2.0 * kPi) * amplitude * modulation));
+    phase += frequency / 1000.0;
+    phase -= std::floor(phase);
+    carrierPhase += carrierFrequency / 1000.0;
+    carrierPhase -= std::floor(carrierPhase);
+    return static_cast<std::int8_t>(std::clamp<std::int32_t>(
+        value, -kMaximumDrive, kMaximumDrive));
+}
+
 std::int8_t burstSample(Apex6TriggerRenderState& state) noexcept {
     const auto& shape = state.burstShape;
     const unsigned index = state.burstElapsed;
@@ -471,37 +490,27 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
         effect.custom.enabled = false;
         return effect;
     }
-    // Vibration boost 100..1000%: 100% leaves the profile unchanged and 1000%
-    // drives every nonzero band/click to its actuator ceiling, with intermediate
-    // values moving smoothly towards it. This is deliberately level-mapped
-    // rather than a plain multiplier: a low medium (35%) and low frequency must
-    // still be able to reach full drive at high boost. Drives already at or
-    // above the ceiling (weapon bursts) stay as authored. mediumTarget is the
-    // raw medium drive that means 100% for the mode (Bow/Rhythm quantise it to
-    // levels 1..8, Feedback uses the native trigger drive directly).
-    constexpr double kMediumLevelMaximumDrive =
-        kApex6TriggerFeedbackKickdownMediumDrive * 3.0;
-    const auto applyVibrationBoost = [](Apex6KickdownCustomization custom,
-                                        double mediumTarget) {
+    // Vibration boost is a plain multiplicative gain (100% = unchanged,
+    // 1000% = x10) over the profile's medium band and click drives. Keeping it
+    // multiplicative preserves the "Medium vibration" slider as a real strength
+    // control even at high boost; the Feedback medium baseline is doubled
+    // below so 35% + 1000% is already strong (70/96), while 80% reaches 96/96.
+    // Low frequencies are handled separately in the renderer by an 85 Hz
+    // carrier, so lowering the frequency no longer weakens the vibration.
+    const auto applyVibrationBoost = [](Apex6KickdownCustomization custom) {
         const double boost = (std::clamp)(custom.vibrationBoost, 1.0, 10.0);
         if (boost <= 1.0) return custom;
-        const double progress = (std::clamp)((boost - 1.0) / 9.0, 0.0, 1.0);
-        const auto lift = [progress](double drive, double target) {
-            const double base = (std::max)(0.0, drive);
-            if (base <= 0.0 || base >= target) return base;
-            return base + (target - base) * progress;
-        };
-        custom.mediumDrive = lift(custom.mediumDrive, mediumTarget);
-        custom.clickDrive = lift(custom.clickDrive, kNativeDrive);
+        custom.mediumDrive = (std::max)(0.0, custom.mediumDrive) * boost;
+        custom.clickDrive = (std::max)(0.0, custom.clickDrive) * boost;
         for (auto& effect : custom.effects) {
-            effect.drive = lift(effect.drive, kNativeDrive);
+            effect.drive = (std::max)(0.0, effect.drive) * boost;
         }
         return custom;
     };
     if (profile.mode == 0x25) {
         // A recorded Weapon (shot) effect keeps its one-shot character: no
         // vibration band, only bursts at the configured positions.
-        auto custom = applyVibrationBoost(customization, kNativeDrive);
+        auto custom = applyVibrationBoost(customization);
         custom.startPercent = 0.0;
         custom.clickPercent = 100.0;
         custom.mediumDrive = 0.0;
@@ -526,7 +535,7 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
     if (profile.mode == 0x22) {
         // Bow: preserve the native draw ramp + release burst, with the band,
         // draw strength and release character taken from the profile.
-        auto custom = applyVibrationBoost(customization, kMediumLevelMaximumDrive);
+        auto custom = applyVibrationBoost(customization);
         custom.startPercent = (std::clamp)(custom.startPercent, 0.0, 99.0);
         custom.clickPercent = (std::clamp)(
             custom.clickPercent, custom.startPercent + 1.0, 100.0);
@@ -547,7 +556,7 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
         // Vibration / Rhythm: keep the native effect type and only adjust the
         // active zone range, strength level and frequency. Editing the start
         // moves the range instead of replacing the recorded character.
-        const auto custom = applyVibrationBoost(customization, kMediumLevelMaximumDrive);
+        const auto custom = applyVibrationBoost(customization);
         const double startPercent = (std::clamp)(custom.startPercent, 0.0, 100.0);
         const double endPercent = (std::clamp)(custom.clickPercent, 0.0, 100.0);
         const double startPosition = startPercent * static_cast<double>(kAxisRange) / 100.0;
@@ -612,7 +621,11 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
     // rendering (band + optional click effects).
     Apex6TriggerEffect effect{};
     effect.type = Apex6TriggerType::Feedback;
-    effect.custom = applyVibrationBoost(customization, kNativeDrive);
+    effect.custom = applyVibrationBoost(customization);
+    // Feedback's medium band was under-scaled (35% used to be 3.5 of 96).
+    // Double its baseline so a low medium is audible at moderate boost and the
+    // medium slider retains useful range at high boost.
+    effect.custom.mediumDrive *= 2.0;
     effect.restoreNativeFeedback = false;
     effect.custom.enabled = true;
     effect.custom.restoreNative = false;
@@ -1166,9 +1179,21 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
 
     state.previousPosition = position;
     state.hasPreviousPosition = true;
+    const bool useLowFrequencyCarrier =
+        effect.custom.enabled &&
+        (effect.type == Apex6TriggerType::Feedback ||
+         effect.type == Apex6TriggerType::Bow) &&
+        envelope.frequency > 0.0 &&
+        envelope.frequency < kApex6TriggerCarrierFrequency &&
+        effect.custom.frequency < kApex6TriggerCarrierFrequency;
     if (envelope.continuous && sampleOffset) {
         state.phase = std::fmod(static_cast<double>(*sampleOffset % 1000U) *
                                envelope.frequency / 1000.0, 1.0);
+        if (useLowFrequencyCarrier) {
+            state.carrierPhase = std::fmod(
+                static_cast<double>(*sampleOffset % 1000U) *
+                    kApex6TriggerCarrierFrequency / 1000.0, 1.0);
+        }
     }
     if (envelope.continuous && current < kApex6TriggerContinuousReleasePosition) {
         envelope.amplitude = 0.0;
@@ -1189,7 +1214,13 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
         }
         const double amplitude = rampStart + (target - rampStart) *
             static_cast<double>(index + 1) / static_cast<double>(output.size());
-        output[index] = sample(state.phase, envelope.frequency, amplitude);
+        if (useLowFrequencyCarrier) {
+            output[index] = carrierModulatedSample(
+                state.phase, state.carrierPhase, envelope.frequency,
+                kApex6TriggerCarrierFrequency, amplitude);
+        } else {
+            output[index] = sample(state.phase, envelope.frequency, amplitude);
+        }
     }
     state.amplitude = state.burstInFrame ? 0.0 : target;
     state.hasAmplitude = true;
