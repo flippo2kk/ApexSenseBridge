@@ -69,6 +69,10 @@ namespace ApexSenseBridgeTray.Services
         }
 
         private readonly object sync = new object();
+        private static readonly object activeInstanceLock = new object();
+        private static LightbarIdleService activeInstance;
+        private int controllerTestLeases;
+        private bool controllerTestSuspended;
         private readonly TraySettings settings;
         private readonly CloudGameListService gameListService;
         private readonly ExecutableLearningService learningService;
@@ -98,6 +102,95 @@ namespace ApexSenseBridgeTray.Services
                                    Timeout.Infinite, Timeout.Infinite);
             restartTimer = new Timer(_ => EnsureRunning(), null,
                                      Timeout.Infinite, Timeout.Infinite);
+            lock (activeInstanceLock)
+            {
+                activeInstance = this;
+            }
+        }
+
+        // Controller Test switches the controller to direct CLI commands
+        // (test-trigger / test-rumble / test-rgb) when no bridge session owns
+        // it. The idle RGB helper also holds the same controller and writes
+        // its lighting RAM; its pause-on-other-process reaction restores the
+        // original lighting mid-test, which made RGB flicker and left direct
+        // trigger/vibration commands racing with the helper's HID traffic.
+        // Stop the helper cleanly while the test window is open, then let it
+        // reapply the idle/game colour when the window closes.
+        internal static void SuspendForControllerTest()
+        {
+            LightbarIdleService service;
+            lock (activeInstanceLock)
+            {
+                service = activeInstance;
+            }
+            if (service != null) service.SuspendForControllerTestCore();
+        }
+
+        internal static void ResumeAfterControllerTest()
+        {
+            LightbarIdleService service;
+            lock (activeInstanceLock)
+            {
+                service = activeInstance;
+            }
+            if (service != null) service.ResumeAfterControllerTestCore();
+        }
+
+        private void SuspendForControllerTestCore()
+        {
+            lock (sync)
+            {
+                if (disposed) return;
+                ++controllerTestLeases;
+                if (controllerTestSuspended) return;
+                controllerTestSuspended = true;
+                if (!started) return;
+                try
+                {
+                    StopHelperLocked();
+                    AppLog.WriteLine("tray_detection.log",
+                        "[LightbarIdle] Helper stopped for controller test (direct HID tests get exclusive access).");
+                }
+                catch (Exception ex)
+                {
+                    try
+                    {
+                        AppLog.WriteLine("tray_detection.log",
+                            "[LightbarIdle] Controller-test suspend failed: " + ex.Message);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        private void ResumeAfterControllerTestCore()
+        {
+            bool resume = false;
+            lock (sync)
+            {
+                if (controllerTestLeases > 0) --controllerTestLeases;
+                if (controllerTestLeases == 0 && controllerTestSuspended)
+                {
+                    controllerTestSuspended = false;
+                    resume = true;
+                }
+            }
+            if (!resume) return;
+            try
+            {
+                Refresh();
+                AppLog.WriteLine("tray_detection.log",
+                    "[LightbarIdle] Resumed after controller test.");
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[LightbarIdle] Controller-test resume failed: " + ex.Message);
+                }
+                catch { }
+            }
         }
 
         public void Start()
@@ -164,7 +257,7 @@ namespace ApexSenseBridgeTray.Services
 
         private void EnsureRunningLocked()
         {
-            if (disposed || stopping) return;
+            if (disposed || stopping || controllerTestSuspended) return;
             if (process != null && !process.HasExited) return;
             DisposeProcessLocked();
             StartHelperLocked();
@@ -344,6 +437,10 @@ namespace ApexSenseBridgeTray.Services
                 }
                 try { stateTimer.Dispose(); } catch { }
                 try { restartTimer.Dispose(); } catch { }
+            }
+            lock (activeInstanceLock)
+            {
+                if (ReferenceEquals(activeInstance, this)) activeInstance = null;
             }
         }
 
