@@ -11,6 +11,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -1343,16 +1344,65 @@ namespace ApexSenseBridgeTray
         #region Dashboard View
 
         private string lastControllerStatus = "disconnected";
+        private int headerFirmwareRefreshGeneration;
+        private DateTime lastHeaderFirmwareRefreshUtc = DateTime.MinValue;
+        private string headerFirmwareVersionText = string.Empty;
+
+        private void ScheduleHeaderFirmwareRefresh(bool force = false)
+        {
+            if (TxtHeaderFirmwareVersion == null) return;
+            if (!force && (DateTime.UtcNow - lastHeaderFirmwareRefreshUtc).TotalSeconds < 15) return;
+            lastHeaderFirmwareRefreshUtc = DateTime.UtcNow;
+            int generation = Interlocked.Increment(ref headerFirmwareRefreshGeneration);
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string version = null;
+                try { version = new FirmwareUpdateService().ReadCurrentVersion(); } catch { }
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (generation != Volatile.Read(ref headerFirmwareRefreshGeneration)) return;
+                        if (TxtHeaderFirmwareVersion == null) return;
+                        if (!string.IsNullOrWhiteSpace(version))
+                        {
+                            headerFirmwareVersionText = version.Trim();
+                            TxtHeaderFirmwareVersion.Text = headerFirmwareVersionText;
+                        }
+                    }));
+                }
+                catch { }
+            });
+        }
 
         private void UpdateControllerStatus(string status)
         {
             if (string.IsNullOrWhiteSpace(status)) status = "disconnected";
+            bool headerWasApex6 = string.Equals(lastControllerStatus, "apex6", StringComparison.OrdinalIgnoreCase);
             lastControllerStatus = status;
 
             bool isApex4 = string.Equals(status, "apex4", StringComparison.OrdinalIgnoreCase);
             bool isApex5 = string.Equals(status, "apex5", StringComparison.OrdinalIgnoreCase);
             bool isApex6 = string.Equals(status, "apex6", StringComparison.OrdinalIgnoreCase);
             bool isConnected = isApex4 || isApex5 || isApex6;
+            if (isApex6)
+            {
+                // The header pill shows the installed firmware version read from
+                // the controller (e.g. 9.0.8.6); clicking it opens the update check.
+                if (!headerWasApex6)
+                {
+                    if (TxtHeaderFirmwareVersion != null) TxtHeaderFirmwareVersion.Text = "—";
+                    headerFirmwareVersionText = string.Empty;
+                    lastHeaderFirmwareRefreshUtc = DateTime.MinValue;
+                }
+                ScheduleHeaderFirmwareRefresh();
+            }
+            else
+            {
+                Interlocked.Increment(ref headerFirmwareRefreshGeneration);
+                headerFirmwareVersionText = string.Empty;
+                if (TxtHeaderFirmwareVersion != null) TxtHeaderFirmwareVersion.Text = "—";
+            }
             sessionManager?.UpdateRecoveryController(isConnected);
             UpdateSettingsView();
             UpdateApexProfileSelector();

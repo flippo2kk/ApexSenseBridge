@@ -129,8 +129,12 @@ not need to be closed. Simply keeping a Space Station window open in the backgro
 does not pause anything.
 
 It also adds a **Firmware update…** entry to the Tray menu, a button in
-Settings → Controller diagnostics, and a compact **Update** pill in the top-right
-corner of the main window header (next to the controller badge and clock). It reads the APEX 6 Pro main firmware through
+Settings → Controller diagnostics, and a compact pill in the top-right corner
+of the main window header (between the controller badge and the clock) that
+shows the installed APEX 6 Pro firmware version — for example **9.0.8.6** — and
+opens the same update check when clicked. The version is read from the
+controller (no cloud request) when the dashboard opens/connects and is refreshed
+periodically; it shows «—» while no APEX 6 Pro / version is available. It reads the APEX 6 Pro main firmware through
 the new `firmware-info --json` engine command and asks Flydigi’s own
 `/pc/Update/firmware` service for the available version (the same check as Space
 Station’s Firmware page; current version 9.0.8.6 is reported as up to date). If an

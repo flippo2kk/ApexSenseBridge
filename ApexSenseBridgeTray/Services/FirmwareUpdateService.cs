@@ -131,6 +131,30 @@ namespace ApexSenseBridgeTray.Services
             return QueryCloud(device, result.CurrentVersion, result);
         }
 
+        /// <summary>
+        /// Reads only the current main firmware version from the controller (no
+        /// cloud request). Used by the dashboard header pill, which displays the
+        /// installed version, e.g. 9.0.8.6. Returns null when the controller is
+        /// absent/busy or does not report a version.
+        /// </summary>
+        internal string ReadCurrentVersion()
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    bool unsupported;
+                    string error;
+                    EngineFirmwareInfo info = ReadEngineFirmware(new FirmwareUpdateResult(), out unsupported, out error);
+                    if (info != null && !string.IsNullOrWhiteSpace(info.MainVersion)) return info.MainVersion.Trim();
+                    if (unsupported) return null;
+                }
+                catch { }
+                if (attempt == 0) Thread.Sleep(200);
+            }
+            return null;
+        }
+
         private sealed class EngineFirmwareInfo
         {
             public int DeviceType;

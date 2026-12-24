@@ -119,17 +119,12 @@
 
                             <Button x:Name="BtnHeaderFirmwareUpdate" Style="{StaticResource HeaderControllerButton}"
                                     Margin="0,0,14,0" VerticalAlignment="Center" Click="OnOpenFirmwareUpdateClick"
-                                    ToolTip="{DynamicResource Loc_FirmwareUpdateHint}" Focusable="False">
+                                    ToolTip="{DynamicResource Loc_FirmwareUpdateHint}" Focusable="False"
+                                    AutomationProperties.Name="{DynamicResource Loc_FirmwareUpdateTitle}">
                                 <Border x:Name="BadgeHeaderFirmwareUpdate" CornerRadius="17" Height="34"
                                         Background="#262F80FF" BorderBrush="#553B82F6" BorderThickness="1" Padding="13,0">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Path Data="M 12,3 L 12,15 M 7,10 L 12,15 L 17,10 M 4,19 L 20,19"
-                                              Stroke="#9DBBFF" StrokeThickness="1.9" StrokeStartLineCap="Round"
-                                              StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="13" Height="13"
-                                              Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{DynamicResource Loc_BtnHeaderFirmwareUpdate}" FontSize="12"
-                                                   FontWeight="SemiBold" Foreground="#DCE8FF" VerticalAlignment="Center"/>
-                                    </StackPanel>
+                                    <TextBlock x:Name="TxtHeaderFirmwareVersion" Text="—" FontSize="12"
+                                               FontWeight="SemiBold" Foreground="#DCE8FF" VerticalAlignment="Center"/>
                                 </Border>
                             </Button>
 
