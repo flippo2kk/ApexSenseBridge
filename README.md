@@ -14,7 +14,7 @@ ApexSenseBridge 1.2.0 by ReynArts. It adds **settings editing for learned execut
 the same detail panel as certified games, with changes reflected in the **Certified games**
 tab — and lets you **add your own game** with a title and executable and configure the same
 per-game settings; custom games participate in exact-path detection.
-The latest public GitHub release remains **1.2.4**; 1.2.5 is a prepared (not yet published) prerelease, and **1.2.6 is a local build not uploaded to GitHub releases**.
+The latest public GitHub release is **1.2.5**; **1.2.6 is a local build not uploaded to GitHub releases**.
 It builds on the fork features from earlier releases: automatic controller-model handoff in
 a forced manual bridge, two independent centre touchpad contacts, the charging-dock
 move-all tool and animation-safe editor sync, **automatic portable updates**, app-themed
@@ -103,14 +103,26 @@ content instead of being folded down. See
 
 ## What's New in 1.2.6
 
-**1.2.6** is a local unreleased build (not uploaded to GitHub releases). It fixes
-Trigger Effect Studio: after opening and closing the «Пресеты» window, vibration
-sections can again be dragged, resized, clicked and deleted on the timeline. The
-preset drag cleanup used to set the timeline Canvas background to `null`, while all
-timeline children are `IsHitTestVisible=false`, so the Canvas stopped receiving
-mouse input. The transparent hit surface is now restored on every popup close
-path (✕, Esc, toggle, implicit close) and before timeline mouse handling. The build
-includes the full 1.2.5 feature set listed below; see
+**1.2.6** is a local unreleased build (not uploaded to GitHub releases; latest
+public release is 1.2.5). It fixes Trigger Effect Studio: after opening and closing
+the «Пресеты» window, vibration sections can again be dragged, resized, clicked and
+deleted on the timeline. The preset drag cleanup used to set the timeline Canvas
+background to `null`, while all timeline children are `IsHitTestVisible=false`, so
+the Canvas stopped receiving mouse input. The transparent hit surface is now
+restored on every popup close path (✕, Esc, toggle, implicit close) and before
+timeline mouse handling.
+
+It also adds **gamepad firmware updates without exiting the Tray**: when Flydigi’s
+desktop Space Station launches `FirmwareConsole.exe`, the Tray automatically stops
+the bridge, the idle-RGB/dock helpers and controller polling, suppresses automatic
+bridge starts and the manual-stop reconnect, and stays running in the notification
+area; everything resumes automatically when the flasher exits. For the web/PWA
+Space Station (WebHID flashing inside the browser) or other tools, the tray menu
+has a manual **«Пауза для прошивки геймпада»** toggle that uses the same safe pause
+and is unticked after flashing — the Tray still does not need to be closed. Simply
+keeping a Space Station window open in the background does not pause anything.
+
+The build includes the full 1.2.5 feature set listed below; see
 [`RELEASE_NOTES_1.2.6.md`](RELEASE_NOTES_1.2.6.md).
 
 ## What's New in 1.2.5

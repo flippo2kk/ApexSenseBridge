@@ -74,6 +74,7 @@ namespace ApexSenseBridgeTray.Services
         private int controllerTestLeases;
         private bool controllerTestSuspended;
         private bool bridgeSuspended;
+        private bool firmwareSuspended;
         private readonly TraySettings settings;
         private readonly CloudGameListService gameListService;
         private readonly ExecutableLearningService learningService;
@@ -214,6 +215,58 @@ namespace ApexSenseBridgeTray.Services
             if (service != null) service.ResumeAfterBridgeCore();
         }
 
+        internal static void SuspendForFirmwareUpdate()
+        {
+            LightbarIdleService service;
+            lock (activeInstanceLock) { service = activeInstance; }
+            if (service != null) service.SuspendForFirmwareUpdateCore();
+        }
+
+        internal static void ResumeAfterFirmwareUpdate()
+        {
+            LightbarIdleService service;
+            lock (activeInstanceLock) { service = activeInstance; }
+            if (service != null) service.ResumeAfterFirmwareUpdateCore();
+        }
+
+        private void SuspendForFirmwareUpdateCore()
+        {
+            lock (sync)
+            {
+                if (disposed || firmwareSuspended) return;
+                firmwareSuspended = true;
+                try
+                {
+                    StopHelperLocked();
+                    AppLog.WriteLine("tray_detection.log",
+                        "[FirmwareMode] Lightbar idle helper stopped.");
+                }
+                catch (Exception ex)
+                {
+                    try { AppLog.WriteLine("tray_detection.log", "[FirmwareMode] Lightbar suspend failed: " + ex.Message); } catch { }
+                }
+            }
+        }
+
+        private void ResumeAfterFirmwareUpdateCore()
+        {
+            lock (sync)
+            {
+                if (!firmwareSuspended) return;
+                firmwareSuspended = false;
+            }
+            try
+            {
+                Refresh();
+                AppLog.WriteLine("tray_detection.log",
+                    "[FirmwareMode] Lightbar idle helper resumed.");
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_detection.log", "[FirmwareMode] Lightbar resume failed: " + ex.Message); } catch { }
+            }
+        }
+
         private void SuspendForBridgeCore()
         {
             lock (sync)
@@ -327,7 +380,7 @@ namespace ApexSenseBridgeTray.Services
 
         private void EnsureRunningLocked()
         {
-            if (disposed || stopping || controllerTestSuspended || bridgeSuspended) return;
+            if (disposed || stopping || controllerTestSuspended || bridgeSuspended || firmwareSuspended) return;
             if (process != null && !process.HasExited) return;
             DisposeProcessLocked();
             StartHelperLocked();

@@ -140,6 +140,7 @@ namespace ApexSenseBridgeTray.Services
         private bool loggedStartFailure;
         private bool disposed;
         private bool bridgeSuspended;
+        private bool firmwareSuspended;
 
         public DockProfileSyncService()
         {
@@ -156,7 +157,7 @@ namespace ApexSenseBridgeTray.Services
                 loggedStartFailure = false;
                 if (enabled)
                 {
-                    if (!bridgeSuspended)
+                    if (!bridgeSuspended && !firmwareSuspended)
                     {
                         StartLocked();
                         restartTimer.Change(3000, 5000);
@@ -174,7 +175,7 @@ namespace ApexSenseBridgeTray.Services
         {
             lock (sync)
             {
-                if (disposed || !enabled || stopping || bridgeSuspended) return;
+                if (disposed || !enabled || stopping || bridgeSuspended || firmwareSuspended) return;
                 if (process != null && !process.HasExited) return;
                 DisposeProcessLocked();
                 StartLocked();
@@ -183,7 +184,7 @@ namespace ApexSenseBridgeTray.Services
 
         private void StartLocked()
         {
-            if (bridgeSuspended) return;
+            if (bridgeSuspended || firmwareSuspended) return;
             if (process != null && !process.HasExited) return;
             DisposeProcessLocked();
             try
@@ -307,13 +308,51 @@ namespace ApexSenseBridgeTray.Services
             {
                 if (disposed || !bridgeSuspended) return;
                 bridgeSuspended = false;
-                if (!enabled) return;
+                if (!enabled || firmwareSuspended) return;
                 try
                 {
                     StartLocked();
                     restartTimer.Change(3000, 5000);
                     AppLog.WriteLine("tray_detection.log",
                         "[DockProfileSync] Resumed after bridge.");
+                }
+                catch { }
+            }
+        }
+
+        public void SuspendForFirmwareUpdate()
+        {
+            lock (sync)
+            {
+                if (disposed || firmwareSuspended) return;
+                firmwareSuspended = true;
+                restartTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                try
+                {
+                    StopLocked();
+                    AppLog.WriteLine("tray_detection.log",
+                        "[FirmwareMode] Dock profile helper stopped.");
+                }
+                catch (Exception ex)
+                {
+                    try { AppLog.WriteLine("tray_detection.log", "[FirmwareMode] Dock suspend failed: " + ex.Message); } catch { }
+                }
+            }
+        }
+
+        public void ResumeAfterFirmwareUpdate()
+        {
+            lock (sync)
+            {
+                if (disposed || !firmwareSuspended) return;
+                firmwareSuspended = false;
+                if (!enabled || bridgeSuspended) return;
+                try
+                {
+                    StartLocked();
+                    restartTimer.Change(3000, 5000);
+                    AppLog.WriteLine("tray_detection.log",
+                        "[FirmwareMode] Dock profile helper resumed.");
                 }
                 catch { }
             }

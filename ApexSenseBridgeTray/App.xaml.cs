@@ -1,4 +1,4 @@
-﻿using ApexSenseBridge.Common;
+using ApexSenseBridge.Common;
 using ApexSenseBridgeTray.Common;
 using ApexSenseBridgeTray.Models;
 using ApexSenseBridgeTray.Services;
@@ -25,6 +25,10 @@ namespace ApexSenseBridgeTray
         private ContextMenuStrip contextMenu;
         private ToolStripMenuItem statusMenuItem;
         private ToolStripMenuItem autoDetectMenuItem;
+        private ToolStripMenuItem firmwarePauseMenuItem;
+        private const string FirmwareUpdateStopReason = "Firmware update mode";
+        private readonly object firmwareModeGate = new object();
+        private int firmwareModeGeneration;
 
         private TraySettings settings;
         private CloudGameListService gameListService;
@@ -159,6 +163,8 @@ namespace ApexSenseBridgeTray
                 lightbarIdleService = new LightbarIdleService(settings, gameListService, learningService, GetLightbarRunningGameTitle);
                 sessionManager.SetRunningGameTitleProvider(GetLightbarRunningGameTitle);
                 lightbarIdleService.Start();
+                FirmwareUpdateGuard.StateChanged += OnFirmwareUpdateModeChanged;
+                FirmwareUpdateGuard.Start();
                 StartupDiagnostics.Mark("events");
                 showDashboardEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ApexSenseBridge.Tray.ShowDashboard.v1");
                 showDashboardWait = ThreadPool.RegisterWaitForSingleObject(showDashboardEvent,
@@ -291,7 +297,9 @@ namespace ApexSenseBridgeTray
                         }
                         catch { }
                     }
-                    if (wasManual && !sessionEnding)
+                    bool firmwareStop = FirmwareUpdateGuard.IsActive ||
+                        string.Equals(reason, FirmwareUpdateStopReason, StringComparison.OrdinalIgnoreCase);
+                    if (wasManual && !sessionEnding && !firmwareStop)
                     {
                         bool playbackStop = string.Equals(reason, "Trigger effect playback",
                             StringComparison.OrdinalIgnoreCase);
@@ -768,6 +776,13 @@ namespace ApexSenseBridgeTray
                             return;
                         if (sessionManager == null || sessionManager.IsSessionActive || sessionManager.IsBusy)
                             return;
+                        if (FirmwareUpdateGuard.IsActive)
+                        {
+                            // Firmware/utility mode: wait until the controller is
+                            // released again instead of starting a competing bridge.
+                            Thread.Sleep(1000);
+                            continue;
+                        }
 
                         int needed = settings.DualBridgeEnabled ? 2 : 1;
                         int connected = ControllerDetectionService.ReadConnectedControllerCount();
@@ -885,16 +900,20 @@ namespace ApexSenseBridgeTray
             if (contextMenu == null) return;
             contextMenu.Items.Clear();
 
-            string statusText = (sessionManager != null && sessionManager.IsSessionActive)
-                ? LocalizationManager.Format("Loc_TrayStatusActive", sessionManager.ActiveGameTitle)
-                : LocalizationManager.Get("Loc_TrayStatusStandby");
+            string statusText = FirmwareUpdateGuard.IsActive
+                ? LocalizationManager.Get("Loc_TrayStatusFirmwarePause")
+                : ((sessionManager != null && sessionManager.IsSessionActive)
+                    ? LocalizationManager.Format("Loc_TrayStatusActive", sessionManager.ActiveGameTitle)
+                    : LocalizationManager.Get("Loc_TrayStatusStandby"));
 
             statusMenuItem = new ToolStripMenuItem(statusText);
             statusMenuItem.Enabled = false;
             statusMenuItem.Tag = "statusHeader";
-            statusMenuItem.ForeColor = (sessionManager != null && sessionManager.IsSessionActive)
-                ? Color.FromArgb(52, 211, 153)
-                : Color.FromArgb(160, 165, 175);
+            statusMenuItem.ForeColor = FirmwareUpdateGuard.IsActive
+                ? Color.FromArgb(251, 191, 36)
+                : ((sessionManager != null && sessionManager.IsSessionActive)
+                    ? Color.FromArgb(52, 211, 153)
+                    : Color.FromArgb(160, 165, 175));
             statusMenuItem.Font = new Font("Segoe UI Variable Text", 9f, System.Drawing.FontStyle.Regular);
             if (statusMenuItem.Font.Name != "Segoe UI Variable Text")
             {
@@ -929,6 +948,20 @@ namespace ApexSenseBridgeTray
             autoDetectMenuItem.Checked = settings != null && settings.AutoDetectGames;
             autoDetectMenuItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
             contextMenu.Items.Add(autoDetectMenuItem);
+
+            firmwarePauseMenuItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayFirmwarePause"), null, (s, e) =>
+            {
+                // Manual fallback for an updater we cannot recognise. Automatic
+                // pause on Space Station / FirmwareConsole needs no click.
+                FirmwareUpdateGuard.SetManualPause(!FirmwareUpdateGuard.ManualHold);
+                var item = s as ToolStripMenuItem;
+                if (item != null) item.Checked = FirmwareUpdateGuard.ManualHold;
+                UpdateTrayStatus();
+            });
+            firmwarePauseMenuItem.Checked = FirmwareUpdateGuard.ManualHold;
+            firmwarePauseMenuItem.ToolTipText = LocalizationManager.Get("Loc_TrayFirmwarePauseHint");
+            firmwarePauseMenuItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
+            contextMenu.Items.Add(firmwarePauseMenuItem);
 
             var checkUpdatesItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayCheckUpdates"), null, async (s, e) =>
             {
@@ -1076,10 +1109,117 @@ namespace ApexSenseBridgeTray
             }
         }
 
+        private void OnFirmwareUpdateModeChanged(bool active)
+        {
+            // May be called from the guard timer thread (automatic detection) or
+            // from the UI thread (manual tray toggle). Queue the heavy work so a
+            // tap on the menu never blocks while helper processes are stopping.
+            try
+            {
+                int generation = Interlocked.Increment(ref firmwareModeGeneration);
+                bool autoAtPause = FirmwareUpdateGuard.AutoDetected;
+                string source = FirmwareUpdateGuard.DetectedSource;
+                ThreadPool.QueueUserWorkItem(_ => ApplyFirmwareUpdateMode(active, autoAtPause, source, generation));
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[FirmwareMode] Queue failed: " + ex); } catch { }
+            }
+        }
+
+        private void ApplyFirmwareUpdateMode(bool active, bool autoAtPause, string source, int generation)
+        {
+            lock (firmwareModeGate)
+            {
+                if (generation != Volatile.Read(ref firmwareModeGeneration)) return;
+                try
+                {
+                    if (active)
+                    {
+                        AppLog.WriteLine("tray_detection.log",
+                            "[FirmwareMode] Paused for gamepad firmware/utility: auto=" + autoAtPause +
+                            " source='" + (source ?? string.Empty) + "'. Stopping bridge and background helpers.");
+                        // Stop the background HID consumers first; the bridge may
+                        // still be running and will be stopped right after. Their
+                        // own holds keep them down until both the bridge and the
+                        // firmware mode have ended.
+                        try { if (dockProfileSyncService != null) dockProfileSyncService.SuspendForFirmwareUpdate(); } catch { }
+                        try { LightbarIdleService.SuspendForFirmwareUpdate(); } catch { }
+                        try
+                        {
+                            if (sessionManager != null && (sessionManager.IsSessionActive || sessionManager.IsBusy))
+                                sessionManager.StopSession(FirmwareUpdateStopReason);
+                        }
+                        catch { }
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try
+                            {
+                                UpdateTrayStatus();
+                                if (settings != null && settings.EnableNotifications && notifyIcon != null)
+                                {
+                                    string bodyKey = autoAtPause
+                                        ? "Loc_NotificationFirmwarePauseBody"
+                                        : "Loc_NotificationFirmwarePauseManualBody";
+                                    notifyIcon.ShowBalloonTip(
+                                        7000,
+                                        LocalizationManager.Get("Loc_NotificationFirmwarePauseTitle"),
+                                        LocalizationManager.Get(bodyKey),
+                                        ToolTipIcon.Info);
+                                }
+                            }
+                            catch { }
+                        }));
+                    }
+                    else
+                    {
+                        AppLog.WriteLine("tray_detection.log",
+                            "[FirmwareMode] Firmware/utility closed. Restoring background helpers and detection.");
+                        try { if (dockProfileSyncService != null) dockProfileSyncService.ResumeAfterFirmwareUpdate(); } catch { }
+                        try { LightbarIdleService.ResumeAfterFirmwareUpdate(); } catch { }
+                        try { if (monitorService != null) monitorService.ForceCheck(); } catch { }
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try
+                            {
+                                UpdateTrayStatus();
+                                if (settings != null && settings.EnableNotifications && notifyIcon != null)
+                                {
+                                    notifyIcon.ShowBalloonTip(
+                                        5000,
+                                        LocalizationManager.Get("Loc_NotificationFirmwareResumeTitle"),
+                                        LocalizationManager.Get("Loc_NotificationFirmwareResumeBody"),
+                                        ToolTipIcon.Info);
+                                }
+                            }
+                            catch { }
+                        }));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    try { AppLog.WriteLine("tray_crash.log", "[FirmwareMode] Apply failed: " + ex); } catch { }
+                }
+            }
+        }
+
         private void UpdateTrayStatus()
         {
             try
             {
+                if (firmwarePauseMenuItem != null)
+                    firmwarePauseMenuItem.Checked = FirmwareUpdateGuard.ManualHold;
+                if (FirmwareUpdateGuard.IsActive)
+                {
+                    if (statusMenuItem != null)
+                    {
+                        statusMenuItem.Text = LocalizationManager.Get("Loc_TrayStatusFirmwarePause");
+                        statusMenuItem.ForeColor = Color.FromArgb(251, 191, 36);
+                    }
+                    if (notifyIcon != null)
+                        notifyIcon.Text = LocalizationManager.Get("Loc_TrayTooltipFirmwarePause");
+                    return;
+                }
                 if (sessionManager != null && sessionManager.IsSessionActive)
                 {
                     var text = LocalizationManager.Format("Loc_TrayStatusActive", sessionManager.ActiveGameTitle);
@@ -1250,6 +1390,8 @@ namespace ApexSenseBridgeTray
 
         private void ExitApplication()
         {
+            try { FirmwareUpdateGuard.StateChanged -= OnFirmwareUpdateModeChanged; } catch { }
+            try { FirmwareUpdateGuard.Stop(); } catch { }
             if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
             if (lightbarIdleService != null) lightbarIdleService.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
@@ -1272,6 +1414,8 @@ namespace ApexSenseBridgeTray
 
         protected override void OnExit(ExitEventArgs e)
         {
+            try { FirmwareUpdateGuard.StateChanged -= OnFirmwareUpdateModeChanged; } catch { }
+            try { FirmwareUpdateGuard.Stop(); } catch { }
             if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
             if (lightbarIdleService != null) lightbarIdleService.Dispose();
             if (showDashboardWait != null) showDashboardWait.Unregister(null);

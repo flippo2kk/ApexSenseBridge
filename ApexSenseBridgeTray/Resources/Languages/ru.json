@@ -70,13 +70,20 @@
   "Loc_TrayTooltipStandby": "ApexSenseBridge Extended · Ожидание",
   "Loc_TrayOpen": "Открыть интерфейс...",
   "Loc_TrayAutoDetect": "Автоматическое обнаружение",
+  "Loc_TrayStatusFirmwarePause": "Пауза для прошивки геймпада",
+  "Loc_TrayTooltipFirmwarePause": "ApexSenseBridge Extended · Пауза для прошивки геймпада",
+  "Loc_TrayFirmwarePause": "Пауза для прошивки геймпада",
+  "Loc_TrayFirmwarePauseHint": "Останавливает мост и фоновых помощников, чтобы обновить прошивку геймпада без выхода из Tray. Автоматически включается при запуске Flydigi FirmwareConsole; для веб-версии Space Station или других утилит включите вручную и выключите после прошивки.",
+  "Loc_NotificationFirmwarePauseTitle": "Режим прошивки геймпада",
+  "Loc_NotificationFirmwarePauseBody": "Обновление прошивки Flydigi (FirmwareConsole) обнаружено: мост и фоновые помощники остановлены, контроллер свободен для прошивки. Tray остаётся работать; после завершения обновления всё восстановится автоматически.",
+  "Loc_NotificationFirmwarePauseManualBody": "Мост и фоновые помощники остановлены, контроллер свободен. Прошейте геймпад, затем снимите галочку «Пауза для прошивки геймпада» в меню Tray — всё восстановится.",
+  "Loc_NotificationFirmwareResumeTitle": "Tray снова активен",
+  "Loc_NotificationFirmwareResumeBody": "Режим прошивки завершён: обнаружение геймпада и фоновые помощники возобновлены.",
   "Loc_TrayCheckUpdates": "Проверить обновления...",
   "Loc_TrayControlPanel": "Панель управления...",
   "Loc_TrayLanguage": "Язык (Language)",
   "Loc_TrayExit": "Выход",
-
   "Loc_TrayRestartFailed": "Не удалось перезапустить ApexSenseBridge:",
-
   "Loc_TrayRestart": "Перезапустить",
   "Loc_NotificationActivated": "ApexSenseBridge Extended активирован",
   "Loc_NotificationGameProfile": "{0}\nПрофиль: {1}",
@@ -210,7 +217,6 @@
   "Loc_UpdateAvailableBadge": "v{0} доступна!",
   "Loc_UpdateDialogTitle": "ApexSenseBridge Extended · Обновления",
   "Loc_UpdateDialogAvailableTitle": "ApexSenseBridge Extended · Доступно обновление",
-
   "Loc_UpdateHighlightsTitle": "Главное в обновлении",
   "Loc_UpdatePrompt": "Доступна новая версия ApexSenseBridge Extended!\n\nТекущая версия: v{0}\nНовая версия: v{1}\n\nХотите скачать её прямо сейчас?",
   "Loc_UpdateUpToDate": "Установлена последняя версия ApexSenseBridge Extended (v{0}).",
@@ -550,347 +556,57 @@
   "Loc_TriggerStudioMedium": "Средняя вибрация, %",
   "Loc_TriggerStudioBurst": "Сила щелчка, %",
   "Loc_TriggerStudioFrequency": "Частота вибрации, Гц",
-"Loc_TriggerStudioVibrationBoost": "Усиление вибрации",
+  "Loc_TriggerStudioVibrationBoost": "Усиление вибрации",
   "Loc_TriggerStudioVibrationBoostHint": "Усиление — множитель средней вибрации и щелчков: 100% — как настроено, 1000% — ×10. Частота ниже 85 Гц передаётся как пульсация 85-Гц несущей: ниже частота — медленнее пульс, но не тише.",
-
   "Loc_TriggerStudioPresets": "Пресеты",
-
-
   "Loc_TriggerStudioPresetsHint": "Пресеты 1:1 с тестом. Выберите карточку оружия и настройте: Частота триггера (для пулемётов/автоматики: Низкая/Средняя/Высокая = период ×1.5/×1.25/×1.0), Сила 25–150% (100% = нативный максимум). Перетащите карточку на таймлайн — старт в точке drop; двойной клик — родной старт теста (Пистолет/Дробовик/Кинжал 50, Снайпер 178, остальные 80). Позицию и силу потом можно менять в строке эффекта. Снайпер — выстрел + эхо, Дробовик — залп, остальные — нативные формы; «Оружейный срыв» и режимы — ниже.",
-
-
-
   "Loc_TriggerStudioPresetChipHint": "Перетащите на таймлайн или дважды кликните: «{0}» (1:1 как в тесте).",
-
-
-
-
   "Loc_TriggerStudioPresetAdded": "Пресет «{0}» добавлен.",
-
-
-
-
-
   "Loc_TriggerStudioPresetAddedVibration": "Пресет «{0}» добавлен: режим вибрации/рампы 1:1 с тестом; участки можно править или перетаскивать.",
-
-
-
-
-
-
   "Loc_TriggerStudioPresetAddedEffect": "Пресет «{0}» добавлен: эффект «Выстрел» в {1}%, сила {2}% (1:1 с тестом).",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetPreviewing": "Пресет «{0}» сразу играет на геймпаде — потяните триггер. Выберите другой или закройте окно (✕), чтобы остановить.",
-
-
-
-
-
-
-
   "Loc_TriggerStudioRemoveVibrationMenu": "Удалить участок",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetDragDropHint": "Отпустите: «{0}» → {1}%",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetCloseHint": "Закрыть окно пресетов",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetPopupTitle": "Пресеты оружия",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescClub": "Тупой удар",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescAxe": "Тяжёлый рубящий удар",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescDagger": "Быстрый укол вблизи",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescBlade": "Быстрое режущее движение",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescSword": "Чистый рубящий отскок",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescSniperRifle": "Мощный размеренный удар",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescShotgun": "Мощная отдача залпа",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescPistol": "Чёткий одиночный выстрел",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescLightMachineGun": "Длительный подавляющий огонь",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescSubmachineGun": "Частые короткие выстрелы",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescRifle": "Стабильная автоматическая стрельба",
-
-
-
-
-
-
-
   "Loc_TriggerPresetDescMachineGun": "Быстрый повторный огонь",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetStrengthHint": "Сила эффекта (100% = нативный максимум теста)",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetPositionHint": "Позиция эффекта на ходе триггера (0–100%; внутри raw 0–255)",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetModesTitle": "Дополнительные режимы",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetStrength": "Сила",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetFreqHigh": "Высокая",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetFreqMedium": "Средняя",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetFreqLow": "Низкая",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetFrequency": "Частота триггера",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetTravelLong": "Длинный",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetTravelMedium": "Средний",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetTravelShort": "Короткий",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetTravel": "Ход триггера",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetCardsHint": "Выберите оружие — пресет сразу играет на геймпаде; двигайте Силу/Частоту — звук обновляется. Перетащите на таймлайн или дважды кликните.",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetRegularHint": "Выберите пресет отклика триггера",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetRegular": "Обычный",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetModeHint": "Выберите обычный отклик или тактильный пресет триггера.",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetModeTitle": "Режим триггера",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetAddedWeaponHint": "«{0}» — детальный нативный пресет (сила {1}%); позицию и силу можно менять в строке эффекта.",
-
-
-
-
-
-
-
   "Loc_TriggerStudioPresetAddedWeapon": "Пресет «{0}» добавлен: оружие, старт {1}% ({2}/255), сила {3}% — 1:1 с тестом.",
-
-
-
-
-
   "Loc_TriggerStudioPresetNeedsFeedback": "Этот пресет доступен только для Feedback-профилей (сопротивление/торможение).",
-
-
-
-
-
-
   "Loc_TriggerStudioVibrationSegmentLimit": "Достигнут лимит участков вибрации (16).",
-
   "Loc_TriggerStudioVibrationSegments": "Участки вибрации",
-
   "Loc_TriggerStudioVibrationSegmentItemFormat": "{0}: {1}–{2}% · {3}% · {4} Гц",
-
   "Loc_TriggerStudioVibrationSegmentTimelineFormat": "{0}–{1}% · {2}% · {3} Гц",
-
   "Loc_TriggerStudioVibrationAdd": "+ Участок",
-
   "Loc_TriggerStudioVibrationRemove": "Удалить",
-
   "Loc_TriggerStudioVibrationSegmentsHint": "Несколько участков вибрации на ходе триггера (до 16): выберите участок и настройте начало, конец, среднюю вибрацию и частоту. Например, 30–60% — одна вибрация, 60–100% — другая. При перекрытии звучит более сильный участок; номера и цвета идут слева направо.",
   "Loc_TriggerStudioShape": "Характер щелчка",
   "Loc_TriggerStudioShape0": "Кнопка (тик + ток)",
@@ -1285,4 +1001,3 @@
   "Loc_TabMyGames": "Мои игры",
   "Loc_DetectionMethodManual": "добавлена вручную"
 }
-

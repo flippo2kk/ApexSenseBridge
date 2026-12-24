@@ -2,13 +2,20 @@
 
 ## 1.2.6
 
-**ApexSenseBridge Extended 1.2.6** — локальная сборка основной ветки (main), **не выложена в GitHub-релизы**; последний публичный выпуск остаётся 1.2.4 (черновик 1.2.5 не опубликован).
+**ApexSenseBridge Extended 1.2.6** — локальная сборка основной ветки (main), **не выложена в GitHub-релизы**; последний публичный выпуск — 1.2.5.
 
 ### Таймлайн снова перетаскивается после закрытия окна «Пресеты»
 
 - Причина: `ResetPresetDrag()` (вызывался из `OnPresetCloseClick` при закрытии окна пресетов) ставил `TriggerBarCanvas.Background = null`, а все дочерние элементы таймлайна принудительно `IsHitTestVisible=false` («единственная цель мыши — Canvas»). С нулевым фоном Canvas перестаёт участвовать в hit-testing, поэтому после закрытия окна пресетов переставали работать нажатия/перетаскивание/выбор участков на таймлайне (кнопки и ПКМ по участку тоже).
 - Исправление: фон Canvas теперь всегда восстанавливается в `Brushes.Transparent` — в `ResetPresetDrag()`, в `UpdatePresetDragHover()` (когда курсор не над таймлайном), в `UpdateTriggerVisual()` и в `OnTriggerTimelineMouseDown()` (защита). Плюс `PresetPopup.Closed += OnPresetPopupClosed` и закрытие через переключатель «Пресеты» теперь вызывают `EndPresetHeaderDrag()`, `ResetPresetDrag()`, `StopPresetPreview()` — любой путь закрытия окна возвращает таймлайну прозрачную поверхность для мыши.
-- Версия проекта поднята до **1.2.6** везде (CMake/CLI/ресурс, Tray/Updater/Playnite, установщик, скрипты, README, `RELEASE_NOTES_1.2.6.md`); `scripts/verify-version-consistency.ps1` проходит. 1.2.6 **не загружался** в GitHub Releases, черновик/ассеты v1.2.5 не менялись. Коммит и локальная Portable-сборка 1.2.6 — в ветке `ApexSenseBridge-Extended`.
+- Версия проекта поднята до **1.2.6** везде (CMake/CLI/ресурс, Tray/Updater/Playnite, установщик, скрипты, README, `RELEASE_NOTES_1.2.6.md`); `scripts/verify-version-consistency.ps1` проходит. 1.2.6 **не загружался** в GitHub Releases; опубликованный v1.2.5 и его ассеты не менялись. Коммит и локальная Portable-сборка 1.2.6 — в ветке `ApexSenseBridge-Extended`.
+
+### Пауза для прошивки геймпада без выхода из Tray
+
+- **Автоматически для установленного приложения Flydigi Space Station:** при запуске `FirmwareConsole.exe` (его запускает Space Station для прошивки) Tray переходит в режим прошивки: останавливает активный мост (`StopSession("Firmware update mode")`), фоновые помощники `lightbar-idle` и `dock-profile-sync`, приостанавливает опрос/идентификацию геймпада (`ControllerDetectionService`), не даёт автоматически поднять мост из `ProcessMonitorService`, не запускает ручной `StartForcedAlwaysOnSession` и не делает reconnect физического контроллера после остановки ручного моста. Сам Tray остаётся в трее и продолжает работать. Когда `FirmwareConsole.exe` завершился, помощники и обнаружение запускаются автоматически, а `monitorService.ForceCheck()` повторно проверяет запущенную игру.
+- **Для веб-версии Space Station (PWA/WebHID) и других прошивальщиков:** в меню Tray появился пункт **«Пауза для прошивки геймпада»** — тот же безопасный режим, включаемый вручную. После прошивки снимите галочку, и всё восстановится; закрывать Tray не нужно. Автоматический режим не срабатывает просто от открытого окна Space Station: веб-версия может работать вместе с мостом, и её фоновое окно не должно держать Tray на паузе.
+- Новый `FirmwareUpdateGuard` опрашивает процессы (раз в ~350 мс) по именам: `FirmwareConsole`, `BurnTool`, `hid_boot_command` и будущие отдельные `Flydigi*`-утилиты обновления; фоновые `SpaceStationService`, `xHaptics Engine`, `HidHideWatchdog` и сама оболочка `Flydigi Space Station` исключены. В `ProcessMonitorService`, `ControllerDetectionService`, `LightbarIdleService`, `DockProfileSyncService` добавлены отдельные флаги/проверки firmware-паузы, не конфликтующие с bridge-паузой; в меню и уведомлениях — новые строки на всех 9 языках.
+- Проверено на живом Tray: при появлении процесса `FirmwareConsole` (симуляция одноимённым процессом) оба помощника `ApexSenseBridge.exe` завершились, Tray остался работать, в лог легли `[FirmwareMode] Guard active=true ... source='process:FirmwareConsole'`, `[FirmwareMode] Dock/Lightbar ... stopped`; после завершения процесса помощники автоматически поднялись и лог зафиксировал `Guard active=false` и `Resumed/started`. Открытое в фоне окно Edge-приложения «Космическая станция Flydigi» паузу не вызывает.
 
 ## 1.2.5
 
