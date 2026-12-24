@@ -1202,13 +1202,26 @@ made in it (hardware profile switches with the APEX 5 desktop app open update
 when the app closes or the helper is restarted).
 
 During a bridge session the helper releases the controller and the engine
-polls the active profile every 4 s, including a temporary per-game APEX slot
-and the restored slot at the end. The helper also pauses briefly while Tray
-runs an identity probe, while the preset editor is open, or while another
-diagnostic command uses the controller, so those commands keep working. A dock
-that is unplugged and replugged gets the active preset again when it returns;
-editing and saving presets redraws the active slot's preset within about a
-second (outside a bridge) or within about four seconds (during a bridge).
+syncs the active profile itself. On **APEX 5 while the Flydigi Space Station 4
+desktop app is running**, the in-bridge sync uses the same event-driven mode as
+the helper: it follows `ApplyOnboardConfig` entries in Space Station's service
+log instead of reading the profile status every 4 s, because each `0xA1` reply
+makes Space Station flash its loading spinner/reload (a larger bug than the
+spinner itself, since Space Station's own probe commands time out while the
+bridge owns the vendor interface). On entry it performs one read to learn the
+current slot (or uses the applied `cfgId` from a fresh event); an apply without
+`cfgId` triggers one read; if the service log cannot be found a 10 s fallback
+read is used. With the web Space Station in a browser, or on **APEX 6 Pro**, the
+engine keeps its normal 4 s profile polling (APEX 6 replies do not refresh the
+desktop page). This keeps the dock preset following the active profile
+(including temporary per-game slots) without periodic page refreshes during a
+bridge. The helper also pauses briefly while Tray runs an identity probe, while
+the preset editor is open, or while another diagnostic command uses the
+controller, so those commands keep working. A dock that is unplugged and
+replugged gets the active preset again when it returns; editing and saving
+presets redraws the active slot's preset within about a second (outside a
+bridge) or within about four seconds during a bridge (sooner on APEX 5 while
+Space Station is driving profile switches via its log events).
 
 When the controller is powered off, out of range, or not connected, both the
 helper and the bridge sync show the preset assigned to **«Выкл»** instead of

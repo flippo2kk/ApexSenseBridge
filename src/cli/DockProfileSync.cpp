@@ -945,6 +945,17 @@ struct BridgeDockProfileSync::Impl {
         bool loggedCharging = false;
         bool loggedOffFallback = false;
         bool loggedEditorPause = false;
+        // Space Station 4's desktop page treats every APEX 5 profile-status
+        // (0xA1) reply as DeviceConnectionChanged and flashes its loading
+        // spinner. While that app is open the in-bridge sync therefore follows
+        // its ApplyOnboardConfig log instead of polling the controller every
+        // 4 seconds (same event-driven mode as the standalone dock helper).
+        bool spaceStationMode = false;
+        SpaceStationLogWatch spaceStationWatch;
+        bool spaceStationPendingRead = false;
+        std::chrono::steady_clock::time_point spaceStationNextFallbackRead{};
+        std::chrono::steady_clock::time_point spaceStationNextReadAllowed{};
+        bool loggedSpaceStationFallback = false;
         const auto shouldStop = [&]() {
             return stop.load(std::memory_order_relaxed);
         };
@@ -1125,6 +1136,83 @@ struct BridgeDockProfileSync::Impl {
                 loggedWaitingDock = false;
                 shownSlot = -1;
                 shownPresetSignature.clear();
+            }
+            // The Space Station 4 desktop page is disturbed by APEX 5 profile
+            // status replies on the shared vendor interface: its service turns
+            // every 0xA1 reply into DeviceConnectionChanged, which the page
+            // renders as a top-right loading spinner/reload. APEX 6 uses a
+            // different profile protocol and keeps the normal polling path.
+            const bool apex6Controller =
+                device.identity() && device.identity()->isApex6();
+            if (!apex6Controller && flydigiSpaceStationAppRunning()) {
+                if (!spaceStationMode) {
+                    spaceStationMode = true;
+                    primeSpaceStationLog(spaceStationWatch);
+                    spaceStationPendingRead = activeSlot < 0;
+                    spaceStationNextFallbackRead =
+                        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                    spaceStationNextReadAllowed = std::chrono::steady_clock::now();
+                    loggedSpaceStationFallback = false;
+                    appendDockLog(
+                        std::string("bridge: Space Station desktop detected; ") +
+                        (spaceStationWatch.path.empty()
+                             ? "service log not found, slow polling."
+                             : "watching its service log for profile switches."));
+                }
+                if (!spaceStationWatch.path.empty()) {
+                    const auto events = pollSpaceStationLog(spaceStationWatch);
+                    if (events.digit >= 1) activeSlot = events.digit;
+                    if (events.needRead) {
+                        spaceStationPendingRead = true;
+                        spaceStationNextReadAllowed = std::chrono::steady_clock::now();
+                    }
+                } else {
+                    // The log may appear later (Space Station started while the
+                    // bridge was already running).
+                    primeSpaceStationLog(spaceStationWatch);
+                    if (spaceStationWatch.path.empty() &&
+                        std::chrono::steady_clock::now() >= spaceStationNextFallbackRead) {
+                        spaceStationPendingRead = true;
+                        spaceStationNextFallbackRead =
+                            std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                        if (!loggedSpaceStationFallback) {
+                            appendDockLog(
+                                "bridge: Space Station service log not found; polling the "
+                                "active profile every 10 s while the app is open.");
+                            loggedSpaceStationFallback = true;
+                        }
+                    }
+                }
+                if (activeSlot < 0) spaceStationPendingRead = true;
+                if (spaceStationPendingRead &&
+                    std::chrono::steady_clock::now() >= spaceStationNextReadAllowed) {
+                    asb::flydigi::ProfileStatus status{};
+                    std::string error;
+                    if (device.readProfileStatus(status, error)) {
+                        loggedProfileError = false;
+                        activeSlot = profileDigit(status);
+                        spaceStationPendingRead = false;
+                    } else {
+                        if (!loggedProfileError) {
+                            appendDockLog("bridge: profile read failed: " + error);
+                            loggedProfileError = true;
+                        }
+                        spaceStationNextReadAllowed =
+                            std::chrono::steady_clock::now() + std::chrono::seconds(2);
+                    }
+                }
+                if (activeSlot >= 1) showSlot(activeSlot);
+                // The desktop app reacts to profile-status replies from any
+                // client; watch its log instead of polling while it is open.
+                sleepUnlessStopped(200, shouldStop);
+                continue;
+            }
+            if (spaceStationMode) {
+                spaceStationMode = false;
+                spaceStationWatch = {};
+                spaceStationPendingRead = false;
+                appendDockLog(
+                    "bridge: leaving Space Station event-driven mode; resuming periodic profile polling.");
             }
             asb::flydigi::ProfileStatus status{};
             std::string error;

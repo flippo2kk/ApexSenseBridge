@@ -435,6 +435,15 @@ dock from the applied `cfgId`; an apply without `cfgId` (and the first read
 when the helper starts) causes one profile read, and a 10 s fallback read is
 used only if the service log cannot be found.
 
+The **in-bridge dock profile sync** uses the same event-driven mode on APEX 5
+when the desktop app is running, so the page no longer keeps flashing the
+spinner while a bridge session is active. During a bridge the helper is paused;
+the engine itself previously read the profile every 4 s, which caused exactly
+the 4-second spinner rhythm. Now `dock_profile.log` shows
+`bridge: Space Station desktop detected; watching its service log for profile
+switches.` and no periodic `0xA1` reads are sent; APEX 6 Pro keeps the 4 s
+in-bridge polling because its profile replies do not refresh the page.
+
 On APEX 6 Pro the helper keeps its normal 1 s profile polling even while Space
 Station 4 is open: APEX 6 profile replies do not make the service emit a page
 refresh (measured 0 % spinner over 20 s), and APEX 6 slot switches are not
