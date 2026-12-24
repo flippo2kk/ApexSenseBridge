@@ -657,7 +657,11 @@ int commandFirmwareInfo(int argc, char** argv) {
                   << ",\"deviceType\":" << static_cast<unsigned int>(identity->deviceType())
                   << ",\"features\":" << static_cast<unsigned int>(identity->features())
                   << ",\"connection\":\"" << (identity->isWired() ? "wired" : "dongle") << "\""
+                  << ",\"hasBattery\":" << (identity->hasBatteryLevel() ? "true" : "false")
+                  << ",\"batteryLevel\":" << static_cast<unsigned int>(identity->batteryLevel())
                   << ",\"batteryPercent\":" << static_cast<unsigned int>(identity->batteryPercent())
+                  << ",\"charging\":" << (identity->isCharging() ? "true" : "false")
+                  << ",\"chargingStatus\":" << static_cast<unsigned int>(identity->chargingStatus())
                   << ",\"firmware\":{"
                   << "\"main\":" << firmware.main << ",\"mainHex\":\"" << hex16(firmware.main) << "\""
                   << ",\"mainVersion\":\"" << dotted(firmware.main) << "\""

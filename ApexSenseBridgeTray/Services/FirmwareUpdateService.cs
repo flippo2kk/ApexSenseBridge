@@ -37,6 +37,14 @@ namespace ApexSenseBridgeTray.Services
         }
     }
 
+    public sealed class ControllerBatteryInfo
+    {
+        public bool Known { get; set; }
+        public int Percent { get; set; }
+        public bool Charging { get; set; }
+        public int ChargingStatus { get; set; }
+    }
+
     /// <summary>
     /// Checks whether Flydigi has a newer firmware for the connected APEX 6 Pro.
     ///
@@ -155,11 +163,51 @@ namespace ApexSenseBridgeTray.Services
             return null;
         }
 
+        /// <summary>
+        /// Reads the controller's battery/charging state locally (no cloud). The
+        /// dashboard calls this only while its window is active: on activation,
+        /// once every 15 minutes, and on a click on the battery pill.
+        /// Returns null when the read failed; Known=false when the controller
+        /// answered but does not report a battery level.
+        /// </summary>
+        internal ControllerBatteryInfo ReadBattery()
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    bool unsupported;
+                    string error;
+                    EngineFirmwareInfo info = ReadEngineFirmware(new FirmwareUpdateResult(), out unsupported, out error);
+                    if (info != null)
+                    {
+                        if (!info.HasBattery)
+                            return new ControllerBatteryInfo { Known = false };
+                        return new ControllerBatteryInfo
+                        {
+                            Known = true,
+                            Percent = Math.Max(0, Math.Min(100, info.BatteryPercent)),
+                            Charging = info.Charging,
+                            ChargingStatus = info.ChargingStatus
+                        };
+                    }
+                    if (unsupported) return null;
+                }
+                catch { }
+                if (attempt == 0) Thread.Sleep(200);
+            }
+            return null;
+        }
+
         private sealed class EngineFirmwareInfo
         {
             public int DeviceType;
             public string MainVersion;
             public string LedVersion;
+            public bool HasBattery;
+            public int BatteryPercent;
+            public bool Charging;
+            public int ChargingStatus;
         }
 
         private static EngineFirmwareInfo ReadEngineFirmware(FirmwareUpdateResult result,
@@ -249,6 +297,10 @@ namespace ApexSenseBridgeTray.Services
 
                 var info = new EngineFirmwareInfo();
                 info.DeviceType = ReadInt(root, "deviceType");
+                info.HasBattery = ReadBool(root, "hasBattery");
+                info.BatteryPercent = ReadInt(root, "batteryPercent");
+                info.Charging = ReadBool(root, "charging");
+                info.ChargingStatus = ReadInt(root, "chargingStatus");
                 var firmware = root.ContainsKey("firmware") ? root["firmware"] as Dictionary<string, object> : null;
                 if (firmware != null)
                 {
