@@ -81,6 +81,7 @@
   "Loc_NotificationFirmwareResumeBody": "O modo de firmware terminou: a detecção do controle e os auxiliares em segundo plano foram retomados.",
   "Loc_TrayFirmwareUpdate": "Firmware update...",
   "Loc_BtnFirmwareUpdate": "Firmware update...",
+  "Loc_BtnHeaderFirmwareUpdate": "Atualizar",
   "Loc_FirmwareUpdateHint": "Check for a gamepad firmware update through Flydigi and proceed in Space Station or the browser. ApexSenseBridge will be fully closed first.",
   "Loc_FirmwareUpdateTitle": "Gamepad firmware update",
   "Loc_FirmwareUpdateSubtitle": "ApexSenseBridge Extended · Flydigi update check",

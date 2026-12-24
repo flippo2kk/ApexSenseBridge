@@ -81,6 +81,7 @@
   "Loc_NotificationFirmwareResumeBody": "Режим прошивки завершён: обнаружение геймпада и фоновые помощники возобновлены.",
   "Loc_TrayFirmwareUpdate": "Обновление прошивки...",
   "Loc_BtnFirmwareUpdate": "Обновление прошивки...",
+  "Loc_BtnHeaderFirmwareUpdate": "Обновление",
   "Loc_FirmwareUpdateHint": "Проверить обновление прошивки геймпада через Flydigi и перейти к обновлению в Space Station или браузере. Перед переходом ApexSenseBridge будет полностью закрыт.",
   "Loc_FirmwareUpdateTitle": "Обновление прошивки геймпада",
   "Loc_FirmwareUpdateSubtitle": "ApexSenseBridge Extended · проверка обновлений Flydigi",

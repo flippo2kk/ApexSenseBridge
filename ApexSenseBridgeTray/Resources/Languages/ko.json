@@ -81,6 +81,7 @@
   "Loc_NotificationFirmwareResumeBody": "펌웨어 모드가 종료되어 컨트롤러 감지와 백그라운드 도우미가 재개되었습니다.",
   "Loc_TrayFirmwareUpdate": "Firmware update...",
   "Loc_BtnFirmwareUpdate": "Firmware update...",
+  "Loc_BtnHeaderFirmwareUpdate": "업데이트",
   "Loc_FirmwareUpdateHint": "Check for a gamepad firmware update through Flydigi and proceed in Space Station or the browser. ApexSenseBridge will be fully closed first.",
   "Loc_FirmwareUpdateTitle": "Gamepad firmware update",
   "Loc_FirmwareUpdateSubtitle": "ApexSenseBridge Extended · Flydigi update check",
