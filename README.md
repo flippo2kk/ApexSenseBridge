@@ -381,17 +381,29 @@ one-frame pulse: press it and immediately move a stick; the press is latched for
   pushing both sticks out from the centre (left stick left, right stick right)
   spreads the two touches from the centre to the edges. Small sensor jitter below
   3% does not lift the finger. Holding a button alone does not touch the pad.
-  *Inward pinch / zoom out:* when **both sticks are pushed toward each other**
-  — left stick deflected right, right stick deflected left (both beyond the 18%
-  engage deadzone) — the two contacts start at the **outer edges** of the pad
-  (X = 80 for touch 1, X = 1840 for touch 2) and travel symmetrically **toward
-  the centre** as the sticks converge; at full inward deflection both fingers
-  meet at the centre (X = 960). Moving the sticks back toward neutral lifts both
-  contacts and, like an outward stroke, requires the sticks to return to the
-  centre before the next touch can start. The paired inward mapping is used in
-  **По центру** mode (default); a single stick pointing inward alone still acts
-  as the ordinary centre-anchored contact, so other single-stick uses are
-  unchanged. **По сторонам** keeps its half-pad anchors.
+  *Inward pinch / zoom out — at any angle:* when **both sticks are pushed toward
+  each other** — left stick pointing right, right stick pointing left (both with
+  an inward horizontal component of at least 5% and beyond the 18% engage
+  deadzone) — each contact starts on the **outer boundary of the pad opposite
+  its own stick tilt** and travels straight **toward the centre at that same
+  angle** as the sticks converge. At full inward deflection both contacts meet at
+  the centre (960, 540). Pure horizontal: touch 1 starts at the left edge
+  (80, 540), touch 2 at the right edge (1840, 540). Angled examples: both sticks
+  tilted up-and-inward → both contacts start on the bottom edge (Y = 920), left
+  and right of centre, and converge upward; both tilted down-and-inward → they
+  start on the top edge (Y = 160) and converge downward; left stick up-right with
+  right stick down-left → touch 1 starts at the bottom-left area (580, 920),
+  touch 2 at the top-right area (1340, 160), and both travel diagonally inward.
+  The boundary point is the intersection of the ray opposite the stick tilt with
+  the centre-mode travel rectangle (X 80–1840, Y 160–920), so any diagonal or
+  steep angle is supported. Outward spread works at any angle too: the contacts
+  start at the centre and spread in the sticks' own directions (zoom in).
+  Moving the sticks back toward neutral lifts both contacts and, like an outward
+  stroke, requires the sticks to return to the centre before the next touch can
+  start. The paired inward mapping is used in **По центру** mode (default); a
+  single stick pointing inward alone still acts as the ordinary centre-anchored
+  contact, so other single-stick uses are unchanged. **По сторонам** keeps its
+  half-pad anchors.
 - **Choose one or several activation buttons.** **Параметры → Отдача геймпада →
   Тачпад стиками (APEX 5 / 6)** has toggle chips for **LM, RM, M1–M4, FN, TURBO**
   (all selected by default); at least one stays selected while the mode is not
@@ -1438,16 +1450,28 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
   Стики независимы: выведи оба из центра (левый стик влево, правый вправо) —
   два пальца разъезжаются от центра к краям. Мелкий джиттер меньше 3% палец не
   поднимает. Удержание кнопки без движения стика касания не даёт.
-  *Движение навстречу / отдаление:* когда **оба стика движутся к друг к другу**
-  — левый стик отклонён вправо, правый влево (оба дальше мёртвой зоны 18%) —
-  два касания начинаются с **внешних краёв** тачпада (X = 80 для касания 1,
-  X = 1840 для касания 2) и симметрично **идут к центру**, пока стики сходятся;
-  при полном сведении стиков оба «пальца» встречаются в центре (X = 960). Если
-  потянуть стики обратно к нейтрали, оба касания снимаются и, как для движения
-  наружу, требуется вернуть стики к середине перед следующим касанием. Парное
-  движение навстречу работает в режиме **«По центру»** (по умолчанию); один
-  стик, направленный внутрь, по-прежнему ведёт обычное касание из центра, так
-  что одиночное использование не меняется. **«По сторонам»** сохраняет якоря
+  *Движение навстречу / отдаление — под любым углом:* когда **оба стика
+  движутся навстречу друг другу** — левый стик направлен вправо, правый влево
+  (у обоих горизонтальная составляющая внутрь не меньше 5%, и оба дальше
+  мёртвой зоны 18%) — каждое касание стартует на **внешней границе тачпада
+  напротив наклона своего стика** и идёт прямо **к центру под тем же углом**,
+  пока стики сходятся. При полном сведении оба касания встречаются в центре
+  (960, 540). Чисто горизонтальный щипок: касание 1 стартует у левого края
+  (80, 540), касание 2 — у правого (1840, 540). Под углом: оба стика вверх и
+  навстречу → оба касания стартуют с нижнего края (Y = 920) слева и справа от
+  центра и сходятся вверх; оба вниз и навстречу → стартуют с верхнего края
+  (Y = 160) и сходятся вниз; левый стик вверх-вправо, правый вниз-влево →
+  касание 1 стартует в районе нижнего левого угла (580, 920), касание 2 — в
+  районе верхнего правого (1340, 160), оба идут по диагонали к центру. Точка
+  старта — пересечение луча, противоположного наклону стика, с прямоугольником
+  хода режима «По центру» (X 80–1840, Y 160–920), поэтому поддержаны любые
+  диагональные и крутые углы. Движение наружу тоже работает под любым углом:
+  касания стартуют из центра и расходятся по направлениям стиков (приближение).
+  Если потянуть стики обратно к нейтрали, оба касания снимаются и, как для
+  движения наружу, требуется вернуть стики к середине перед следующим касанием.
+  Парное движение навстречу работает в режиме **«По центру»** (по умолчанию);
+  один стик, направленный внутрь, по-прежнему ведёт обычное касание из центра,
+  так что одиночное использование не меняется. **«По сторонам»** сохраняет якоря
   половин.
 - **Кнопки активации:** in the same settings card, choose **one or several**
   buttons from **LM, RM, M1, M2, M3, M4, FN, TURBO** with the toggle chips.

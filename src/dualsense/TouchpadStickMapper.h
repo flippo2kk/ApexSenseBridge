@@ -100,13 +100,16 @@ struct TouchpadStickStats {
 //   outward movement start another touch. Both sticks are independent.
 // - Pinch / zoom out from neutral: when BOTH sticks point toward each other
 //   (left stick deflected right, right stick deflected left, both past the
-//   engage deadzone), the two contacts start at the outer edges of the pad
-//   (kLeftEdgeX / kRightEdgeX) and travel toward the centre as the sticks
-//   converge. At full inward deflection both contacts meet at the centre.
-//   Moving the sticks back toward neutral lifts both contacts and, like the
-//   outward strokes, requires the sticks to return to the centre before the
-//   next touch can start. Only Center mode uses this paired mapping; Split
-//   keeps its half-pad anchors.
+//   engage deadzone), each contact starts on the outer boundary of the pad in
+//   the direction opposite its own stick tilt and travels toward the centre at
+//   that same angle as the sticks converge. A purely horizontal pinch starts
+//   at the left/right edges (80/1840, 540); a diagonal pinch starts at the
+//   matching corner/edge point (e.g. up-right stick -> bottom-left edge) and
+//   travels diagonally to (960, 540). At full inward deflection both contacts
+//   meet at the centre. Moving the sticks back toward neutral lifts both
+//   contacts and, like the outward strokes, requires the sticks to return to
+//   the centre before the next touch can start. Only Center mode uses this
+//   paired mapping; Split keeps its half-pad anchors.
 // Pressing a stick (L3/R3) while the modifier is held also presses the
 // Virtual DualSense touchpad (kTouchpadClick). L3 anchors/touches the left
 // contact at its centre; R3 does the same for the right contact. Both can be
@@ -127,13 +130,17 @@ public:
     // this stroke means the stick has begun returning toward the centre. Small
     // sensor jitter below this threshold keeps the finger down.
     static constexpr double kInwardReleaseDelta = 0.03;
-    // Inward pinch (left stick pointing right, right stick pointing left): the
-    // minimum horizontal component for both sticks to count as moving toward
-    // each other, and the outer edge anchors from which the contacts converge.
-    static constexpr double kPinchInAxisMin = 0.10;
-    // Outer edge anchors for the inward pinch (centre +/- centre travel: 80/1840).
+    // Inward pinch: both sticks must have an inward horizontal component of at
+    // least this much to count as pointing toward each other. The contacts may
+    // then travel at any angle: each starts on the boundary of the centre-mode
+    // travel rectangle opposite its own stick tilt and converges to the centre.
+    static constexpr double kPinchInAxisMin = 0.05;
+    // Bounds of the center-mode touch travel rectangle (1920x943 pad):
+    // X 80..1840, Y 160..920. The pure-horizontal pinch anchors are 80/1840.
     static constexpr std::uint16_t kLeftEdgeX = 80;
     static constexpr std::uint16_t kRightEdgeX = 1840;
+    static constexpr std::uint16_t kTopEdgeY = 160;
+    static constexpr std::uint16_t kBottomEdgeY = 920;
     static constexpr std::uint16_t kTouchpadWidth = 1920;
     static constexpr std::uint16_t kTouchpadHeight = 943;
     static constexpr std::uint16_t kCenterX = 960;
@@ -186,11 +193,23 @@ private:
         double magnitude = 0.0;
     };
 
+    struct PinchPoint {
+        double x = 0.0;
+        double y = 0.0;
+    };
+
     static StickVector readStick(std::uint8_t x, std::uint8_t y) noexcept;
     static std::uint16_t travelCoordinate(std::uint16_t anchor,
                                           double travel, double unit) noexcept;
-    static std::uint16_t pinchInCoordinate(bool leftTouch,
-                                           double inwardX) noexcept;
+    // Boundary point (in touchpad pixels) where an inward-pinch contact starts
+    // for the given stick tilt: the ray from the centre in the direction
+    // opposite the stick's touch-space direction, intersected with the travel
+    // rectangle. It is the pad edge for horizontal tilts and a corner/edge
+    // point for diagonal or vertical tilts.
+    static PinchPoint pinchInAnchor(const StickVector& stick) noexcept;
+    // 0 at the engage deadzone, 1 at full deflection: moves the contact from
+    // its boundary anchor all the way to the centre along its own angle.
+    static double pinchInProgress(const StickVector& stick) noexcept;
     bool updateTouch(TouchState& touch, const StickVector& stick, bool clickHeld,
                      std::uint16_t anchorX, std::uint16_t anchorY,
                      std::uint16_t travelX, std::uint16_t travelY,

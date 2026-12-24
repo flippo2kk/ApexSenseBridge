@@ -218,21 +218,43 @@ std::uint16_t TouchpadStickMapper::travelCoordinate(
 }
 
 
-std::uint16_t TouchpadStickMapper::pinchInCoordinate(bool leftTouch,
-                                                     double inwardX) noexcept {
-    // The first report of a pinch is anchored exactly at the outer edge; from
-    // the following report the contact travels toward the centre as the inward
-    // horizontal deflection grows (0 at kPinchInAxisMin, 1 at full deflection).
-    const double progress = std::clamp(
-        (inwardX - kPinchInAxisMin) / (1.0 - kPinchInAxisMin), 0.0, 1.0);
-    if (leftTouch) {
-        return static_cast<std::uint16_t>(std::lround(
-            static_cast<double>(kLeftEdgeX) +
-            static_cast<double>(kCenterX - kLeftEdgeX) * progress));
+TouchpadStickMapper::PinchPoint TouchpadStickMapper::pinchInAnchor(
+    const StickVector& stick) noexcept {
+    if (stick.magnitude <= 1e-9) return {static_cast<double>(kCenterX), static_cast<double>(kCenterY)};
+    // Stick: x right positive, y up positive. Touchpad Y grows downwards, so
+    // the finger's travel direction in touch space is (ux, -uy). The contact
+    // starts on the outer edge opposite that direction: (sx, sy) = (-ux, +uy).
+    const double ux = stick.x / stick.magnitude;
+    const double uy = stick.y / stick.magnitude;
+    const double sx = -ux;
+    const double sy = uy;
+    const double kInf = 1e30;
+    double tx = kInf;
+    double ty = kInf;
+    if (sx > 1e-9) {
+        tx = (static_cast<double>(kRightEdgeX) - kCenterX) / sx;
+    } else if (sx < -1e-9) {
+        tx = (static_cast<double>(kLeftEdgeX) - kCenterX) / sx;
     }
-    return static_cast<std::uint16_t>(std::lround(
-        static_cast<double>(kRightEdgeX) -
-        static_cast<double>(kRightEdgeX - kCenterX) * progress));
+    if (sy > 1e-9) {
+        ty = (static_cast<double>(kBottomEdgeY) - kCenterY) / sy;
+    } else if (sy < -1e-9) {
+        ty = (static_cast<double>(kTopEdgeY) - kCenterY) / sy;
+    }
+    const double t = (std::min)(tx, ty);
+    if (t >= kInf) {
+        return {static_cast<double>(kCenterX), static_cast<double>(kCenterY)};
+    }
+    return {static_cast<double>(kCenterX) + sx * t,
+            static_cast<double>(kCenterY) + sy * t};
+}
+
+double TouchpadStickMapper::pinchInProgress(const StickVector& stick) noexcept {
+    // The first report is anchored exactly at the boundary; from the next
+    // report on the contact approaches the centre as the stick deflection grows
+    // from the engage deadzone to full travel.
+    return std::clamp((stick.magnitude - kEngageDeadzone) / (1.0 - kEngageDeadzone),
+                      0.0, 1.0);
 }
 
 bool TouchpadStickMapper::updateTouch(TouchState& touch,
@@ -440,24 +462,27 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
                     // the outer edges. A single-stick contact that happened to
                     // be active before the second stick joined is replaced by
                     // the two-finger pinch.
+                    const PinchPoint leftAnchor = pinchInAnchor(left);
+                    const PinchPoint rightAnchor = pinchInAnchor(right);
                     leftTouch_ = TouchState{};
                     rightTouch_ = TouchState{};
                     leftTouch_.active = true;
                     leftTouch_.justActivated = true;
-                    leftTouch_.x = kLeftEdgeX;
-                    leftTouch_.y = kCenterY;
+                    leftTouch_.x = static_cast<std::uint16_t>(std::lround(leftAnchor.x));
+                    leftTouch_.y = static_cast<std::uint16_t>(std::lround(leftAnchor.y));
                     leftTouch_.peakMagnitude = left.magnitude;
                     rightTouch_.active = true;
                     rightTouch_.justActivated = true;
-                    rightTouch_.x = kRightEdgeX;
-                    rightTouch_.y = kCenterY;
+                    rightTouch_.x = static_cast<std::uint16_t>(std::lround(rightAnchor.x));
+                    rightTouch_.y = static_cast<std::uint16_t>(std::lround(rightAnchor.y));
                     rightTouch_.peakMagnitude = right.magnitude;
                     pinchInPair_ = true;
                     ++stats_.touch1Activations;
                     ++stats_.touch2Activations;
                     ++stats_.activeReports;
                     const bool changed = writeState(
-                        state, true, kLeftEdgeX, kCenterY, true, kRightEdgeX, kCenterY);
+                        state, true, leftTouch_.x, leftTouch_.y,
+                        true, rightTouch_.x, rightTouch_.y);
                     return changed || state.buttons != buttonsBefore;
                 }
                 // Still waiting for a returning stick to re-centre: fall
@@ -502,10 +527,21 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
                 rightTouch_.justActivated = false;
                 leftTouch_.active = true;
                 rightTouch_.active = true;
-                leftTouch_.x = pinchInCoordinate(true, left.x);
-                leftTouch_.y = kCenterY;
-                rightTouch_.x = pinchInCoordinate(false, -right.x);
-                rightTouch_.y = kCenterY;
+                // Each contact moves from its own boundary anchor straight to
+                // the centre along its stick's angle; the progress is shared by
+                // both contacts via their respective deflection magnitudes.
+                const PinchPoint leftAnchor = pinchInAnchor(left);
+                const PinchPoint rightAnchor = pinchInAnchor(right);
+                const double leftProgress = pinchInProgress(left);
+                const double rightProgress = pinchInProgress(right);
+                leftTouch_.x = static_cast<std::uint16_t>(std::lround(
+                    leftAnchor.x + (static_cast<double>(kCenterX) - leftAnchor.x) * leftProgress));
+                leftTouch_.y = static_cast<std::uint16_t>(std::lround(
+                    leftAnchor.y + (static_cast<double>(kCenterY) - leftAnchor.y) * leftProgress));
+                rightTouch_.x = static_cast<std::uint16_t>(std::lround(
+                    rightAnchor.x + (static_cast<double>(kCenterX) - rightAnchor.x) * rightProgress));
+                rightTouch_.y = static_cast<std::uint16_t>(std::lround(
+                    rightAnchor.y + (static_cast<double>(kCenterY) - rightAnchor.y) * rightProgress));
                 ++stats_.activeReports;
                 const bool changed = writeState(
                     state, true, leftTouch_.x, leftTouch_.y,

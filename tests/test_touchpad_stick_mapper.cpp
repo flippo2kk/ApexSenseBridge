@@ -311,6 +311,69 @@ int main() {
         assert(mapper.stats().touch2Activations == 2);
     }
 
+    // Angled inward pinch: the contacts may converge at any angle, not only
+    // horizontally. Each contact starts on the pad boundary opposite its own
+    // stick tilt and travels straight toward the centre.
+    {
+        // Diagonal pinch: left stick up-right, right stick down-left. Touch 1
+        // starts at the bottom-left corner area (580,920), touch 2 at the
+        // top-right corner area (1340,160); both travel diagonally inward.
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(128 + 60, 128 - 60, 128 - 60, 128 + 60);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 580 && state.touch1Y == 920);
+        assert(state.touch2Active && state.touch2X == 1340 && state.touch2Y == 160);
+        state = sticks(128 + 60, 128 - 60, 128 - 60, 128 + 60);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch2Active);
+        assert(state.touch1X > 580 && state.touch1X < 960);
+        assert(state.touch1Y > 540 && state.touch1Y < 920);
+        assert(state.touch2X > 960 && state.touch2X < 1340);
+        assert(state.touch2Y > 160 && state.touch2Y < 540);
+        assert(state.touch1X + state.touch2X >= 1919 && state.touch1X + state.touch2X <= 1921);
+        assert(state.touch1Y + state.touch2Y >= 1079 && state.touch1Y + state.touch2Y <= 1081);
+        // Full diagonal deflection: both contacts meet at the centre.
+        state = sticks(255, 0, 0, 255); // left up-right, right down-left
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch2Active);
+        assert(state.touch1X == 960 && state.touch1Y == 540);
+        assert(state.touch2X == 960 && state.touch2Y == 540);
+        state = sticks(128, 128, 128, 128);
+        mapper.apply(state, true);
+        assert(!state.touch1Active && !state.touch2Active);
+    }
+    {
+        // Both sticks tilted up and toward each other: both contacts start on
+        // the BOTTOM edge (left/right of centre) and converge upward to the
+        // centre; full deflection once again ends at (960,540).
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(255, 0, 0, 0); // left up-right, right up-left
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch2Active);
+        assert(state.touch1Y == 920 && state.touch2Y == 920);
+        assert(state.touch1X >= 560 && state.touch1X <= 610);
+        assert(state.touch2X >= 1310 && state.touch2X <= 1370);
+        state = sticks(255, 0, 0, 0);
+        assert(mapper.apply(state, true));
+        assert(state.touch1X == 960 && state.touch1Y == 540);
+        assert(state.touch2X == 960 && state.touch2Y == 540);
+    }
+    {
+        // Both sticks tilted down and toward each other: both contacts start
+        // on the TOP edge and converge downward to the centre.
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(255, 255, 0, 255); // left down-right, right down-left
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch2Active);
+        assert(state.touch1Y == 160 && state.touch2Y == 160);
+        assert(state.touch1X >= 560 && state.touch1X <= 610);
+        assert(state.touch2X >= 1310 && state.touch2X <= 1370);
+        state = sticks(255, 255, 0, 255);
+        assert(mapper.apply(state, true));
+        assert(state.touch1X == 960 && state.touch1Y == 540);
+        assert(state.touch2X == 960 && state.touch2Y == 540);
+    }
+
     // Hold vs Toggle activation. Toggle arms the touchpad with a fresh press of
     // the selected modifier button and keeps it armed after release; another
     // fresh press switches it off and clears any contact.
