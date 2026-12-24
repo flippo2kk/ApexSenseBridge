@@ -593,6 +593,96 @@ int main() {
         assert(state.touch1Active && state.touch1X > 960 && !state.touch2Active);
     }
 
+    // Zoom gestures must not shift the map left/right. The midpoint of the two
+    // contacts stays at X=960 even when the sticks are deflected unequally or
+    // at slightly different angles (both zoom-in spread and zoom-out pinch).
+    {
+        // Outward spread / zoom in with unequal deflection: left stick far
+        // left (~0.79), right stick only slightly right (~0.24). A per-stick
+        // mapping would push the midpoint left (old positions ~288 and ~1093,
+        // midpoint ~690). Shared progress + mirrored X keeps the midpoint at
+        // 960 while both contacts still move outward from the centre.
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(28, 128, 158, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 960 && state.touch1Y == 540);
+        assert(state.touch2Active && state.touch2X == 960 && state.touch2Y == 540);
+        state = sticks(28, 128, 158, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch2Active);
+        assert(state.touch1X < 960 && state.touch2X > 960);
+        assert(state.touch1X + state.touch2X >= 1919 && state.touch1X + state.touch2X <= 1921);
+        assert(state.touch1Y == 540 && state.touch2Y == 540);
+        const auto asymmetricLeft = state.touch1X;
+        assert(asymmetricLeft > 80); // shared progress of ~0.46: not yet at the edge
+        // Full symmetric spread still reaches the outer edges.
+        state = sticks(0, 128, 255, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch2Active);
+        assert(state.touch1X == 80 && state.touch2X == 1840);
+        assert(state.touch1X + state.touch2X == 1920);
+    }
+    {
+        // Inward pinch / zoom out with unequal deflection: left stick far
+        // inward (~0.63), right stick only slightly inward (~0.24). Without
+        // symmetrisation the raw positions would be ~563 and ~1780 (midpoint
+        // ~1171, map shifts right); mirrored X keeps the midpoint at 960 while
+        // both contacts still converge from the edges.
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(128 + 80, 128, 128 - 30, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 80 && state.touch1Y == 540);
+        assert(state.touch2Active && state.touch2X == 1840 && state.touch2Y == 540);
+        state = sticks(128 + 80, 128, 128 - 30, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch2Active);
+        assert(state.touch1X > 80 && state.touch1X < 960);
+        assert(state.touch2X > 960 && state.touch2X < 1840);
+        assert(state.touch1X + state.touch2X >= 1919 && state.touch1X + state.touch2X <= 1921);
+        assert(state.touch1Y == 540 && state.touch2Y == 540);
+        // Full symmetric pinch ends with both fingers at the centre.
+        state = sticks(255, 128, 0, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1X == 960 && state.touch2X == 960);
+        assert(state.touch1X + state.touch2X == 1920);
+    }
+    {
+        // Outward onset wait: left stick already spreading, right stick only
+        // slightly outward (below engage). No single centre-anchored touch may
+        // start (it would pan the map sideways); once both engage the pair
+        // starts together at the centre and spreads symmetrically.
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(0, 128, 140, 128);
+        assert(!mapper.apply(state, true));
+        assert(!state.touch1Active && !state.touch2Active);
+        assert(mapper.stats().touch1Activations == 0);
+        state = sticks(0, 128, 255, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 960 && state.touch1Y == 540);
+        assert(state.touch2Active && state.touch2X == 960 && state.touch2Y == 540);
+        state = sticks(0, 128, 255, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1X == 80 && state.touch2X == 1840);
+        assert(mapper.stats().touch1Activations == 1);
+        assert(mapper.stats().touch2Activations == 1);
+    }
+    {
+        // If one stick already started a normal touch outward before the other
+        // turned outward, that interim contact is lifted and the symmetric pair
+        // restarts together at the centre.
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(0, 128, 128, 128); // left stick left alone
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 960 && !state.touch2Active);
+        state = sticks(0, 128, 140, 128); // right stick starts outward, below engage
+        mapper.apply(state, true);
+        assert(!state.touch1Active && !state.touch2Active);
+        state = sticks(0, 128, 255, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 960);
+        assert(state.touch2Active && state.touch2X == 960);
+    }
+
     // Hold vs Toggle activation. Toggle arms the touchpad with a fresh press of
     // the selected modifier button and keeps it armed after release; another
     // fresh press switches it off and clears any contact.

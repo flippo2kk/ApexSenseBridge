@@ -240,6 +240,7 @@ void TouchpadStickMapper::reset() noexcept {
     leftTouch_ = TouchState{};
     rightTouch_ = TouchState{};
     pinchInPair_ = false;
+    spreadPair_ = false;
     rotatePair_ = false;
     rotateAngle_ = 0.0;
     rotateSpeed_ = 0.0;
@@ -433,6 +434,7 @@ bool TouchpadStickMapper::clearTouches(DualSenseInputState& state) noexcept {
     leftTouch_ = TouchState{};
     rightTouch_ = TouchState{};
     pinchInPair_ = false;
+    spreadPair_ = false;
     rotatePair_ = false;
     rotateAngle_ = 0.0;
     rotateSpeed_ = 0.0;
@@ -550,10 +552,14 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
             rightTouch_ = TouchState{};
             leftTouch_.active = true;
             rightTouch_.active = true;
-            leftTouch_.x = static_cast<std::uint16_t>(std::lround(kCenterX - kRotateRadius * c));
-            leftTouch_.y = static_cast<std::uint16_t>(std::lround(kCenterY - kRotateRadius * sn));
-            rightTouch_.x = static_cast<std::uint16_t>(std::lround(kCenterX + kRotateRadius * c));
-            rightTouch_.y = static_cast<std::uint16_t>(std::lround(kCenterY + kRotateRadius * sn));
+            // Mirror the integer offsets around the centre so the rotation
+            // midpoint stays exactly at (960,540) and cannot drift the map.
+            const int offsetX = static_cast<int>(std::lround(kRotateRadius * c));
+            const int offsetY = static_cast<int>(std::lround(kRotateRadius * sn));
+            leftTouch_.x = static_cast<std::uint16_t>(kCenterX - offsetX);
+            leftTouch_.y = static_cast<std::uint16_t>(kCenterY - offsetY);
+            rightTouch_.x = static_cast<std::uint16_t>(kCenterX + offsetX);
+            rightTouch_.y = static_cast<std::uint16_t>(kCenterY + offsetY);
             ++stats_.activeReports;
             const bool changed = writeState(
                 state, true, leftTouch_.x, leftTouch_.y,
@@ -585,6 +591,7 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
                 rightTouch_.peakMagnitude = right.magnitude;
                 rotatePair_ = true;
                 pinchInPair_ = false;
+                spreadPair_ = false;
                 rotateAngle_ = 0.0;
                 rotateSpeed_ = 0.0;
                 ++stats_.touch1Activations;
@@ -655,19 +662,28 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
                     // the two-finger pinch.
                     const PinchPoint leftAnchor = pinchInAnchor(left);
                     const PinchPoint rightAnchor = pinchInAnchor(right);
+                    // Mirror the average horizontal distance around the centre
+                    // from the very first frame, so even slightly asymmetric
+                    // stick angles start with the midpoint at X=960 (no
+                    // left/right map shift when the pinch begins).
+                    const double startHalfX =
+                        (static_cast<double>(kCenterX) - leftAnchor.x + rightAnchor.x -
+                         static_cast<double>(kCenterX)) * 0.5;
+                    const int startHalfPx = (std::max)(0, static_cast<int>(std::lround(startHalfX)));
                     leftTouch_ = TouchState{};
                     rightTouch_ = TouchState{};
                     leftTouch_.active = true;
                     leftTouch_.justActivated = true;
-                    leftTouch_.x = static_cast<std::uint16_t>(std::lround(leftAnchor.x));
+                    leftTouch_.x = static_cast<std::uint16_t>(kCenterX - startHalfPx);
                     leftTouch_.y = static_cast<std::uint16_t>(std::lround(leftAnchor.y));
                     leftTouch_.peakMagnitude = left.magnitude;
                     rightTouch_.active = true;
                     rightTouch_.justActivated = true;
-                    rightTouch_.x = static_cast<std::uint16_t>(std::lround(rightAnchor.x));
+                    rightTouch_.x = static_cast<std::uint16_t>(kCenterX + startHalfPx);
                     rightTouch_.y = static_cast<std::uint16_t>(std::lround(rightAnchor.y));
                     rightTouch_.peakMagnitude = right.magnitude;
                     pinchInPair_ = true;
+                    spreadPair_ = false;
                     ++stats_.touch1Activations;
                     ++stats_.touch2Activations;
                     ++stats_.activeReports;
@@ -727,12 +743,27 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
                 const PinchPoint rightAnchor = pinchInAnchor(right);
                 const double leftProgress = pinchInProgress(left);
                 const double rightProgress = pinchInProgress(right);
-                leftTouch_.x = static_cast<std::uint16_t>(std::lround(
-                    leftAnchor.x + (static_cast<double>(kCenterX) - leftAnchor.x) * leftProgress));
+                const double rawLeftX =
+                    leftAnchor.x + (static_cast<double>(kCenterX) - leftAnchor.x) * leftProgress;
+                const double rawRightX =
+                    rightAnchor.x + (static_cast<double>(kCenterX) - rightAnchor.x) * rightProgress;
+                // Keep the midpoint exactly at the pad centre X while zooming
+                // out: the two contacts converge symmetrically left/right even
+                // if the sticks are deflected by different amounts or at
+                // slightly different angles. Without this, a stronger left or
+                // right stick drags the pinch midpoint sideways and the game
+                // pans the map a little during zoom-out. Y still follows each
+                // stick's own anchor/direction so angled pinches keep working.
+                const double halfX =
+                    (static_cast<double>(kCenterX) - rawLeftX + rawRightX - static_cast<double>(kCenterX)) * 0.5;
+                // Round the half-distance ONCE and mirror the integer result so
+                // the two X coordinates always sum to 1920 exactly (midpoint
+                // 960) - no half-pixel left/right bias from independent rounding.
+                const int halfPx = (std::max)(0, static_cast<int>(std::lround(halfX)));
+                leftTouch_.x = static_cast<std::uint16_t>(kCenterX - halfPx);
+                rightTouch_.x = static_cast<std::uint16_t>(kCenterX + halfPx);
                 leftTouch_.y = static_cast<std::uint16_t>(std::lround(
                     leftAnchor.y + (static_cast<double>(kCenterY) - leftAnchor.y) * leftProgress));
-                rightTouch_.x = static_cast<std::uint16_t>(std::lround(
-                    rightAnchor.x + (static_cast<double>(kCenterX) - rightAnchor.x) * rightProgress));
                 rightTouch_.y = static_cast<std::uint16_t>(std::lround(
                     rightAnchor.y + (static_cast<double>(kCenterY) - rightAnchor.y) * rightProgress));
                 ++stats_.activeReports;
@@ -741,6 +772,133 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
                     true, rightTouch_.x, rightTouch_.y);
                 return changed || state.buttons != buttonsBefore;
             }
+        }
+        // Outward spread / zoom in: when both sticks are pushed away from each
+        // other (left stick left, right stick right), the contacts start
+        // together at the centre and spread symmetrically left/right as the
+        // sticks diverge. A shared progress plus mirrored X offsets keep the
+        // midpoint at the pad centre, so unequal stick deflection or slightly
+        // different angles cannot drag the pinch sideways and pan the map.
+        const bool bothHeadingOutward =
+            left.x <= -kPinchInIntentMin && right.x >= kPinchInIntentMin;
+        const bool bothOutward =
+            left.magnitude >= kEngageDeadzone && right.magnitude >= kEngageDeadzone &&
+            left.x <= -kPinchInAxisMin && right.x >= kPinchInAxisMin;
+        if (spreadPair_) {
+            const bool leftReturning =
+                leftTouch_.peakMagnitude > 0.0 &&
+                left.magnitude <= leftTouch_.peakMagnitude - kInwardReleaseDelta;
+            const bool rightReturning =
+                rightTouch_.peakMagnitude > 0.0 &&
+                right.magnitude <= rightTouch_.peakMagnitude - kInwardReleaseDelta;
+            const bool leftStillSpreading =
+                left.magnitude >= kReleaseDeadzone &&
+                left.x <= -kPinchInAxisMin && !leftReturning;
+            const bool rightStillSpreading =
+                right.magnitude >= kReleaseDeadzone &&
+                right.x >= kPinchInAxisMin && !rightReturning;
+            if (!leftStillSpreading || !rightStillSpreading) {
+                // One finger starts returning / leaves the outward pose: break
+                // the pair and let the ordinary per-stick logic lift only that
+                // finger while the other may stay down (legacy independent
+                // behaviour, including recenter gating on re-entry).
+                spreadPair_ = false;
+            } else {
+                if (left.magnitude > leftTouch_.peakMagnitude) {
+                    leftTouch_.peakMagnitude = left.magnitude;
+                }
+                if (right.magnitude > rightTouch_.peakMagnitude) {
+                    rightTouch_.peakMagnitude = right.magnitude;
+                }
+                leftTouch_.justActivated = false;
+                rightTouch_.justActivated = false;
+                leftTouch_.active = true;
+                rightTouch_.active = true;
+                leftTouch_.recenterRequired = false;
+                rightTouch_.recenterRequired = false;
+                const double factorL = std::clamp(
+                    (left.magnitude - kReleaseDeadzone) / (1.0 - kReleaseDeadzone), 0.0, 1.0);
+                const double factorR = std::clamp(
+                    (right.magnitude - kReleaseDeadzone) / (1.0 - kReleaseDeadzone), 0.0, 1.0);
+                const double shared = (factorL + factorR) * 0.5;
+                const double uxL = left.x / left.magnitude;
+                const double uxR = right.x / right.magnitude;
+                const double uyL = left.y / left.magnitude;
+                const double uyR = right.y / right.magnitude;
+                const double halfX = kCenterTravelX * shared *
+                    (std::fabs(uxL) + std::fabs(uxR)) * 0.5;
+                // One rounded half-distance mirrored around the centre: X1+X2
+                // is always exactly 1920, so unequal sticks cannot bias the
+                // midpoint left or right.
+                const int halfPx = (std::max)(0, static_cast<int>(std::lround(halfX)));
+                leftTouch_.x = static_cast<std::uint16_t>(kCenterX - halfPx);
+                rightTouch_.x = static_cast<std::uint16_t>(kCenterX + halfPx);
+                leftTouch_.y = static_cast<std::uint16_t>(std::clamp(
+                    std::lround(static_cast<double>(kCenterY) - uyL * shared * kCenterTravelY),
+                    0L, static_cast<long>(kTouchpadHeight - 1)));
+                rightTouch_.y = static_cast<std::uint16_t>(std::clamp(
+                    std::lround(static_cast<double>(kCenterY) - uyR * shared * kCenterTravelY),
+                    0L, static_cast<long>(kTouchpadHeight - 1)));
+                ++stats_.activeReports;
+                const bool changed = writeState(
+                    state, true, leftTouch_.x, leftTouch_.y,
+                    true, rightTouch_.x, rightTouch_.y);
+                return changed || state.buttons != buttonsBefore;
+            }
+        }
+        if (!spreadPair_ && bothOutward && !leftTouch_.active && !rightTouch_.active) {
+            // Clear a previous recenter gate if its stick has reached centre.
+            if (leftTouch_.recenterRequired && left.magnitude <= kRecenterDeadzone) {
+                leftTouch_.recenterRequired = false;
+            }
+            if (rightTouch_.recenterRequired && right.magnitude <= kRecenterDeadzone) {
+                rightTouch_.recenterRequired = false;
+            }
+            if (!leftTouch_.recenterRequired && !rightTouch_.recenterRequired) {
+                // Fresh outward pinch: both fingers touch down together at the
+                // centre and will spread symmetrically from there.
+                leftTouch_ = TouchState{};
+                rightTouch_ = TouchState{};
+                leftTouch_.active = true;
+                leftTouch_.justActivated = true;
+                leftTouch_.x = kCenterX;
+                leftTouch_.y = kCenterY;
+                leftTouch_.peakMagnitude = left.magnitude;
+                rightTouch_.active = true;
+                rightTouch_.justActivated = true;
+                rightTouch_.x = kCenterX;
+                rightTouch_.y = kCenterY;
+                rightTouch_.peakMagnitude = right.magnitude;
+                spreadPair_ = true;
+                pinchInPair_ = false;
+                ++stats_.touch1Activations;
+                ++stats_.touch2Activations;
+                ++stats_.activeReports;
+                const bool changed = writeState(
+                    state, true, kCenterX, kCenterY, true, kCenterX, kCenterY);
+                return changed || state.buttons != buttonsBefore;
+            }
+        }
+        if (!spreadPair_ && bothHeadingOutward && !bothOutward) {
+            // Both sticks are heading apart but at least one is still inside
+            // the engage deadzone. Do not let the first stick start a single
+            // centre-anchored touch (which would make the map pan sideways
+            // before the symmetric pinch starts); lift any interim contact and
+            // wait until both engage, then begin at the centre together.
+            if (leftTouch_.recenterRequired && left.magnitude <= kRecenterDeadzone) {
+                leftTouch_.recenterRequired = false;
+            }
+            if (rightTouch_.recenterRequired && right.magnitude <= kRecenterDeadzone) {
+                rightTouch_.recenterRequired = false;
+            }
+            const bool leftGate = leftTouch_.recenterRequired;
+            const bool rightGate = rightTouch_.recenterRequired;
+            leftTouch_ = TouchState{};
+            rightTouch_ = TouchState{};
+            leftTouch_.recenterRequired = leftGate;
+            rightTouch_.recenterRequired = rightGate;
+            const bool changed = writeState(state, false, 0, 0, false, 0, 0);
+            return changed || state.buttons != buttonsBefore;
         }
         const bool wasLeftActive = leftTouch_.active;
         const bool wasRightActive = rightTouch_.active;

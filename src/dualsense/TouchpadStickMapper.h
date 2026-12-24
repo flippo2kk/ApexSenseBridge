@@ -286,6 +286,7 @@ private:
     bool modifierPressedPrev_ = false;
     bool toggleArmed_ = false;
     bool pinchInPair_ = false;
+    bool spreadPair_ = false;
     bool rotatePair_ = false;
     double rotateAngle_ = 0.0;
     double rotateSpeed_ = 0.0;

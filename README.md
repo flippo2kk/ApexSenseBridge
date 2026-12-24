@@ -398,6 +398,16 @@ one-frame pulse: press it and immediately move a stick; the press is latched for
   the centre-mode travel rectangle (X 80–1840, Y 160–920), so any diagonal or
   steep angle is supported. Outward spread works at any angle too: the contacts
   start at the centre and spread in the sticks' own directions (zoom in).
+  *Centered zoom (no sideways map drift):* in both zoom gestures the two X
+  coordinates are mirrored around X = 960 (one rounded half-distance is applied
+  with opposite signs) and the paired contacts share a progress derived from
+  both sticks. If one stick is deflected more strongly or at a slightly
+  different angle, the contacts still spread/converge symmetrically, so the
+  pinch midpoint stays exactly at the pad centre and the game does not pan the
+  map left or right. Outward spread starts both contacts together at the centre
+  and spreads them with a shared progress; the inward pinch symmetrises both its
+  starting boundary anchors and every following position. Rotation contact
+  offsets are mirrored too, so the rotation centre is fixed.
   *Clean pinch-out onset:* while both sticks are heading inward but one is still
   inside the engage deadzone, no contact is started; if one stick had already
   begun a normal centre-anchored touch in that gap, it is lifted immediately.
@@ -1491,6 +1501,16 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
   хода режима «По центру» (X 80–1840, Y 160–920), поэтому поддержаны любые
   диагональные и крутые углы. Движение наружу тоже работает под любым углом:
   касания стартуют из центра и расходятся по направлениям стиков (приближение).
+  *Центрированный зум (карта не уезжает вбок):* в обоих жестах зума X-координаты
+  двух касаний зеркальны относительно X = 960 (округлённая один раз половина
+  расстояния прибавляется/вычитается), а парные касания используют общий
+  прогресс от обоих стиков. Если один стик отклонён сильнее или чуть под другим
+  углом, касания всё равно расходятся/сходятся симметрично — середина щипка
+  остаётся точно в центре тачпада, и игра не сдвигает карту влево/вправо.
+  Разведение наружу стартует оба касания вместе из центра и разводит их с общим
+  прогрессом; у обратного щипка симметризуются и стартовые якоря на границе, и
+  каждая следующая позиция. Смещения контактов при вращении тоже зеркальны —
+  центр вращения неподвижен.
   *Чистое начало отдаления:* пока оба стика уже движутся навстречу, но один ещё
   внутри мёртвой зоны захвата, касание не начинается; если один стик уже успел
   начать обычное касание из центра, оно немедленно снимается. Поэтому два
