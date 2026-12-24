@@ -83,7 +83,9 @@
   "Loc_TrayControlPanel": "Panneau de Contrôle...",
   "Loc_TrayLanguage": "Langue",
   "Loc_TrayExit": "Quitter",
+
   "Loc_TrayRestartFailed": "Could not restart ApexSenseBridge:",
+
   "Loc_TrayRestart": "Restart",
   "Loc_NotificationActivated": "ApexSenseBridge Extended activé",
   "Loc_NotificationGameProfile": "{0}\nProfil : {1}",
@@ -217,6 +219,7 @@
   "Loc_UpdateAvailableBadge": "v{0} disponible !",
   "Loc_UpdateDialogTitle": "ApexSenseBridge Extended · Mises à jour",
   "Loc_UpdateDialogAvailableTitle": "ApexSenseBridge Extended · Mise à jour disponible",
+
   "Loc_UpdateHighlightsTitle": "What's new",
   "Loc_UpdatePrompt": "Une nouvelle version d'ApexSenseBridge Extended est disponible !\n\nVersion actuelle : v{0}\nDernière version : v{1}\n\nSouhaitez-vous la télécharger maintenant ?",
   "Loc_UpdateUpToDate": "ApexSenseBridge Extended est à jour (version v{0}).",
@@ -556,57 +559,347 @@
   "Loc_TriggerStudioMedium": "Medium vibration, %",
   "Loc_TriggerStudioBurst": "Click strength, %",
   "Loc_TriggerStudioFrequency": "Vibration frequency, Hz",
-  "Loc_TriggerStudioVibrationBoost": "Vibration boost",
+"Loc_TriggerStudioVibrationBoost": "Vibration boost",
   "Loc_TriggerStudioVibrationBoostHint": "Boost is a multiplier for medium vibration and clicks: 100% as configured, 1000% = x10. Frequencies below 85 Hz are rendered as 85 Hz carrier pulses: lower frequency pulses slower, not quieter.",
+
   "Loc_TriggerStudioPresets": "Presets",
+
+
   "Loc_TriggerStudioPresetsHint": "Presets 1:1 with Controller Test. Pick a weapon card and tune: Trigger Frequency (automatic weapons: Low/Medium/High = period ×1.5/×1.25/×1.0), Strength 25–150% (100% = native max). Drag onto the timeline sets the start at the drop point; double-click uses the native test start (pistol/shotgun/dagger 50, sniper 178, others 80). Position and strength stay editable in the effect row. Sniper = shot + echo, shotgun = burst, others = native shapes; Snap and modes below.",
+
+
+
   "Loc_TriggerStudioPresetChipHint": "Drag onto the timeline or double-click: “{0}” (1:1 like in Controller Test).",
+
+
+
+
   "Loc_TriggerStudioPresetAdded": "Preset “{0}” added.",
+
+
+
+
+
   "Loc_TriggerStudioPresetAddedVibration": "Preset “{0}” added: vibration/ramp mode 1:1 with Controller Test; sections stay editable and draggable.",
+
+
+
+
+
+
   "Loc_TriggerStudioPresetAddedEffect": "Preset “{0}” added: “Выстрел” click at {1}%, strength {2}% (1:1 with Controller Test).",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetPreviewing": "Preset “{0}” is now playing on the gamepad — pull the trigger. Pick another or close the window (✕) to stop.",
+
+
+
+
+
+
+
   "Loc_TriggerStudioRemoveVibrationMenu": "Delete section",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetDragDropHint": "Release: “{0}” → {1}%",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetCloseHint": "Close presets window",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetPopupTitle": "Weapon Presets",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescClub": "Blunt impact feedback",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescAxe": "Heavy chopping impact",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescDagger": "Fast close-range thrust",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescBlade": "Quick cutting action",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescSword": "Clean slashing rebound",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescSniperRifle": "Powerful measured impact",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescShotgun": "Heavy burst recoil",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescPistol": "Crisp single shot",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescLightMachineGun": "Sustained suppressive fire",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescSubmachineGun": "Fast repeated fire",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescRifle": "Steady automatic fire",
+
+
+
+
+
+
+
   "Loc_TriggerPresetDescMachineGun": "Rapid repeated fire",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetStrengthHint": "Effect strength (100% = native test maximum)",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetPositionHint": "Effect start position along trigger travel (0–100%; raw 0–255 inside)",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetModesTitle": "Additional modes",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetStrength": "Strength",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetFreqHigh": "High",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetFreqMedium": "Medium",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetFreqLow": "Low",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetFrequency": "Trigger Frequency",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetTravelLong": "Long",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetTravelMedium": "Medium",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetTravelShort": "Short",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetTravel": "Trigger Travel",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetCardsHint": "Pick a weapon — the preset plays on the gamepad immediately; move Strength/Frequency and the sound updates live. Drag onto the timeline or double-click.",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetRegularHint": "Choose a trigger response preset",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetRegular": "Regular",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetModeHint": "Choose either regular response or trigger haptics.",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetModeTitle": "Trigger Mode",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetAddedWeaponHint": "“{0}” — detailed native preset (strength {1}%); position and strength are editable in the effect row.",
+
+
+
+
+
+
+
   "Loc_TriggerStudioPresetAddedWeapon": "Preset “{0}” added: weapon, start {1}% ({2}/255), strength {3}% — 1:1 with Controller Test.",
+
+
+
+
+
   "Loc_TriggerStudioPresetNeedsFeedback": "This preset is available for Feedback profiles (resistance/braking) only.",
+
+
+
+
+
+
   "Loc_TriggerStudioVibrationSegmentLimit": "Vibration section limit reached (16).",
+
   "Loc_TriggerStudioVibrationSegments": "Vibration sections",
+
   "Loc_TriggerStudioVibrationSegmentItemFormat": "{0}: {1}–{2}% · {3}% · {4} Hz",
+
   "Loc_TriggerStudioVibrationSegmentTimelineFormat": "{0}–{1}% · {2}% · {3} Hz",
+
   "Loc_TriggerStudioVibrationAdd": "+ Section",
+
   "Loc_TriggerStudioVibrationRemove": "Remove",
+
   "Loc_TriggerStudioVibrationSegmentsHint": "Several vibration sections along the trigger travel (up to 16): pick a section and edit its start, end, medium vibration and frequency. For example 30–60% one vibration, 60–100% another. If sections overlap, the stronger one is heard; numbers and colours run left to right.",
   "Loc_TriggerStudioShape": "Click character",
   "Loc_TriggerStudioShape0": "Button (tick + thock)",
