@@ -1449,13 +1449,21 @@ namespace ApexSenseBridgeTray
             RefreshHeaderBattery(true);
         }
 
+        private static bool IsHeaderFirmwareSupportedStatus(string status)
+        {
+            // APEX 5 and APEX 6 Pro both report a main firmware version and
+            // battery/charging state through firmware-info.
+            return string.Equals(status, "apex6", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(status, "apex5", StringComparison.OrdinalIgnoreCase);
+        }
+
         private void RefreshHeaderBattery(bool force)
         {
             // Battery is read ONLY while the main window is active/in focus:
             // on activation, from the 15-minute active-only timer, when an
-            // APEX 6 Pro appears, or when the user clicks the battery pill.
+            // APEX 5 / APEX 6 Pro appears, or when the user clicks the battery pill.
             if (!IsActive) return;
-            if (!string.Equals(lastControllerStatus, "apex6", StringComparison.OrdinalIgnoreCase)) return;
+            if (!IsHeaderFirmwareSupportedStatus(lastControllerStatus)) return;
             DateTime now = DateTime.UtcNow;
             if (headerBatteryReadInFlight && !force) return;
             if (!force && (now - lastHeaderBatteryRefreshUtc).TotalSeconds < 2) return;
@@ -1476,7 +1484,7 @@ namespace ApexSenseBridgeTray
                     {
                         if (generation != Volatile.Read(ref headerBatteryRefreshGeneration)) return;
                         headerBatteryReadInFlight = false;
-                        if (!string.Equals(lastControllerStatus, "apex6", StringComparison.OrdinalIgnoreCase)) return;
+                        if (!IsHeaderFirmwareSupportedStatus(lastControllerStatus)) return;
                         if (info != null)
                         {
                             ApplyHeaderBattery(info);
@@ -1525,25 +1533,29 @@ namespace ApexSenseBridgeTray
         private void UpdateControllerStatus(string status)
         {
             if (string.IsNullOrWhiteSpace(status)) status = "disconnected";
-            bool headerWasApex6 = string.Equals(lastControllerStatus, "apex6", StringComparison.OrdinalIgnoreCase);
+            bool headerWasSupported = IsHeaderFirmwareSupportedStatus(lastControllerStatus);
+            bool headerSameModel = string.Equals(lastControllerStatus, status, StringComparison.OrdinalIgnoreCase);
             lastControllerStatus = status;
 
             bool isApex4 = string.Equals(status, "apex4", StringComparison.OrdinalIgnoreCase);
             bool isApex5 = string.Equals(status, "apex5", StringComparison.OrdinalIgnoreCase);
             bool isApex6 = string.Equals(status, "apex6", StringComparison.OrdinalIgnoreCase);
             bool isConnected = isApex4 || isApex5 || isApex6;
-            if (isApex6)
+            if (isApex5 || isApex6)
             {
-                // The header pill shows the installed firmware version read from
-                // the controller (e.g. 9.0.8.6); clicking it opens the update check.
-                if (!headerWasApex6)
+                // The header pills show the installed firmware version (e.g.
+                // 9.0.8.6 for APEX 6 Pro / 7.0.4.5 for APEX 5) and battery; they
+                // are read from the controller while this window is active.
+                bool modelChanged = !headerWasSupported || !headerSameModel;
+                if (modelChanged)
                 {
                     if (TxtHeaderFirmwareVersion != null) TxtHeaderFirmwareVersion.Text = "—";
                     headerFirmwareVersionText = string.Empty;
                     lastHeaderFirmwareRefreshUtc = DateTime.MinValue;
+                    ClearHeaderBattery();
                 }
                 ScheduleHeaderFirmwareRefresh();
-                if (IsActive) RefreshHeaderBattery(!headerWasApex6);
+                if (IsActive) RefreshHeaderBattery(modelChanged);
             }
             else
             {

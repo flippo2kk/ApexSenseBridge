@@ -46,7 +46,8 @@ namespace ApexSenseBridgeTray.Services
     }
 
     /// <summary>
-    /// Checks whether Flydigi has a newer firmware for the connected APEX 6 Pro.
+    /// Checks whether Flydigi has a newer firmware for the connected APEX 5 or
+    /// APEX 6 Pro.
     ///
     /// The current version is read from the controller by the engine's
     /// `firmware-info --json` command (APEX 6 GetInfo report: main firmware is
@@ -63,6 +64,7 @@ namespace ApexSenseBridgeTray.Services
         private const string SpaceStationUrl = "https://space_station.flydigi.com/";
         private const string SpaceStationAppVersion = "4.2.3.1";
         private const string DeviceCodeApex6 = "k6";
+        private const string DeviceCodeApex5 = "k5";
         private const int EngineAttempts = 3;
         private const int EngineTimeoutMilliseconds = 8000;
         private const int HttpTimeoutMilliseconds = 15000;
@@ -129,7 +131,8 @@ namespace ApexSenseBridgeTray.Services
             result.CurrentVersion = !string.IsNullOrWhiteSpace(currentVersionOverride)
                 ? currentVersionOverride.Trim()
                 : device.MainVersion;
-            if (string.IsNullOrWhiteSpace(result.CurrentVersion))
+            if (string.IsNullOrWhiteSpace(result.CurrentVersion) ||
+                string.Equals(result.CurrentVersion, "0.0.0.0", StringComparison.Ordinal))
             {
                 result.Status = FirmwareCheckStatus.Error;
                 result.ErrorDetail = "The controller did not report a main firmware version.";
@@ -142,8 +145,8 @@ namespace ApexSenseBridgeTray.Services
         /// <summary>
         /// Reads only the current main firmware version from the controller (no
         /// cloud request). Used by the dashboard header pill, which displays the
-        /// installed version, e.g. 9.0.8.6. Returns null when the controller is
-        /// absent/busy or does not report a version.
+        /// installed version, e.g. 9.0.8.6 (APEX 6 Pro) or 7.0.4.5 (APEX 5).
+        /// Returns null when the controller is absent/busy or reports no version.
         /// </summary>
         internal string ReadCurrentVersion()
         {
@@ -201,6 +204,8 @@ namespace ApexSenseBridgeTray.Services
 
         private sealed class EngineFirmwareInfo
         {
+            public string Model;
+            public string DeviceCode;
             public int DeviceType;
             public string MainVersion;
             public string LedVersion;
@@ -297,6 +302,16 @@ namespace ApexSenseBridgeTray.Services
 
                 var info = new EngineFirmwareInfo();
                 info.DeviceType = ReadInt(root, "deviceType");
+                info.Model = ReadString(root, "model") ?? string.Empty;
+                if (string.Equals(info.Model, "apex6", StringComparison.OrdinalIgnoreCase))
+                    info.DeviceCode = DeviceCodeApex6;
+                else if (string.Equals(info.Model, "apex5", StringComparison.OrdinalIgnoreCase))
+                    info.DeviceCode = DeviceCodeApex5;
+                else
+                {
+                    unsupported = true;
+                    return null;
+                }
                 info.HasBattery = ReadBool(root, "hasBattery");
                 info.BatteryPercent = ReadInt(root, "batteryPercent");
                 info.Charging = ReadBool(root, "charging");
@@ -317,9 +332,23 @@ namespace ApexSenseBridgeTray.Services
                     error = "The controller did not report a firmware version.";
                     return null;
                 }
-                // APEX 6 Pro only for the Flydigi firmware endpoint. The engine
-                // already refused other models; keep a belt-and-braces check.
-                if (info.DeviceType != 150 && info.DeviceType != 152)
+                // Belt-and-braces model/device-type validation (APEX 6 Pro:
+                // 150/152; APEX 5: 128/129/133/134/135/136).
+                if (info.DeviceCode == DeviceCodeApex6)
+                {
+                    if (info.DeviceType != 150 && info.DeviceType != 152) { unsupported = true; return null; }
+                }
+                else if (info.DeviceCode == DeviceCodeApex5)
+                {
+                    if (info.DeviceType != 128 && info.DeviceType != 129 &&
+                        info.DeviceType != 133 && info.DeviceType != 134 &&
+                        info.DeviceType != 135 && info.DeviceType != 136)
+                    {
+                        unsupported = true;
+                        return null;
+                    }
+                }
+                else
                 {
                     unsupported = true;
                     return null;
@@ -349,11 +378,13 @@ namespace ApexSenseBridgeTray.Services
                 string url = ApiBaseUrl + "/Update/firmware";
                 var payload = new Dictionary<string, object>
                 {
-                    { "device_code", DeviceCodeApex6 },
+                    { "device_code", device.DeviceCode },
                     { "device_id", device.DeviceType },
                     { "app_version", SpaceStationAppVersion },
                     { "main_chip", currentVersion },
-                    { "led_chip", device.LedVersion ?? string.Empty }
+                    // APEX 5 has no separate LED/screen chip; only APEX 6 Pro
+                    // reports a ledVersion/screen component.
+                    { "led_chip", device.DeviceCode == DeviceCodeApex6 ? (device.LedVersion ?? string.Empty) : string.Empty }
                 };
                 string body = new JavaScriptSerializer().Serialize(payload);
                 byte[] bytes = Encoding.UTF8.GetBytes(body);

@@ -131,33 +131,40 @@ does not pause anything.
 It also adds a **Firmware update…** entry to the Tray menu, a button in
 Settings → Controller diagnostics, and a compact pill in the top-right corner
 of the main window header (between the controller badge and the clock) that
-shows the installed APEX 6 Pro firmware version — for example **9.0.8.6** — and
-opens the same update check when clicked. The version is read from the
-controller (no cloud request) when the dashboard opens, the controller connects or
-its status changes, throttled to at most once per 15 seconds; there is no 15-second
-timer and no background cloud request — the Flydigi update check runs only when the
-pill is clicked. It shows «—» while no APEX 6 Pro / version is available.
+shows the installed main firmware version — for example **7.0.4.5** for
+APEX 5 or **9.0.8.6** for APEX 6 Pro — and opens the same update check when
+clicked. The version is read from the controller (no cloud request) when the
+dashboard opens, the controller connects or its status changes, throttled to at
+most once per 15 seconds; there is no 15-second timer and no background cloud
+request — the Flydigi update check runs only when the pill is clicked. It shows
+«—» while no APEX 5 / APEX 6 Pro or version is available.
 
 Next to the version pill is a clickable **battery pill** (battery icon + charge,
-for example `100%`; green/amber/red fill, blue while charging, plus a **white lightning-bolt charging icon with a black outline inside the
-battery icon** (white fill, thin 0.625 px black contour) whenever the controller reports charging; the tooltip shows charging/full state). Battery is read locally from the controller **only while
-the main window is active**: when the window gains focus, when an APEX 6 Pro is
-connected while the window is active, every 15 minutes while the window stays
-active, and when the battery pill is clicked. The 15-minute timer is stopped on
-deactivation, so there are no battery reads in the background, when minimized or
-when the window is not focused. It shows «—» if no APEX 6 Pro or no battery
-reading is available. It reads the APEX 6 Pro main firmware through
-the new `firmware-info --json` engine command and asks Flydigi’s own
-`/pc/Update/firmware` service for the available version (the same check as Space
-Station’s Firmware page; current version 9.0.8.6 is reported as up to date). If an
-update exists, the dialog shows the current → latest versions and Flydigi’s
-release notes, and offers **Close ASB and open Space Station** or **Close ASB and
-open in browser**. ApexSenseBridge is then closed completely — bridge, idle-RGB
-and dock helpers, controller detection, Tray icon and hidden engine children —
-before Space Station / the Space Station website is launched. If the bridge is
-running, the dialog asks to turn it off first. The APEX 6 Pro is the supported
-model for this check; the firmware upgrade itself is still performed by Flydigi’s
-utility.
+for example `100%`; green/amber/red fill, blue while charging, plus a white
+lightning-bolt charging icon with a thin **0.625 px black outline inside the
+battery icon** whenever the controller reports charging; the tooltip shows
+charging/full state). Battery and charging state are read locally from the
+controller **only while the main window is active**: when the window gains
+focus, when an APEX 5 or APEX 6 Pro is connected while the window is active,
+every 15 minutes while the window stays active, and when the battery pill is
+clicked. The 15-minute timer is stopped on deactivation, so there are no battery
+reads in the background, when minimized or when the window is not focused. It
+shows «—» if no supported controller or no battery reading is available.
+
+The update check reads the main firmware through the new
+`firmware-info --json` engine command — APEX 5 GetInfo bytes 16..17
+(0x7045 → **7.0.4.5**), APEX 6 Pro multi-chip report (0x9086 → **9.0.8.6**) —
+and asks Flydigi’s own `/pc/Update/firmware` service for the available version:
+`device_code=k5` for APEX 5 (current latest is 7.0.4.5) or `k6` for APEX 6 Pro
+(current latest 9.0.8.6), with the same `main_chip` comparison Space Station’s
+Firmware page uses. If an update exists, the dialog shows the current → latest
+versions and Flydigi’s release notes, and offers **Close ASB and open Space
+Station** or **Close ASB and open in browser**. ApexSenseBridge is then closed
+completely — bridge, idle-RGB and dock helpers, controller detection, Tray icon
+and hidden engine children — before Space Station / the Space Station website is
+launched. If the bridge is running, the dialog asks to turn it off first.
+Supported controllers for this check: **Flydigi APEX 5 and APEX 6 Pro**; the
+firmware upgrade itself is still performed by Flydigi’s utility.
 
 The build includes the full 1.2.5 feature set listed below; see
 [`RELEASE_NOTES_1.2.6.md`](RELEASE_NOTES_1.2.6.md).

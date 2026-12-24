@@ -107,7 +107,7 @@ void printUsage() {
         << "  dock-show-preset <1..N>      Show one charging-dock preset (brightness, pixels, animation)\n"
         << "  identify [index]             Read and verify the Flydigi APEX identity\n"
         << "  firmware-info [index] [--json]\n"
-        << "                               Read the APEX 6 Pro firmware/component versions for update checks\n"
+        << "                               Read APEX 5 / APEX 6 Pro firmware/battery info for update checks\n"
         << "  virtual-ds [--seconds N] [--json] [--viiper PATH] [--virtual-backend NAME]\n"
         << "                               Create a neutral virtual DualSense and count feedback\n"
         << "  bridge-triggers [index] [--seconds N] [--viiper PATH]\n"
