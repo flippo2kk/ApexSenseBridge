@@ -1732,6 +1732,10 @@ int commandBridgeTriggers(int argc, char** argv) {
         options.touchpadProfile);
     asb::dualsense::TouchpadStickMapper touchpadStickMapper(
         options.touchpadStickMode, options.touchpadStickActivation);
+    // Low-pass filter for the coordinates produced by the stick touchpad: makes
+    // panning, pinch and rotation noticeably smoother without lagging touch-down.
+    asb::dualsense::TouchpadStickSmoother touchpadStickSmoother;
+    auto lastTouchpadStickAt = std::chrono::steady_clock::now();
     std::uint64_t touchpadSuppressedReports = 0;
     auto lastInputForwardedAt = std::chrono::steady_clock::now();
     constexpr auto kInputKeepalive = std::chrono::milliseconds(100);
@@ -2070,6 +2074,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         (void)virtualDualSense->updateInput(neutral, neutralError);
         lastForwardedInput = neutral;
         touchpadStickMapper.reset();
+        touchpadStickSmoother.reset();
 
         const asb::HidDeviceInfo lostInterface = device->info();
         feedbackRouter.detach();
@@ -2299,7 +2304,10 @@ int commandBridgeTriggers(int argc, char** argv) {
                 touchpadStickMapper.setActivation(options.touchpadStickActivation);
             }
         }
-        if (stickButtonsChanged) touchpadStickMapper.reset();
+        if (stickButtonsChanged) {
+            touchpadStickMapper.reset();
+            touchpadStickSmoother.reset();
+        }
         if (change.triggerStrengthPercent || change.triggerEffectsOff) {
             if (apex6Bridge) {
                 apex6Bridge->setTriggerStrengthPercent(options.triggerStrengthPercent);
@@ -2417,6 +2425,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (virtualDualSense->updateInput(neutral, inputProxyError)) {
                     lastForwardedInput = neutral;
                     touchpadStickMapper.reset();
+                    touchpadStickSmoother.reset();
                     recovered = restartIndependentTriggerStream(input, inputProxyError);
                 }
             } else {
@@ -2480,7 +2489,10 @@ int commandBridgeTriggers(int argc, char** argv) {
                 inputSource->touchpadStickButtonMask();
             const bool touchpadModifierHeld =
                 (touchpadButtonMask & options.touchpadStickButtons) != 0;
-            touchpadStickMapper.apply(input, touchpadModifierHeld);
+            const double stickDeltaSeconds = std::chrono::duration<double>(
+                inputObservedAt - lastTouchpadStickAt).count();
+            lastTouchpadStickAt = inputObservedAt;
+            touchpadStickMapper.apply(input, touchpadModifierHeld, stickDeltaSeconds);
             if (touchpadStickMapper.modifierHeld() &&
                 options.touchpadStickMode !=
                     asb::dualsense::TouchpadStickMode::Off) {
@@ -2489,7 +2501,10 @@ int commandBridgeTriggers(int argc, char** argv) {
                 // modifierHeld() reflects the armed state, so in Press/toggle
                 // mode the sticks stay hidden after the button is released.
                 asb::dualsense::suppressStickInput(input);
+                touchpadStickSmoother.apply(input, stickDeltaSeconds);
                 ++touchpadSuppressedReports;
+            } else {
+                touchpadStickSmoother.reset();
             }
             // Changed states go out immediately; unchanged ones only as a keepalive.
             forwardInput = !lastForwardedInput || *lastForwardedInput != input ||
@@ -2519,12 +2534,18 @@ int commandBridgeTriggers(int argc, char** argv) {
                     inputSource->touchpadStickButtonMask();
                 const bool touchpadModifierHeld =
                     (touchpadButtonMask & options.touchpadStickButtons) != 0;
-                touchpadStickMapper.apply(input, touchpadModifierHeld);
+                const double stickDeltaSeconds = std::chrono::duration<double>(
+                    inputObservedAt - lastTouchpadStickAt).count();
+                lastTouchpadStickAt = inputObservedAt;
+                touchpadStickMapper.apply(input, touchpadModifierHeld, stickDeltaSeconds);
                 if (touchpadStickMapper.modifierHeld() &&
                     options.touchpadStickMode !=
                         asb::dualsense::TouchpadStickMode::Off) {
                     asb::dualsense::suppressStickInput(input);
+                    touchpadStickSmoother.apply(input, stickDeltaSeconds);
                     ++touchpadSuppressedReports;
+                } else {
+                    touchpadStickSmoother.reset();
                 }
                 forwardInput = !lastForwardedInput ||
                                *lastForwardedInput != input ||

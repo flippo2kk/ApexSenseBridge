@@ -59,6 +59,57 @@ constexpr bool isButtonDelimiter(char value) noexcept {
 
 } // namespace
 
+TouchpadStickSmoother::TouchpadStickSmoother(double timeConstantSeconds) noexcept {
+    setTimeConstant(timeConstantSeconds);
+}
+
+void TouchpadStickSmoother::setTimeConstant(double seconds) noexcept {
+    timeConstant_ = std::clamp(seconds, 0.005, 0.5);
+}
+
+void TouchpadStickSmoother::reset() noexcept {
+    have_[0] = have_[1] = false;
+    x_[0] = x_[1] = 0.0;
+    y_[0] = y_[1] = 0.0;
+}
+
+bool TouchpadStickSmoother::apply(DualSenseInputState& state,
+                                  double deltaSeconds) noexcept {
+    const bool active[2] = {state.touch1Active, state.touch2Active};
+    std::uint16_t* const xs[2] = {&state.touch1X, &state.touch2X};
+    std::uint16_t* const ys[2] = {&state.touch1Y, &state.touch2Y};
+    const double dt = std::clamp(deltaSeconds, 0.0, 0.05);
+    const double alpha = dt <= 0.0 ? 0.0 : 1.0 - std::exp(-dt / timeConstant_);
+    bool changed = false;
+    for (int i = 0; i < 2; ++i) {
+        if (!active[i]) {
+            have_[i] = false;
+            continue;
+        }
+        const double targetX = static_cast<double>(*xs[i]);
+        const double targetY = static_cast<double>(*ys[i]);
+        if (!have_[i]) {
+            // Touch-down: adopt the mapped anchor at once.
+            have_[i] = true;
+            x_[i] = targetX;
+            y_[i] = targetY;
+            continue;
+        }
+        x_[i] += (targetX - x_[i]) * alpha;
+        y_[i] += (targetY - y_[i]) * alpha;
+        const auto sx = static_cast<std::uint16_t>(std::lround(
+            std::clamp(x_[i], 0.0, static_cast<double>(TouchpadStickMapper::kTouchpadWidth - 1))));
+        const auto sy = static_cast<std::uint16_t>(std::lround(
+            std::clamp(y_[i], 0.0, static_cast<double>(TouchpadStickMapper::kTouchpadHeight - 1))));
+        if (*xs[i] != sx || *ys[i] != sy) {
+            *xs[i] = sx;
+            *ys[i] = sy;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 std::optional<TouchpadStickMode> parseTouchpadStickMode(
     std::string_view name) noexcept {
     if (equalsIgnoreCase(name, "off")) return TouchpadStickMode::Off;
@@ -189,6 +240,9 @@ void TouchpadStickMapper::reset() noexcept {
     leftTouch_ = TouchState{};
     rightTouch_ = TouchState{};
     pinchInPair_ = false;
+    rotatePair_ = false;
+    rotateAngle_ = 0.0;
+    rotateSpeed_ = 0.0;
     modifierHeld_ = false;
     modifierPressedPrev_ = false;
     toggleArmed_ = false;
@@ -379,6 +433,9 @@ bool TouchpadStickMapper::clearTouches(DualSenseInputState& state) noexcept {
     leftTouch_ = TouchState{};
     rightTouch_ = TouchState{};
     pinchInPair_ = false;
+    rotatePair_ = false;
+    rotateAngle_ = 0.0;
+    rotateSpeed_ = 0.0;
     if (!applying_) return false;
     const bool changed = state.touch1Active || state.touch2Active;
     state.touch1Active = false;
@@ -388,8 +445,12 @@ bool TouchpadStickMapper::clearTouches(DualSenseInputState& state) noexcept {
 }
 
 bool TouchpadStickMapper::apply(DualSenseInputState& state,
-                                bool modifierHeld) noexcept {
+                                bool modifierHeld,
+                                double deltaSeconds) noexcept {
     const bool rawModifier = modifierHeld;
+    // Bound the integration step so a stalled/paused loop cannot make the
+    // rotation or its acceleration jump; 50 ms covers slow 20 Hz frames.
+    const double dt = std::clamp(deltaSeconds, 0.0, 0.05);
     if (mode_ == TouchpadStickMode::Off) {
         modifierPressedPrev_ = rawModifier;
         toggleArmed_ = false;
@@ -440,6 +501,107 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
         // centre and can be used simultaneously. Left stick owns touch 1 and
         // right stick owns touch 2, each over the whole pad.
         //
+        // Two-finger rotation: left stick up + right stick down spins the
+        // contacts clockwise around the pad centre; reversing both sticks (left
+        // down + right up) spins them counter-clockwise. Only predominantly
+        // vertical opposing tilts qualify; flatter inward pairs stay pinch-in.
+        const bool rotateUpDown =
+            left.y >= kRotateMinVertical && right.y <= -kRotateMinVertical;
+        const bool rotateDownUp =
+            left.y <= -kRotateMinVertical && right.y >= kRotateMinVertical;
+        const bool rotateCandidate =
+            left.magnitude >= kEngageDeadzone && right.magnitude >= kEngageDeadzone &&
+            (rotateUpDown || rotateDownUp) &&
+            std::fabs(left.y) >= kRotateVerticalDominance * std::fabs(left.x) &&
+            std::fabs(right.y) >= kRotateVerticalDominance * std::fabs(right.x);
+        if (rotatePair_) {
+            if (!rotateCandidate) {
+                // Rotation stops when either stick leaves the opposing vertical
+                // pose or is released; both fingers lift and deflected sticks
+                // have to be centred before another touch is allowed.
+                const bool leftNeedsRecenter = left.magnitude > kRecenterDeadzone;
+                const bool rightNeedsRecenter = right.magnitude > kRecenterDeadzone;
+                leftTouch_ = TouchState{};
+                rightTouch_ = TouchState{};
+                leftTouch_.recenterRequired = leftNeedsRecenter;
+                rightTouch_.recenterRequired = rightNeedsRecenter;
+                rotatePair_ = false;
+                rotateAngle_ = 0.0;
+                rotateSpeed_ = 0.0;
+                const bool changed = writeState(state, false, 0, 0, false, 0, 0);
+                return changed || state.buttons != buttonsBefore;
+            }
+            // Angular velocity follows the weaker vertical deflection (full
+            // tilt of both sticks = 180 deg/s) and is exponentially smoothed so
+            // spin-up, spin-down and reversing direction are gradual.
+            const double direction = rotateUpDown ? 1.0 : -1.0;
+            const double strength = std::clamp(
+                (std::min)(std::fabs(left.y), std::fabs(right.y)), 0.0, 1.0);
+            const double targetSpeed = direction * kRotateMaxRadPerSec * strength;
+            const double accelAlpha = 1.0 - std::exp(-dt / kRotateAccelTimeConstant);
+            rotateSpeed_ += (targetSpeed - rotateSpeed_) * accelAlpha;
+            rotateAngle_ += rotateSpeed_ * dt;
+            constexpr double kPi = 3.14159265358979323846;
+            if (rotateAngle_ > kPi) rotateAngle_ -= 2.0 * kPi;
+            else if (rotateAngle_ < -kPi) rotateAngle_ += 2.0 * kPi;
+            const double c = std::cos(rotateAngle_);
+            const double sn = std::sin(rotateAngle_);
+            leftTouch_ = TouchState{};
+            rightTouch_ = TouchState{};
+            leftTouch_.active = true;
+            rightTouch_.active = true;
+            leftTouch_.x = static_cast<std::uint16_t>(std::lround(kCenterX - kRotateRadius * c));
+            leftTouch_.y = static_cast<std::uint16_t>(std::lround(kCenterY - kRotateRadius * sn));
+            rightTouch_.x = static_cast<std::uint16_t>(std::lround(kCenterX + kRotateRadius * c));
+            rightTouch_.y = static_cast<std::uint16_t>(std::lround(kCenterY + kRotateRadius * sn));
+            ++stats_.activeReports;
+            const bool changed = writeState(
+                state, true, leftTouch_.x, leftTouch_.y,
+                true, rightTouch_.x, rightTouch_.y);
+            return changed || state.buttons != buttonsBefore;
+        }
+        if (rotateCandidate) {
+            // Clear a previous recenter gate if its stick has reached centre.
+            if (leftTouch_.recenterRequired && left.magnitude <= kRecenterDeadzone) {
+                leftTouch_.recenterRequired = false;
+            }
+            if (rightTouch_.recenterRequired && right.magnitude <= kRecenterDeadzone) {
+                rightTouch_.recenterRequired = false;
+            }
+            if (!leftTouch_.recenterRequired && !rightTouch_.recenterRequired) {
+                // Fresh rotation: both fingers start opposite each other on the
+                // rotation circle, left of the centre and right of it.
+                leftTouch_ = TouchState{};
+                rightTouch_ = TouchState{};
+                leftTouch_.active = true;
+                leftTouch_.justActivated = true;
+                leftTouch_.x = static_cast<std::uint16_t>(std::lround(kCenterX - kRotateRadius));
+                leftTouch_.y = kCenterY;
+                leftTouch_.peakMagnitude = left.magnitude;
+                rightTouch_.active = true;
+                rightTouch_.justActivated = true;
+                rightTouch_.x = static_cast<std::uint16_t>(std::lround(kCenterX + kRotateRadius));
+                rightTouch_.y = kCenterY;
+                rightTouch_.peakMagnitude = right.magnitude;
+                rotatePair_ = true;
+                pinchInPair_ = false;
+                rotateAngle_ = 0.0;
+                rotateSpeed_ = 0.0;
+                ++stats_.touch1Activations;
+                ++stats_.touch2Activations;
+                ++stats_.activeReports;
+                const bool changed = writeState(
+                    state, true, leftTouch_.x, leftTouch_.y,
+                    true, rightTouch_.x, rightTouch_.y);
+                return changed || state.buttons != buttonsBefore;
+            }
+            // A recentring stick still gates the paired rotation pose: keep
+            // BOTH contacts inactive until that stick returns to the centre
+            // (otherwise the other stick would start an unrelated normal touch).
+            const bool changed = writeState(state, false, 0, 0, false, 0, 0);
+            return changed || state.buttons != buttonsBefore;
+        }
+
         // Inward pinch (zoom out): when both sticks are pushed toward each
         // other (left stick right, right stick left), the two contacts start
         // at the outer edges and converge to the centre as the sticks converge.

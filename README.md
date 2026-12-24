@@ -404,6 +404,25 @@ one-frame pulse: press it and immediately move a stick; the press is latched for
   single stick pointing inward alone still acts as the ordinary centre-anchored
   contact, so other single-stick uses are unchanged. **По сторонам** keeps its
   half-pad anchors.
+- **Two-finger rotation of the map (GTA 6).** Tilt both sticks mainly vertically
+  in opposite directions: **left stick up + right stick down** places two
+  contacts opposite each other on a circle around the centre (X = 660 and 1260,
+  Y = 540) and orbits them **clockwise**; **left stick down + right stick up**
+  orbits them **counter-clockwise**. The rotation is continuous while the pose
+  is held, speeds up smoothly with the weaker vertical deflection (up to
+  180°/s at full tilt), and reversing both sticks reverses the spin without
+  lifting the fingers. Rotation applies when each stick is predominantly
+  vertical (|y| ≥ 2×|x|, vertical ≥ 0.20, both beyond the engage deadzone);
+  flatter inward pairs stay pinch-in and the same-side vertical pairs keep the
+  ordinary stick mapping. Returning either stick toward neutral or losing the
+  opposing vertical pose lifts both contacts and requires the sticks to be
+  centred (≤10%) before the next touch. Works in **По центру** mode.
+- **Smoother touchpad movement.** The coordinates produced by the stick
+  touchpad pass through a time-based exponential low-pass filter (40 ms time
+  constant) before reaching the virtual DualSense, so panning, pinch and
+  rotation move without raw stick jitter. Touch-down anchors and finger lifts
+  are immediate (no lag on activation); rotation additionally smooths its
+  angular velocity (70 ms ramp) for gradual spin-up, spin-down and reversal.
 - **Choose one or several activation buttons.** **Параметры → Отдача геймпада →
   Тачпад стиками (APEX 5 / 6)** has toggle chips for **LM, RM, M1–M4, FN, TURBO**
   (all selected by default); at least one stays selected while the mode is not
@@ -1473,6 +1492,28 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
   один стик, направленный внутрь, по-прежнему ведёт обычное касание из центра,
   так что одиночное использование не меняется. **«По сторонам»** сохраняет якоря
   половин.
+- **Вращение карты двумя пальцами (GTA 6).** Наклони оба стика преимущественно
+  вертикально в противоположные стороны: **левый стик вверх + правый вниз** —
+  два касания встают напротив друг друга на окружности вокруг центра
+  (X = 660 и 1260, Y = 540) и вращаются **по часовой стрелке**; **левый стик
+  вниз + правый вверх** — вращаются **против часовой стрелки**. Вращение
+  непрерывное, пока удерживается поза; скорость плавно растёт с меньшим
+  вертикальным отклонением (до 180°/с при полном наклоне), а смена наклона
+  обоих стиков на противоположный меняет направление вращения без снятия
+  пальцев. Вращение включается, когда каждый стик преимущественно вертикален
+  (|y| ≥ 2×|x|, вертикальная составляющая ≥ 0.20, оба дальше мёртвой зоны);
+  более пологие пары «навстречу» остаются щипком, а одинаково направленные
+  вертикальные стики ведут себя как раньше. Если один стик возвращается к
+  нейтрали или поза «один вверх, другой вниз» теряется, оба касания снимаются
+  и стики нужно вернуть к середине (≤10%) перед следующим касанием. Работает в
+  режиме **«По центру»**.
+- **Более плавное движение по тачпаду.** Координаты, которые строит тачпад
+  стиками, проходят через экспоненциальный сглаживающий фильтр (постоянная
+  времени 40 мс) перед отправкой в виртуальный DualSense — панорамирование,
+  щипок и вращение идут без дёрганья от сырых стиков. Начальные точки касания
+  и подъём пальцев применяются сразу (без задержки на нажатие); у вращения
+  дополнительно сглаживается угловая скорость (разгон 70 мс) — плавный старт,
+  остановка и смена направления.
 - **Кнопки активации:** in the same settings card, choose **one or several**
   buttons from **LM, RM, M1, M2, M3, M4, FN, TURBO** with the toggle chips.
   All eight are selected by default; at least one stays selected while the

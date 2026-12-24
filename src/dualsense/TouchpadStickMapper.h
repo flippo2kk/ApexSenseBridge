@@ -83,6 +83,28 @@ struct TouchpadStickStats {
     std::uint64_t touchpadClicks = 0;
 };
 
+// Smooths the mapped touchpad contact coordinates with an exponential low-pass
+// filter (time constant, seconds). The first active report adopts the mapped
+// anchor immediately (no lag on touch-down); lifting is immediate too. Call
+// apply() after TouchpadStickMapper::apply() with the same delta time, and
+// reset() whenever the mapper is reset or the stick touchpad is disarmed.
+class TouchpadStickSmoother {
+public:
+    explicit TouchpadStickSmoother(double timeConstantSeconds = 0.04) noexcept;
+    void setTimeConstant(double seconds) noexcept;
+    [[nodiscard]] double timeConstant() const noexcept { return timeConstant_; }
+    void reset() noexcept;
+    // Smooths state.touch1X/Y and touch2X/Y toward their current target values.
+    // Returns true when either active contact's coordinate changed.
+    bool apply(DualSenseInputState& state, double deltaSeconds) noexcept;
+
+private:
+    double timeConstant_ = 0.04;
+    bool have_[2] = {false, false};
+    double x_[2] = {0.0, 0.0};
+    double y_[2] = {0.0, 0.0};
+};
+
 // Turns left/right stick deflection into DualSense touchpad contacts while an
 // Apex 6 expansion button is armed (LM/RM, M1-M4, FN / quick profile switch or
 // TURBO). A touch is only emitted while its stick leaves the deadzone, so
@@ -110,6 +132,18 @@ struct TouchpadStickStats {
 //   contacts and, like the outward strokes, requires the sticks to return to
 //   the centre before the next touch can start. Only Center mode uses this
 //   paired mapping; Split keeps its half-pad anchors.
+// - Two-finger rotation: when the sticks point mainly vertically in opposite
+//   directions (left stick up + right stick down = clockwise, or left stick
+//   down + right stick up = counter-clockwise), two contacts sit on a circle
+//   around the pad centre and orbit continuously. Angular velocity is
+//   proportional to the weaker vertical deflection and is smoothed, so the map
+//   spins faster when both sticks are pushed further; reversing both sticks
+//   reverses the spin without lifting the fingers. A vertical stick pair only
+//   counts as rotation when each stick is steeper than kRotateVerticalDominance
+//   (|y| >= 2.0*|x|); flatter inward pairs remain pinch-in and same-side
+//   vertical pairs keep the ordinary mapping. Returning either stick toward
+//   neutral / losing the opposing vertical pose lifts both and requires the
+//   sticks to be centred before the next touch.
 // Pressing a stick (L3/R3) while the modifier is held also presses the
 // Virtual DualSense touchpad (kTouchpadClick). L3 anchors/touches the left
 // contact at its centre; R3 does the same for the right contact. Both can be
@@ -141,6 +175,17 @@ public:
     static constexpr std::uint16_t kRightEdgeX = 1840;
     static constexpr std::uint16_t kTopEdgeY = 160;
     static constexpr std::uint16_t kBottomEdgeY = 920;
+    // Two-finger rotation (left up + right down = clockwise, reverse = CCW).
+    // Both sticks must be mostly vertical (|y| >= 2.0*|x|) with at least
+    // kRotateMinVertical opposite vertical deflection. The contacts orbit the
+    // centre on a circle of radius kRotateRadius at up to kRotateMaxRadPerSec
+    // (180 deg/s at full tilt); the angular velocity ramps with
+    // kRotateAccelTimeConstant for a smooth start/stop and direction reversal.
+    static constexpr double kRotateVerticalDominance = 2.0;
+    static constexpr double kRotateMinVertical = 0.20;
+    static constexpr double kRotateRadius = 300.0;
+    static constexpr double kRotateMaxRadPerSec = 3.14159265358979323846;
+    static constexpr double kRotateAccelTimeConstant = 0.07;
     static constexpr std::uint16_t kTouchpadWidth = 1920;
     static constexpr std::uint16_t kTouchpadHeight = 943;
     static constexpr std::uint16_t kCenterX = 960;
@@ -165,12 +210,19 @@ public:
     // Applies touchpad contact state for the current input sample. The stick
     // bytes in `state` are read before the touch fields are written. Returns
     // true when a touch field changed and the state should be forwarded.
-    bool apply(DualSenseInputState& state, bool modifierHeld) noexcept;
+    // `deltaSeconds` is the time since the previous apply() call (clamped
+    // internally) and drives the continuous two-finger rotation. The default
+    // matches a 60 Hz frame.
+    bool apply(DualSenseInputState& state, bool modifierHeld,
+               double deltaSeconds = 0.016) noexcept;
 
     [[nodiscard]] bool modifierHeld() const noexcept { return modifierHeld_; }
     [[nodiscard]] bool touchActive() const noexcept {
         return leftTouch_.active || rightTouch_.active;
     }
+    [[nodiscard]] bool rotating() const noexcept { return rotatePair_; }
+    [[nodiscard]] double rotationAngle() const noexcept { return rotateAngle_; }
+    [[nodiscard]] double rotationSpeed() const noexcept { return rotateSpeed_; }
     [[nodiscard]] TouchpadStickStats stats() const noexcept { return stats_; }
 
 private:
@@ -228,6 +280,9 @@ private:
     bool modifierPressedPrev_ = false;
     bool toggleArmed_ = false;
     bool pinchInPair_ = false;
+    bool rotatePair_ = false;
+    double rotateAngle_ = 0.0;
+    double rotateSpeed_ = 0.0;
     bool applying_ = false;
     bool clickHeldPrev_ = false;
     TouchpadStickStats stats_{};

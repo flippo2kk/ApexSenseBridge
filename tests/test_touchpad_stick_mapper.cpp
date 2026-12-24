@@ -374,6 +374,165 @@ int main() {
         assert(state.touch2X == 960 && state.touch2Y == 540);
     }
 
+    // Two-finger rotation: left stick up + right stick down spins the contacts
+    // clockwise around the centre; left down + right up spins counter-clockwise.
+    // The spin is continuous while held, accelerates smoothly and reverses
+    // without dropping the contacts; neutral ends it and requires centring.
+    {
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        const double dt = 1.0 / 120.0;
+        auto state = sticks(128, 0, 128, 255); // left up, right down = clockwise
+        assert(mapper.apply(state, true, dt));
+        assert(mapper.rotating());
+        assert(state.touch1Active && state.touch1X == 660 && state.touch1Y == 540);
+        assert(state.touch2Active && state.touch2X == 1260 && state.touch2Y == 540);
+        assert(mapper.stats().touch1Activations == 1);
+        assert(mapper.stats().touch2Activations == 1);
+        assert(mapper.rotationAngle() == 0.0);
+        // Hold the pose: contacts orbit continuously; 30 frames at 120 Hz.
+        for (int i = 0; i < 30; ++i) {
+            state = sticks(128, 0, 128, 255);
+            mapper.apply(state, true, dt);
+        }
+        assert(mapper.rotating());
+        assert(mapper.rotationAngle() > 0.5);          // clearly rotating clockwise
+        assert(mapper.rotationSpeed() > 1.0);
+        assert(mapper.rotationSpeed() < TouchpadStickMapper::kRotateMaxRadPerSec);
+        assert(state.touch1Active && state.touch2Active);
+        assert(state.touch1Y < 540 && state.touch2Y > 540); // left finger up, right down
+        assert(state.touch1X + state.touch2X >= 1919 && state.touch1X + state.touch2X <= 1921);
+        assert(state.touch1Y + state.touch2Y >= 1079 && state.touch1Y + state.touch2Y <= 1081);
+        // Keep spinning for 1.5 more seconds: the orbit wraps and never lifts.
+        for (int i = 0; i < 180; ++i) {
+            state = sticks(128, 0, 128, 255);
+            mapper.apply(state, true, dt);
+        }
+        assert(mapper.rotating());
+        assert(mapper.rotationAngle() <= 3.1416 && mapper.rotationAngle() >= -3.1416);
+        // Reverse both sticks: spin counter-clockwise without lifting contacts.
+        for (int i = 0; i < 60; ++i) {
+            state = sticks(128, 255, 128, 0); // left down, right up
+            mapper.apply(state, true, dt);
+        }
+        assert(mapper.rotating());
+        assert(mapper.rotationSpeed() < 0.0);
+        assert(state.touch1Y > 540 && state.touch2Y < 540);
+        assert(mapper.stats().touch1Activations == 1);
+        assert(mapper.stats().touch2Activations == 1);
+        // Neutral ends the rotation and lifts both contacts.
+        state = sticks(128, 128, 128, 128);
+        mapper.apply(state, true, dt);
+        assert(!mapper.rotating());
+        assert(!state.touch1Active && !state.touch2Active);
+        // After centring, the same pose starts a fresh rotation at the anchors.
+        state = sticks(128, 0, 128, 255);
+        assert(mapper.apply(state, true, dt));
+        assert(mapper.rotating());
+        assert(state.touch1Active && state.touch1X == 660 && state.touch1Y == 540);
+        assert(state.touch2Active && state.touch2X == 1260 && state.touch2Y == 540);
+        assert(mapper.stats().touch1Activations == 2);
+        assert(mapper.stats().touch2Activations == 2);
+    }
+    {
+        // Rotation speed scales with the weaker vertical deflection: a half
+        // tilt spins slower than a full tilt after the same warm-up.
+        TouchpadStickMapper full(TouchpadStickMode::Center);
+        TouchpadStickMapper half(TouchpadStickMode::Center);
+        const double dt = 1.0 / 120.0;
+        for (int i = 0; i < 20; ++i) {
+            auto sFull = sticks(128, 0, 128, 255);
+            full.apply(sFull, true, dt);
+            auto sHalf = sticks(128, 64, 128, 191); // ~0.50 down, ~0.50 up
+            half.apply(sHalf, true, dt);
+        }
+        assert(full.rotating() && half.rotating());
+        assert(half.rotationSpeed() > 0.0);
+        assert(half.rotationSpeed() < full.rotationSpeed() * 0.75);
+    }
+    {
+        // A recentring stick blocks a new rotation until it is back at centre.
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        const double dt = 1.0 / 120.0;
+        auto state = sticks(128, 0, 128, 255);
+        mapper.apply(state, true, dt);
+        for (int i = 0; i < 10; ++i) {
+            state = sticks(128, 0, 128, 255);
+            mapper.apply(state, true, dt);
+        }
+        // Right stick alone returns to centre -> rotation stops, left still up.
+        state = sticks(128, 0, 128, 128);
+        mapper.apply(state, true, dt);
+        assert(!mapper.rotating());
+        assert(!state.touch1Active && !state.touch2Active);
+        state = sticks(128, 0, 128, 255); // trying again without centring left: blocked
+        mapper.apply(state, true, dt);
+        assert(!mapper.rotating());
+        assert(!state.touch1Active && !state.touch2Active);
+        state = sticks(128, 128, 128, 128); // centre re-arms
+        mapper.apply(state, true, dt);
+        state = sticks(128, 0, 128, 255);
+        assert(mapper.apply(state, true, dt));
+        assert(mapper.rotating());
+        assert(state.touch1Active && state.touch2Active);
+    }
+
+    // Output smoothing: the first active frame adopts its target immediately
+    // (no touch-down lag); later coordinate changes are low-pass filtered;
+    // lifting resets the filter so the next touch is immediate again.
+    {
+        TouchpadStickSmoother smoother(0.04);
+        DualSenseInputState state;
+        state.touch1Active = true;
+        state.touch1X = 100;
+        state.touch1Y = 200;
+        assert(!smoother.apply(state, 1.0 / 60.0)); // first frame = anchor passthrough
+        assert(state.touch1X == 100 && state.touch1Y == 200);
+        state.touch1X = 300;
+        state.touch1Y = 400;
+        assert(smoother.apply(state, 1.0 / 60.0));
+        assert(state.touch1X > 100 && state.touch1X < 300);
+        assert(state.touch1Y > 200 && state.touch1Y < 400);
+        const auto x1 = state.touch1X;
+        state.touch1X = 300;
+        state.touch1Y = 400;
+        smoother.apply(state, 1.0 / 60.0);
+        assert(state.touch1X > x1 && state.touch1X < 300);
+        for (int i = 0; i < 120; ++i) {
+            state.touch1X = 300;
+            state.touch1Y = 400;
+            smoother.apply(state, 1.0 / 60.0);
+        }
+        assert(state.touch1X == 300 && state.touch1Y == 400);
+        // Touch 2 has its own filter; its first active frame lands immediately.
+        state.touch1X = 100;
+        state.touch1Y = 200;
+        state.touch2Active = true;
+        state.touch2X = 1500;
+        state.touch2Y = 500;
+        smoother.apply(state, 1.0 / 60.0);
+        assert(state.touch2X == 1500 && state.touch2Y == 500);
+        assert(state.touch1X < 300 && state.touch1X > 100);
+        // Lifting clears the filter: the next touch-down is not lagged.
+        state.touch1Active = false;
+        state.touch2Active = false;
+        state.touch1X = 700;
+        state.touch1Y = 600;
+        smoother.apply(state, 1.0 / 60.0);
+        state.touch1Active = true;
+        assert(!smoother.apply(state, 1.0 / 60.0));
+        assert(state.touch1X == 700 && state.touch1Y == 600);
+        // Zero delta time leaves an already filtered contact where it is.
+        state.touch1X = 800;
+        state.touch1Y = 650;
+        smoother.apply(state, 0.0);
+        assert(state.touch1X == 700 && state.touch1Y == 600);
+        // Time constant is clamped to sensible bounds.
+        smoother.setTimeConstant(0.0);
+        assert(smoother.timeConstant() >= 0.005);
+        smoother.setTimeConstant(10.0);
+        assert(smoother.timeConstant() <= 0.5);
+    }
+
     // Hold vs Toggle activation. Toggle arms the touchpad with a fresh press of
     // the selected modifier button and keeps it armed after release; another
     // fresh press switches it off and clears any contact.
