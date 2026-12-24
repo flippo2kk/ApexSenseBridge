@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.6
+
+**ApexSenseBridge Extended 1.2.6** — локальная сборка основной ветки (main), **не выложена в GitHub-релизы**; последний публичный выпуск остаётся 1.2.4 (черновик 1.2.5 не опубликован).
+
+### Таймлайн снова перетаскивается после закрытия окна «Пресеты»
+
+- Причина: `ResetPresetDrag()` (вызывался из `OnPresetCloseClick` при закрытии окна пресетов) ставил `TriggerBarCanvas.Background = null`, а все дочерние элементы таймлайна принудительно `IsHitTestVisible=false` («единственная цель мыши — Canvas»). С нулевым фоном Canvas перестаёт участвовать в hit-testing, поэтому после закрытия окна пресетов переставали работать нажатия/перетаскивание/выбор участков на таймлайне (кнопки и ПКМ по участку тоже).
+- Исправление: фон Canvas теперь всегда восстанавливается в `Brushes.Transparent` — в `ResetPresetDrag()`, в `UpdatePresetDragHover()` (когда курсор не над таймлайном), в `UpdateTriggerVisual()` и в `OnTriggerTimelineMouseDown()` (защита). Плюс `PresetPopup.Closed += OnPresetPopupClosed` и закрытие через переключатель «Пресеты» теперь вызывают `EndPresetHeaderDrag()`, `ResetPresetDrag()`, `StopPresetPreview()` — любой путь закрытия окна возвращает таймлайну прозрачную поверхность для мыши.
+- Версия проекта поднята до **1.2.6** везде (CMake/CLI/ресурс, Tray/Updater/Playnite, установщик, скрипты, README, `RELEASE_NOTES_1.2.6.md`); `scripts/verify-version-consistency.ps1` проходит. 1.2.6 **не загружался** в GitHub Releases, черновик/ассеты v1.2.5 не менялись. Коммит и локальная Portable-сборка 1.2.6 — в ветке `ApexSenseBridge-Extended`.
+
 ## 1.2.5
 
 **ApexSenseBridge Extended 1.2.5** — локальная сборка основной ветки (main),

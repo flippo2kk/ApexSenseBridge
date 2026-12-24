@@ -1,4 +1,4 @@
-using ApexSenseBridgeTray.Common;
+﻿using ApexSenseBridgeTray.Common;
 using ApexSenseBridgeTray.Models;
 using ApexSenseBridgeTray.Services;
 using Microsoft.Win32;
@@ -234,6 +234,7 @@ namespace ApexSenseBridgeTray
             InitializeComponent();
             WindowCorners.ApplyRounded(this);
             PreviewKeyDown += OnEditorPreviewKeyDown;
+            if (PresetPopup != null) PresetPopup.Closed += OnPresetPopupClosed;
             Closed += (s, e) => StopPresetPreview();
 
             testService = new ControllerTestService(() => this.settings.SelectedControllerKey);
@@ -1946,6 +1947,8 @@ namespace ApexSenseBridgeTray
 
         private void OnTriggerTimelineMouseDown(object sender, MouseButtonEventArgs e)
         {
+            if (TriggerBarCanvas.Background == null)
+                TriggerBarCanvas.Background = Brushes.Transparent;
             if (!CanDragTimelineSegments) return;
             var position = e.GetPosition(TriggerBarCanvas);
             var trackWidth = Math.Max(20.0, TriggerBarCanvas.ActualWidth - 10.0);
@@ -2615,7 +2618,7 @@ namespace ApexSenseBridgeTray
             if (!presetDragMoved || TriggerBarCanvas == null || !CanAddTriggerPreset)
             {
                 presetDragOverTimeline = false;
-                if (TriggerBarCanvas != null) TriggerBarCanvas.Background = null;
+                if (TriggerBarCanvas != null) TriggerBarCanvas.Background = Brushes.Transparent;
                 return;
             }
             var point = e.GetPosition(TriggerBarCanvas);
@@ -2623,7 +2626,7 @@ namespace ApexSenseBridgeTray
                        point.X <= TriggerBarCanvas.ActualWidth &&
                        point.Y <= TriggerBarCanvas.ActualHeight;
             presetDragOverTimeline = over;
-            TriggerBarCanvas.Background = over ? PresetDropBrush : null;
+            TriggerBarCanvas.Background = over ? PresetDropBrush : Brushes.Transparent;
             if (over)
             {
                 var trackWidth = Math.Max(20.0, TriggerBarCanvas.ActualWidth - 10.0);
@@ -2648,7 +2651,12 @@ namespace ApexSenseBridgeTray
             presetDragStart = null;
             presetDragId = null;
             Mouse.OverrideCursor = null;
-            if (TriggerBarCanvas != null) TriggerBarCanvas.Background = null;
+            // Every timeline child is IsHitTestVisible=false so the Canvas is the
+            // single mouse target. A null Background makes the Canvas invisible
+            // to hit testing, which broke section click/drag after closing the
+            // presets window (ResetPresetDrag runs from the close path). Always
+            // keep the transparent hit surface.
+            if (TriggerBarCanvas != null) TriggerBarCanvas.Background = Brushes.Transparent;
         }
 
         private void SelectPresetCard(string id)
@@ -2873,7 +2881,22 @@ namespace ApexSenseBridgeTray
             UpdatePresetChipAvailability();
             PresetPopup.IsOpen = !PresetPopup.IsOpen;
             if (PresetPopup.IsOpen) UpdatePresetSliderLabels();
-            else StopPresetPreview();
+            else
+            {
+                EndPresetHeaderDrag();
+                ResetPresetDrag();
+                StopPresetPreview();
+            }
+        }
+
+        private void OnPresetPopupClosed(object sender, EventArgs e)
+        {
+            // Covers every close path (✕, Esc, toggle, implicit popup close):
+            // release any popup drag state and always restore the timeline's
+            // transparent hit-test surface.
+            EndPresetHeaderDrag();
+            ResetPresetDrag();
+            StopPresetPreview();
         }
 
         private bool CanAddTriggerPreset
@@ -4150,6 +4173,10 @@ namespace ApexSenseBridgeTray
         {
             var canvas = TriggerBarCanvas;
             if (canvas == null) return;
+            // The Canvas must keep a non-null (transparent) Background: all of
+            // its children are IsHitTestVisible=false, so a null background
+            // would make the whole timeline ignore mouse clicks/drags.
+            if (canvas.Background == null) canvas.Background = Brushes.Transparent;
             var width = canvas.ActualWidth;
             if (width < 40) return;
             canvas.Children.Clear();

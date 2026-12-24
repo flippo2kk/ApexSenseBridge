@@ -1,4 +1,4 @@
-# ApexSenseBridge Extended 1.2.5
+# ApexSenseBridge Extended 1.2.6
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -8,13 +8,13 @@ APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptic
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
-**ApexSenseBridge Extended 1.2.5** is an **unreleased main-branch build** of this fork by
+**ApexSenseBridge Extended 1.2.6** is an **unreleased local main-branch build** of this fork by
 [flippo2kk](https://github.com/flippo2kk/ApexSenseBridge-Extended), built on the upstream
 ApexSenseBridge 1.2.0 by ReynArts. It adds **settings editing for learned executables** —
 the same detail panel as certified games, with changes reflected in the **Certified games**
 tab — and lets you **add your own game** with a title and executable and configure the same
 per-game settings; custom games participate in exact-path detection.
-The latest public GitHub release remains **1.2.4**; no GitHub release is published for 1.2.5.
+The latest public GitHub release remains **1.2.4**; 1.2.5 is a prepared (not yet published) prerelease, and **1.2.6 is a local build not uploaded to GitHub releases**.
 It builds on the fork features from earlier releases: automatic controller-model handoff in
 a forced manual bridge, two independent centre touchpad contacts, the charging-dock
 move-all tool and animation-safe editor sync, **automatic portable updates**, app-themed
@@ -25,7 +25,7 @@ input, DualSense audio routing, Trigger Effect Editor, charging-dock presets and
 in-bridge gamepad diagnostics. The familiar PlayStation-blue theme is unchanged;
 only the word **Extended** in the app header gets a brighter PlayStation-blue
 gradient. Updates are checked against this fork's GitHub releases. See
-[What's new in 1.2.5](#whats-new-in-125), [What's new in 1.2.4](#whats-new-in-124), [What's new in 1.2.3](#whats-new-in-123), [What's new in 1.2.2](#whats-new-in-122),
+[What's new in 1.2.6](#whats-new-in-126), [What's new in 1.2.5](#whats-new-in-125), [What's new in 1.2.4](#whats-new-in-124), [What's new in 1.2.3](#whats-new-in-123), [What's new in 1.2.2](#whats-new-in-122),
 [What's new in 1.2.1](#whats-new-in-121) and [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120).
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
@@ -71,6 +71,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.6](#whats-new-in-126)
 - [What's new in 1.2.5](#whats-new-in-125)
 - [What's new in 1.2.4](#whats-new-in-124)
 - [What's new in 1.2.3](#whats-new-in-123)
@@ -99,6 +100,18 @@ content instead of being folded down. See
 - [License and notices](#license--third-party-notices)
 
 ---
+
+## What's New in 1.2.6
+
+**1.2.6** is a local unreleased build (not uploaded to GitHub releases). It fixes
+Trigger Effect Studio: after opening and closing the «Пресеты» window, vibration
+sections can again be dragged, resized, clicked and deleted on the timeline. The
+preset drag cleanup used to set the timeline Canvas background to `null`, while all
+timeline children are `IsHitTestVisible=false`, so the Canvas stopped receiving
+mouse input. The transparent hit surface is now restored on every popup close
+path (✕, Esc, toggle, implicit close) and before timeline mouse handling. The build
+includes the full 1.2.5 feature set listed below; see
+[`RELEASE_NOTES_1.2.6.md`](RELEASE_NOTES_1.2.6.md).
 
 ## What's New in 1.2.5
 
