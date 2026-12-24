@@ -139,8 +139,8 @@ timer and no background cloud request — the Flydigi update check runs only whe
 pill is clicked. It shows «—» while no APEX 6 Pro / version is available.
 
 Next to the version pill is a clickable **battery pill** (battery icon + charge,
-for example `100%`; green/amber/red fill, blue while charging, plus a **black-outlined lightning-bolt charging icon inside the battery icon**
-(transparent fill, black contour) whenever the controller reports charging; the tooltip shows charging/full state). Battery is read locally from the controller **only while
+for example `100%`; green/amber/red fill, blue while charging, plus a **white lightning-bolt charging icon with a black outline inside the
+battery icon** (white fill, thin 0.625 px black contour) whenever the controller reports charging; the tooltip shows charging/full state). Battery is read locally from the controller **only while
 the main window is active**: when the window gains focus, when an APEX 6 Pro is
 connected while the window is active, every 15 minutes while the window stays
 active, and when the battery pill is clicked. The 15-minute timer is stopped on
