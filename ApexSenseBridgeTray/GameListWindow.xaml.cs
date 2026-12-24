@@ -1383,6 +1383,7 @@ namespace ApexSenseBridgeTray
                     TxtHeaderBattery.Foreground = new SolidColorBrush(Color.FromRgb(0x93, 0xA4, 0xC3));
                 }
                 if (FillHeaderBattery != null) FillHeaderBattery.Width = 0;
+                if (IconHeaderBatteryCharging != null) IconHeaderBatteryCharging.Visibility = Visibility.Collapsed;
                 if (BtnHeaderBattery != null)
                     BtnHeaderBattery.ToolTip = LocalizationManager.Get("Loc_HeaderBatteryHint");
             }
@@ -1436,6 +1437,8 @@ namespace ApexSenseBridgeTray
                 info.Percent <= 15 && !info.Charging
                     ? Color.FromRgb(0xFC, 0xA5, 0xA5)
                     : Color.FromRgb(0xDC, 0xE8, 0xFF));
+            if (IconHeaderBatteryCharging != null)
+                IconHeaderBatteryCharging.Visibility = info.Charging ? Visibility.Visible : Visibility.Collapsed;
             UpdateHeaderBatteryTooltip();
         }
 
