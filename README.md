@@ -116,11 +116,17 @@ It also adds **gamepad firmware updates without exiting the Tray**: when Flydigi
 desktop Space Station launches `FirmwareConsole.exe`, the Tray automatically stops
 the bridge, the idle-RGB/dock helpers and controller polling, suppresses automatic
 bridge starts and the manual-stop reconnect, and stays running in the notification
-area; everything resumes automatically when the flasher exits. For the web/PWA
-Space Station (WebHID flashing inside the browser) or other tools, the tray menu
-has a manual **«Пауза для прошивки геймпада»** toggle that uses the same safe pause
-and is unticked after flashing — the Tray still does not need to be closed. Simply
-keeping a Space Station window open in the background does not pause anything.
+area. A firmware update can restart `FirmwareConsole.exe` once per chip, possibly
+with gaps between stages, so the pause is **not** dropped when the first process
+exits: once a flasher was seen with the desktop Space Station app open, the hold
+lasts while that app stays open (covering arbitrary gaps, prompts and relaunches),
+then 10 seconds after the app closes; a headless flasher gets a 60-second restart
+grace. Afterwards helpers and detection resume automatically and a running game is
+checked again. For the web/PWA Space Station (WebHID flashing inside the browser)
+or other tools, the tray menu has a manual **«Пауза для прошивки геймпада»** toggle
+that uses the same safe pause and is unticked after flashing — the Tray still does
+not need to be closed. Simply keeping a Space Station window open in the background
+does not pause anything.
 
 The build includes the full 1.2.5 feature set listed below; see
 [`RELEASE_NOTES_1.2.6.md`](RELEASE_NOTES_1.2.6.md).

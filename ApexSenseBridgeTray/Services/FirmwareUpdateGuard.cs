@@ -14,11 +14,20 @@ namespace ApexSenseBridgeTray.Services
     /// app is allowed to run alongside a bridge and is often kept open in the
     /// background.
     ///
-    /// Automatic mode starts when a known flasher process appears and ends when
-    /// it exits. The web/PWA Space Station performs WebHID flashing inside the
-    /// browser (there is no process to watch), so the tray menu also offers a
-    /// manual "Pause for gamepad firmware update" hold that uses the same pause
-    /// path and is released by the user after flashing.
+    /// A firmware update is multi-stage: FirmwareConsole is launched once per
+    /// chip and may exit and be relaunched after several seconds or even after
+    /// a longer pause between stages. The guard therefore does not resume as
+    /// soon as the first FirmwareConsole exits:
+    ///   * once a flasher has been seen while the desktop Space Station app is
+    ///     open, the hold lasts while that app remains open (covers arbitrary
+    ///     gaps, prompts and relaunches between stages);
+    ///   * after the Space Station app closes, the hold is kept for a short
+    ///     settle period (10 s) so a quick relaunch does not race the helpers;
+    ///   * if a flasher runs without the Space Station app, the hold is kept
+    ///     for a 60 s quiet period after its last exit to cover restarts;
+    ///   * a manual "Pause for gamepad firmware update" tray toggle covers the
+    ///     web/PWA Space Station (WebHID flashing inside the browser, no process
+    ///     to watch) and any other updater.
     ///
     /// Firmware mode stops the bridge, the idle-RGB and dock helpers and
     /// controller scanning (see App.OnFirmwareUpdateModeChanged and the guarded
@@ -27,6 +36,11 @@ namespace ApexSenseBridgeTray.Services
     internal static class FirmwareUpdateGuard
     {
         private const int PollMilliseconds = 350;
+        /// <summary>After a headless flasher exits, wait this long for a relaunch.</summary>
+        internal const int FlasherRestartGraceMilliseconds = 60000;
+        /// <summary>After the Space Station app closes, wait this long for controller re-enumeration / a quick relaunch.</summary>
+        internal const int SpaceStationCloseSettleMilliseconds = 10000;
+
         private static readonly object sync = new object();
         private static Timer monitorTimer;
         private static int started;
@@ -34,6 +48,9 @@ namespace ApexSenseBridgeTray.Services
         private static volatile bool manualHold;
         private static int lastActive;
         private static string detectedSource = string.Empty;
+        private static DateTime lastFlasherSeenUtc;
+        private static DateTime lastSpaceStationShellSeenUtc;
+        private static bool shellSeenWithFlasher;
 
         public static bool IsActive { get { return autoDetected || manualHold; } }
         public static bool AutoDetected { get { return autoDetected; } }
@@ -81,17 +98,90 @@ namespace ApexSenseBridgeTray.Services
         {
             try
             {
-                string source;
-                bool found = DetectFirmwareActivity(out source);
-                bool changed;
+                DateTime now = DateTime.UtcNow;
+                string flasherName;
+                bool shellRunning;
+                bool flasherRunning = DetectFirmwareActivity(out flasherName, out shellRunning);
+
+                bool sourceChangedWhileActive = false;
                 lock (sync)
                 {
-                    changed = autoDetected != found ||
-                              !string.Equals(detectedSource, source ?? string.Empty, StringComparison.Ordinal);
-                    autoDetected = found;
-                    detectedSource = source ?? string.Empty;
+                    if (flasherRunning)
+                    {
+                        autoDetected = true;
+                        lastFlasherSeenUtc = now;
+                        if (shellRunning)
+                        {
+                            shellSeenWithFlasher = true;
+                            lastSpaceStationShellSeenUtc = now;
+                        }
+                        sourceChangedWhileActive = !string.Equals(
+                            detectedSource, "process:" + flasherName, StringComparison.Ordinal);
+                        detectedSource = "process:" + flasherName;
+                    }
+                    else if (autoDetected)
+                    {
+                        if (shellRunning && !shellSeenWithFlasher)
+                        {
+                            shellSeenWithFlasher = true;
+                            lastSpaceStationShellSeenUtc = now;
+                        }
+                        if (shellSeenWithFlasher)
+                        {
+                            bool shellStillThere = shellRunning;
+                            if (shellStillThere)
+                                lastSpaceStationShellSeenUtc = now;
+                            double sinceShell = (now - lastSpaceStationShellSeenUtc).TotalMilliseconds;
+                            double sinceFlasher = (now - lastFlasherSeenUtc).TotalMilliseconds;
+                            if (shellStillThere)
+                            {
+                                string hold = "hold:Flydigi Space Station app open after flasher";
+                                sourceChangedWhileActive = detectedSource != hold;
+                                detectedSource = hold;
+                            }
+                            else if (sinceShell < SpaceStationCloseSettleMilliseconds ||
+                                     sinceFlasher < SpaceStationCloseSettleMilliseconds)
+                            {
+                                string hold = "hold:Space Station closing settle";
+                                sourceChangedWhileActive = detectedSource != hold;
+                                detectedSource = hold;
+                            }
+                            else
+                            {
+                                autoDetected = false;
+                                shellSeenWithFlasher = false;
+                                detectedSource = string.Empty;
+                            }
+                        }
+                        else if ((now - lastFlasherSeenUtc).TotalMilliseconds < FlasherRestartGraceMilliseconds)
+                        {
+                            string hold = "hold:flasher restart grace";
+                            sourceChangedWhileActive = detectedSource != hold;
+                            detectedSource = hold;
+                        }
+                        else
+                        {
+                            autoDetected = false;
+                            detectedSource = string.Empty;
+                        }
+                    }
+                    else if (!string.IsNullOrEmpty(detectedSource))
+                    {
+                        detectedSource = string.Empty;
+                    }
                 }
-                if (changed) Evaluate("auto");
+
+                if (sourceChangedWhileActive && autoDetected)
+                {
+                    try
+                    {
+                        AppLog.WriteLine("tray_detection.log",
+                            "[FirmwareMode] Guard hold active: auto=True manual=" + manualHold +
+                            " source='" + detectedSource + "'.");
+                    }
+                    catch { }
+                }
+                Evaluate("auto");
             }
             catch
             {
@@ -135,24 +225,32 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        private static bool DetectFirmwareActivity(out string source)
+        private static bool DetectFirmwareActivity(out string flasherName, out bool spaceStationShellRunning)
         {
-            source = string.Empty;
+            flasherName = string.Empty;
+            spaceStationShellRunning = false;
             try
             {
                 Process[] processes = Process.GetProcesses();
                 try
                 {
+                    bool found = false;
                     for (int i = 0; i < processes.Length; i++)
                     {
                         string name = null;
                         try { name = processes[i].ProcessName; } catch { }
-                        if (IsFirmwareUtilityName(name))
+                        if (IsSpaceStationShellName(name))
                         {
-                            source = "process:" + name;
-                            return true;
+                            spaceStationShellRunning = true;
+                            continue;
+                        }
+                        if (!found && IsFirmwareUtilityName(name))
+                        {
+                            flasherName = name;
+                            found = true;
                         }
                     }
+                    return found;
                 }
                 finally
                 {
@@ -167,9 +265,23 @@ namespace ApexSenseBridgeTray.Services
         }
 
         /// <summary>
-        /// Names of Flydigi's firmware/configuration utilities. The always-on
-        /// SpaceStationService, xHaptics Engine and HidHideWatchdog are
-        /// deliberately not matched: they normally run in the background.
+        /// The desktop Flydigi Space Station shell (not SpaceStationService,
+        /// xHaptics Engine or HidHideWatchdog, which always run in background).
+        /// Used only to extend a firmware hold that already started: opening the
+        /// shell alone never pauses the Tray.
+        /// </summary>
+        internal static bool IsSpaceStationShellName(string processName)
+        {
+            if (string.IsNullOrWhiteSpace(processName)) return false;
+            string name = processName.Trim();
+            return name.Equals("Flydigi Space Station", StringComparison.OrdinalIgnoreCase) ||
+                   name.StartsWith("Flydigi Space Station ", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Names of Flydigi's firmware flash tools. The always-on
+        /// SpaceStationService, xHaptics Engine, HidHideWatchdog and the Space
+        /// Station shell are deliberately not matched here.
         /// </summary>
         internal static bool IsFirmwareUtilityName(string processName)
         {
