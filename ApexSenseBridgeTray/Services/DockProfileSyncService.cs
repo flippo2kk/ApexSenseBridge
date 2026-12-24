@@ -139,6 +139,7 @@ namespace ApexSenseBridgeTray.Services
         private bool stopping;
         private bool loggedStartFailure;
         private bool disposed;
+        private bool bridgeSuspended;
 
         public DockProfileSyncService()
         {
@@ -155,8 +156,11 @@ namespace ApexSenseBridgeTray.Services
                 loggedStartFailure = false;
                 if (enabled)
                 {
-                    StartLocked();
-                    restartTimer.Change(3000, 5000);
+                    if (!bridgeSuspended)
+                    {
+                        StartLocked();
+                        restartTimer.Change(3000, 5000);
+                    }
                 }
                 else
                 {
@@ -170,7 +174,7 @@ namespace ApexSenseBridgeTray.Services
         {
             lock (sync)
             {
-                if (disposed || !enabled || stopping) return;
+                if (disposed || !enabled || stopping || bridgeSuspended) return;
                 if (process != null && !process.HasExited) return;
                 DisposeProcessLocked();
                 StartLocked();
@@ -179,6 +183,7 @@ namespace ApexSenseBridgeTray.Services
 
         private void StartLocked()
         {
+            if (bridgeSuspended) return;
             if (process != null && !process.HasExited) return;
             DisposeProcessLocked();
             try
@@ -273,6 +278,45 @@ namespace ApexSenseBridgeTray.Services
             if (process == null) return;
             try { process.Dispose(); } catch { }
             process = null;
+        }
+
+        // The bridge engine updates the charging dock itself while it runs, so
+        // the standalone dock helper is redundant (and only paused) during a
+        // session. Stop it on bridge start and start it again when the session
+        // ends; this keeps the process count at Tray + bridge + HID watchdog.
+        public void SuspendForBridge()
+        {
+            lock (sync)
+            {
+                if (disposed || bridgeSuspended) return;
+                bridgeSuspended = true;
+                restartTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                StopLocked();
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[DockProfileSync] Helper stopped while bridge is active.");
+                }
+                catch { }
+            }
+        }
+
+        public void ResumeAfterBridge()
+        {
+            lock (sync)
+            {
+                if (disposed || !bridgeSuspended) return;
+                bridgeSuspended = false;
+                if (!enabled) return;
+                try
+                {
+                    StartLocked();
+                    restartTimer.Change(3000, 5000);
+                    AppLog.WriteLine("tray_detection.log",
+                        "[DockProfileSync] Resumed after bridge.");
+                }
+                catch { }
+            }
         }
 
         public void Dispose()

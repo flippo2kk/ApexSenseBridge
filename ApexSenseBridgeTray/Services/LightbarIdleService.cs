@@ -73,6 +73,7 @@ namespace ApexSenseBridgeTray.Services
         private static LightbarIdleService activeInstance;
         private int controllerTestLeases;
         private bool controllerTestSuspended;
+        private bool bridgeSuspended;
         private readonly TraySettings settings;
         private readonly CloudGameListService gameListService;
         private readonly ExecutableLearningService learningService;
@@ -193,6 +194,75 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        // While a bridge engine owns the controller, both Tray background
+        // helpers only sit paused on the same HID device. Stop the idle-RGB
+        // helper process for the duration of the bridge so Task Manager shows
+        // Tray + bridge + HID watchdog instead of five ApexSenseBridge
+        // processes; the bridge restores game/idle lighting itself. A stopped
+        // process also cannot race the bridge's HID open during startup.
+        internal static void SuspendForBridge()
+        {
+            LightbarIdleService service;
+            lock (activeInstanceLock) { service = activeInstance; }
+            if (service != null) service.SuspendForBridgeCore();
+        }
+
+        internal static void ResumeAfterBridge()
+        {
+            LightbarIdleService service;
+            lock (activeInstanceLock) { service = activeInstance; }
+            if (service != null) service.ResumeAfterBridgeCore();
+        }
+
+        private void SuspendForBridgeCore()
+        {
+            lock (sync)
+            {
+                if (disposed || bridgeSuspended) return;
+                bridgeSuspended = true;
+                if (!started) return;
+                try
+                {
+                    StopHelperLocked();
+                    AppLog.WriteLine("tray_detection.log",
+                        "[LightbarIdle] Helper stopped while bridge is active.");
+                }
+                catch (Exception ex)
+                {
+                    try
+                    {
+                        AppLog.WriteLine("tray_detection.log",
+                            "[LightbarIdle] Bridge suspend failed: " + ex.Message);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        private void ResumeAfterBridgeCore()
+        {
+            lock (sync)
+            {
+                if (!bridgeSuspended) return;
+                bridgeSuspended = false;
+            }
+            try
+            {
+                Refresh();
+                AppLog.WriteLine("tray_detection.log",
+                    "[LightbarIdle] Resumed after bridge.");
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[LightbarIdle] Bridge resume failed: " + ex.Message);
+                }
+                catch { }
+            }
+        }
+
         public void Start()
         {
             lock (sync)
@@ -257,7 +327,7 @@ namespace ApexSenseBridgeTray.Services
 
         private void EnsureRunningLocked()
         {
-            if (disposed || stopping || controllerTestSuspended) return;
+            if (disposed || stopping || controllerTestSuspended || bridgeSuspended) return;
             if (process != null && !process.HasExited) return;
             DisposeProcessLocked();
             StartHelperLocked();

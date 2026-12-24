@@ -1,4 +1,4 @@
-using ApexSenseBridge.Common;
+﻿using ApexSenseBridge.Common;
 using ApexSenseBridgeTray.Common;
 using ApexSenseBridgeTray.Models;
 using ApexSenseBridgeTray.Services;
@@ -258,6 +258,14 @@ namespace ApexSenseBridgeTray
                         string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
                     int generation = Interlocked.Increment(ref manualBridgeGeneration);
                     manualBridgeActive = manual;
+                    try
+                    {
+                        // The bridge owns HID and updates the dock itself; stop
+                        // the two Tray helper processes while it is running.
+                        dockProfileSyncService?.SuspendForBridge();
+                        LightbarIdleService.SuspendForBridge();
+                    }
+                    catch { }
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try { UpdateTrayStatus(); } catch { }
@@ -274,6 +282,15 @@ namespace ApexSenseBridgeTray
                     int generation = Interlocked.Increment(ref manualBridgeGeneration);
                     bool wasManual = manualBridgeActive;
                     manualBridgeActive = false;
+                    if (!sessionEnding)
+                    {
+                        try
+                        {
+                            dockProfileSyncService?.ResumeAfterBridge();
+                            LightbarIdleService.ResumeAfterBridge();
+                        }
+                        catch { }
+                    }
                     if (wasManual && !sessionEnding)
                     {
                         bool playbackStop = string.Equals(reason, "Trigger effect playback",
@@ -1464,3 +1481,4 @@ namespace ApexSenseBridgeTray
         }
     }
 }
+
