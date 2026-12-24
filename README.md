@@ -398,6 +398,11 @@ one-frame pulse: press it and immediately move a stick; the press is latched for
   the centre-mode travel rectangle (X 80–1840, Y 160–920), so any diagonal or
   steep angle is supported. Outward spread works at any angle too: the contacts
   start at the centre and spread in the sticks' own directions (zoom in).
+  *Clean pinch-out onset:* while both sticks are heading inward but one is still
+  inside the engage deadzone, no contact is started; if one stick had already
+  begun a normal centre-anchored touch in that gap, it is lifted immediately.
+  The two edge-anchored fingers therefore appear together only once both sticks
+  engage, so the map does not twitch in briefly before zooming out.
   Moving the sticks back toward neutral lifts both contacts and, like an outward
   stroke, requires the sticks to return to the centre before the next touch can
   start. The paired inward mapping is used in **По центру** mode (default); a
@@ -1486,6 +1491,11 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
   хода режима «По центру» (X 80–1840, Y 160–920), поэтому поддержаны любые
   диагональные и крутые углы. Движение наружу тоже работает под любым углом:
   касания стартуют из центра и расходятся по направлениям стиков (приближение).
+  *Чистое начало отдаления:* пока оба стика уже движутся навстречу, но один ещё
+  внутри мёртвой зоны захвата, касание не начинается; если один стик уже успел
+  начать обычное касание из центра, оно немедленно снимается. Поэтому два
+  «пальца» с якорями на краях появляются вместе только когда оба стика вошли в
+  рабочую зону — карта не дёргается в приближение перед отдалением.
   Если потянуть стики обратно к нейтрали, оба касания снимаются и, как для
   движения наружу, требуется вернуть стики к середине перед следующим касанием.
   Парное движение навстречу работает в режиме **«По центру»** (по умолчанию);

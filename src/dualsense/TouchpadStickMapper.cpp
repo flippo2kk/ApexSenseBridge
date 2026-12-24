@@ -605,9 +605,38 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
         // Inward pinch (zoom out): when both sticks are pushed toward each
         // other (left stick right, right stick left), the two contacts start
         // at the outer edges and converge to the centre as the sticks converge.
+        const bool bothPointInward =
+            left.x >= kPinchInAxisMin && right.x <= -kPinchInAxisMin;
+        // Early intent detection: even a slight inward tilt of the second stick
+        // arms the onset wait, so the first stick cannot start a single
+        // centre-anchored touch in the gap before both are clearly inward.
+        const bool bothHeadingInward =
+            left.x >= kPinchInIntentMin && right.x <= -kPinchInIntentMin;
         const bool bothInward =
             left.magnitude >= kEngageDeadzone && right.magnitude >= kEngageDeadzone &&
-            left.x >= kPinchInAxisMin && right.x <= -kPinchInAxisMin;
+            bothPointInward;
+        if (!pinchInPair_ && bothHeadingInward && !bothInward) {
+            // Both sticks are heading toward each other, but at least one is
+            // still inside the engage deadzone. Wait for it instead of letting
+            // the first stick start a centre-anchored single-finger contact:
+            // the game would briefly see one finger move away from the centre
+            // (a small zoom-in) before the two edge-anchored fingers of the
+            // pinch-out appear. Any interim single contact is lifted at once.
+            if (leftTouch_.recenterRequired && left.magnitude <= kRecenterDeadzone) {
+                leftTouch_.recenterRequired = false;
+            }
+            if (rightTouch_.recenterRequired && right.magnitude <= kRecenterDeadzone) {
+                rightTouch_.recenterRequired = false;
+            }
+            const bool leftGate = leftTouch_.recenterRequired;
+            const bool rightGate = rightTouch_.recenterRequired;
+            leftTouch_ = TouchState{};
+            rightTouch_ = TouchState{};
+            leftTouch_.recenterRequired = leftGate;
+            rightTouch_.recenterRequired = rightGate;
+            const bool changed = writeState(state, false, 0, 0, false, 0, 0);
+            return changed || state.buttons != buttonsBefore;
+        }
         if (pinchInPair_ || bothInward) {
             if (!pinchInPair_) {
                 // A stick that was returning from an earlier stroke must be
@@ -647,9 +676,11 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
                         true, rightTouch_.x, rightTouch_.y);
                     return changed || state.buttons != buttonsBefore;
                 }
-                // Still waiting for a returning stick to re-centre: fall
-                // through to the normal per-stick update, whose recenter gates
-                // keep the contacts inactive.
+                // Still waiting for a returning stick to re-centre: keep BOTH
+                // contacts inactive until it is back at the centre, so the
+                // other stick cannot start an unrelated normal touch.
+                const bool changed = writeState(state, false, 0, 0, false, 0, 0);
+                return changed || state.buttons != buttonsBefore;
             } else {
                 const bool leftReturning =
                     leftTouch_.peakMagnitude > 0.0 &&

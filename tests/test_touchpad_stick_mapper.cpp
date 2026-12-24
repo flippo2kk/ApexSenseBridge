@@ -533,6 +533,66 @@ int main() {
         assert(smoother.timeConstant() <= 0.5);
     }
 
+    // Pinch-out onset: while both sticks point inward but the second one is
+    // still inside the engage deadzone, no single centre-anchored touch may
+    // start. Otherwise the game would first see one finger move outward from
+    // the centre (a small unwanted zoom-in) before the edge-to-centre pinch.
+    {
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(128 + 30, 128, 128 - 4, 128); // left engaged, right only slightly inward/below engage
+        assert(!mapper.apply(state, true));
+        assert(!state.touch1Active && !state.touch2Active);
+        assert(mapper.stats().touch1Activations == 0);
+        assert(mapper.stats().touch2Activations == 0);
+        // The second stick now crosses the engage threshold: the paired pinch
+        // starts straight at the outer edges, there was never a centre touch.
+        state = sticks(128 + 30, 128, 128 - 30, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 80 && state.touch1Y == 540);
+        assert(state.touch2Active && state.touch2X == 1840 && state.touch2Y == 540);
+        assert(mapper.stats().touch1Activations == 1);
+        assert(mapper.stats().touch2Activations == 1);
+        // From the edges both contacts only move inward as the sticks close.
+        auto previousLeftX = state.touch1X;
+        auto previousRightX = state.touch2X;
+        for (int step = 40; step <= 120; step += 20) {
+            state = sticks(128 + step, 128, 128 - step, 128);
+            mapper.apply(state, true);
+            assert(state.touch1Active && state.touch2Active);
+            assert(state.touch1X >= previousLeftX && state.touch1X <= 960);
+            assert(state.touch2X <= previousRightX && state.touch2X >= 960);
+            previousLeftX = state.touch1X;
+            previousRightX = state.touch2X;
+        }
+    }
+    {
+        // If one stick already began a normal touch before the other turned
+        // inward, that interim contact is lifted as soon as both point inward,
+        // and the pinch restarts at the edges once the second stick engages.
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(128 + 30, 128, 128, 128); // left inward alone
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 960 && !state.touch2Active);
+        state = sticks(128 + 30, 128, 128 - 4, 128); // right joins inward, still below engage
+        mapper.apply(state, true);
+        assert(!state.touch1Active && !state.touch2Active);
+        state = sticks(128 + 30, 128, 128 - 30, 128); // both engaged: pinch from edges
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 80 && state.touch1Y == 540);
+        assert(state.touch2Active && state.touch2X == 1840 && state.touch2Y == 540);
+    }
+    {
+        // Sanity check: a single inward stick still acts as the ordinary
+        // centre-anchored touch when the other stick is neutral (not inward).
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(128 + 30, 128, 128, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 960 && !state.touch2Active);
+        state = sticks(128 + 30, 128, 128, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X > 960 && !state.touch2Active);
+    }
+
     // Hold vs Toggle activation. Toggle arms the touchpad with a fresh press of
     // the selected modifier button and keeps it armed after release; another
     // fresh press switches it off and clears any contact.

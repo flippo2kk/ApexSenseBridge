@@ -169,6 +169,12 @@ public:
     // then travel at any angle: each starts on the boundary of the centre-mode
     // travel rectangle opposite its own stick tilt and converges to the centre.
     static constexpr double kPinchInAxisMin = 0.05;
+    // Lower threshold used only to detect that BOTH sticks are starting to
+    // head toward each other while one is still inside the engage deadzone.
+    // This arms the pinch-out onset wait so the first stick cannot begin a
+    // centre-anchored single touch (which the game could read as a small
+    // zoom-in before the edge-to-centre pinch).
+    static constexpr double kPinchInIntentMin = 0.02;
     // Bounds of the center-mode touch travel rectangle (1920x943 pad):
     // X 80..1840, Y 160..920. The pure-horizontal pinch anchors are 80/1840.
     static constexpr std::uint16_t kLeftEdgeX = 80;
