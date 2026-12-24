@@ -15,6 +15,9 @@ inline constexpr std::uint32_t kSessionTuningNoSlot = 0xFFU;
 // Packed live touchpad configuration in the formerly reserved request word:
 // bit 31 = present, bits 16..17 = TouchpadStickMode, bits 0..7 = selected buttons.
 inline constexpr std::uint32_t kSessionTuningTouchpadStickFlag = 0x80000000U;
+// bit 8 of the same packed word: 0 = hold modifier button(s), 1 = press to
+// toggle the stick touchpad on/off. Older Trad builds leave it 0 (hold).
+inline constexpr std::uint32_t kSessionTuningTouchpadStickToggleFlag = 0x00000100U;
 
 struct SessionTuningRequest {
     std::uint32_t sequence = 0;
@@ -74,11 +77,12 @@ struct SessionTuningChange {
     std::optional<std::uint32_t> apexProfileSlot;
     std::optional<std::uint32_t> touchpadStickMode;
     std::optional<std::uint32_t> touchpadStickButtons;
+    std::optional<bool> touchpadStickToggle;
 
     [[nodiscard]] bool any() const noexcept {
         return triggerStrengthPercent || vibrationStrengthPercent || gripMute ||
                triggerEffectsOff || touchpadProfile || apexProfileSlot ||
-               touchpadStickMode || touchpadStickButtons;
+               touchpadStickMode || touchpadStickButtons || touchpadStickToggle;
     }
 };
 

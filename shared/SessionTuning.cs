@@ -15,6 +15,8 @@ namespace ApexSenseBridge.Common
         public uint? ApexProfileSlot { get; set; }
         public uint? TouchpadStickMode { get; set; }
         public uint? TouchpadStickButtons { get; set; }
+        // true = press/toggle activation, false/null = hold modifier button(s).
+        public bool? TouchpadStickToggle { get; set; }
     }
 
     internal sealed class SessionTuningState
@@ -115,7 +117,8 @@ namespace ApexSenseBridge.Common
                     {
                         touchpadStickConfig = 0x80000000u |
                             ((change.TouchpadStickMode.Value & 0xFFu) << 16) |
-                            (change.TouchpadStickButtons.Value & 0xFFu);
+                            (change.TouchpadStickButtons.Value & 0xFFu) |
+                            (change.TouchpadStickToggle == true ? 0x100u : 0u);
                     }
                     view.Write(RequestOffset + 28, touchpadStickConfig);
                     Thread.MemoryBarrier();

@@ -78,6 +78,29 @@ std::string_view touchpadStickModeName(TouchpadStickMode mode) noexcept {
     return "center";
 }
 
+std::optional<TouchpadStickActivation> parseTouchpadStickActivation(
+    std::string_view name) noexcept {
+    if (equalsIgnoreCase(name, "hold") || equalsIgnoreCase(name, "held") ||
+        equalsIgnoreCase(name, "while-held")) {
+        return TouchpadStickActivation::Hold;
+    }
+    if (equalsIgnoreCase(name, "toggle") || equalsIgnoreCase(name, "press") ||
+        equalsIgnoreCase(name, "tap") || equalsIgnoreCase(name, "click") ||
+        equalsIgnoreCase(name, "switch")) {
+        return TouchpadStickActivation::Toggle;
+    }
+    return std::nullopt;
+}
+
+std::string_view touchpadStickActivationName(
+    TouchpadStickActivation activation) noexcept {
+    switch (activation) {
+    case TouchpadStickActivation::Hold: return "hold";
+    case TouchpadStickActivation::Toggle: return "toggle";
+    }
+    return "hold";
+}
+
 std::optional<std::uint16_t> parseTouchpadStickButtons(
     std::string_view spec) noexcept {
     spec = trimView(spec);
@@ -147,11 +170,18 @@ void suppressStickInput(DualSenseInputState& state) noexcept {
         state.buttons & ~static_cast<std::uint16_t>(button::kL3 | button::kR3));
 }
 
-TouchpadStickMapper::TouchpadStickMapper(TouchpadStickMode mode) noexcept
-    : mode_(mode) {}
+TouchpadStickMapper::TouchpadStickMapper(
+    TouchpadStickMode mode, TouchpadStickActivation activation) noexcept
+    : mode_(mode), activation_(activation) {}
 
 void TouchpadStickMapper::setMode(TouchpadStickMode mode) noexcept {
     mode_ = mode;
+    reset();
+}
+
+void TouchpadStickMapper::setActivation(TouchpadStickActivation activation) noexcept {
+    if (activation_ == activation) return;
+    activation_ = activation;
     reset();
 }
 
@@ -159,6 +189,8 @@ void TouchpadStickMapper::reset() noexcept {
     leftTouch_ = TouchState{};
     rightTouch_ = TouchState{};
     modifierHeld_ = false;
+    modifierPressedPrev_ = false;
+    toggleArmed_ = false;
     applying_ = false;
     clickHeldPrev_ = false;
 }
@@ -176,12 +208,6 @@ TouchpadStickMapper::StickVector TouchpadStickMapper::readStick(
     return StickVector{nx, ny, magnitude};
 }
 
-bool TouchpadStickMapper::shouldBeActive(const TouchState& touch,
-                                         double magnitude) noexcept {
-    return touch.active ? magnitude >= kReleaseDeadzone
-                        : magnitude >= kEngageDeadzone;
-}
-
 std::uint16_t TouchpadStickMapper::travelCoordinate(
     std::uint16_t anchor, double travel, double unit) noexcept {
     const auto value = static_cast<long>(
@@ -197,47 +223,93 @@ bool TouchpadStickMapper::updateTouch(TouchState& touch,
                                       std::uint16_t anchorY,
                                       std::uint16_t travelX,
                                       std::uint16_t travelY,
-    bool& activation) noexcept {
+                                      bool& activation) noexcept {
     activation = false;
-    const bool stickActive = shouldBeActive(touch, stick.magnitude);
-    if (!stickActive && !clickHeld) {
-        touch = TouchState{};
+    const double magnitude = stick.magnitude;
+
+    // The stick has come back to the centre: a new outward stroke may start.
+    if (touch.recenterRequired && magnitude <= kRecenterDeadzone) {
+        touch.recenterRequired = false;
+    }
+
+    if (touch.active) {
+        if (magnitude < kReleaseDeadzone) {
+            // Centred: a held stick click keeps its anchor contact alive,
+            // otherwise the finger is lifted.
+            if (clickHeld) {
+                touch.justActivated = false;
+                touch.peakMagnitude = 0.0;
+                touch.x = anchorX;
+                touch.y = anchorY;
+                return true;
+            }
+            touch = TouchState{};
+            return false;
+        }
+
+        // Outward-only stroke: any meaningful movement back toward the centre
+        // lifts the finger at once (no inward drag). The stick must reach the
+        // centre again before another touch can start.
+        if (touch.peakMagnitude > 0.0 &&
+            magnitude <= touch.peakMagnitude - kInwardReleaseDelta) {
+            const bool nearCentre = magnitude <= kRecenterDeadzone;
+            touch = TouchState{};
+            touch.recenterRequired = !nearCentre;
+            return false;
+        }
+
+        if (touch.justActivated) {
+            // The first report places the finger at the anchor. The next bridge
+            // loop iteration (a few ms later) moves it towards the stick, so games
+            // observe a touch-down followed by a clean directional swipe.
+            touch.justActivated = false;
+        }
+        if (magnitude > touch.peakMagnitude) touch.peakMagnitude = magnitude;
+        const double factor = std::clamp(
+            (magnitude - kReleaseDeadzone) / (1.0 - kReleaseDeadzone),
+            0.0, 1.0);
+        const double unitX = stick.x / magnitude;
+        const double unitY = stick.y / magnitude;
+        touch.x = travelCoordinate(anchorX, static_cast<double>(travelX),
+                                   unitX * factor);
+        // DualSense touch Y grows downwards; stick Y is positive upwards.
+        const auto y = static_cast<long>(std::lround(
+            static_cast<double>(anchorY) - static_cast<double>(travelY) * unitY * factor));
+        touch.y = static_cast<std::uint16_t>(
+            std::clamp(y, 0L, static_cast<long>(kTouchpadHeight - 1)));
+        return true;
+    }
+
+    // Not active. While a recenter is required, neither stick motion nor a
+    // stick click (with the stick still deflected) may place a finger.
+    if (touch.recenterRequired && magnitude > kRecenterDeadzone) {
         return false;
     }
-    if (!touch.active) {
+
+    if (clickHeld) {
+        // A stick click without deflection presses the touchpad at its anchor
+        // and holding it keeps that contact alive.
         touch = TouchState{};
         touch.active = true;
         touch.justActivated = true;
         touch.x = anchorX;
         touch.y = anchorY;
+        touch.peakMagnitude = magnitude;
         activation = true;
         return true;
     }
-    if (touch.justActivated) {
-        // The first report places the finger at the anchor. The next bridge
-        // loop iteration (a few ms later) moves it towards the stick, so games
-        // observe a touch-down followed by a clean directional swipe.
-        touch.justActivated = false;
-    }
-    if (!stickActive) {
-        // A stick click (L3/R3) without deflection presses the touchpad at its
-        // anchor. Holding the click keeps that contact alive.
-        touch.x = anchorX;
-        touch.y = anchorY;
-        return true;
-    }
-    const double factor = std::clamp(
-        (stick.magnitude - kReleaseDeadzone) / (1.0 - kReleaseDeadzone),
-        0.0, 1.0);
-    const double unitX = stick.x / stick.magnitude;
-    const double unitY = stick.y / stick.magnitude;
-    touch.x = travelCoordinate(anchorX, static_cast<double>(travelX),
-                               unitX * factor);
-    // DualSense touch Y grows downwards; stick Y is positive upwards.
-    const auto y = static_cast<long>(std::lround(
-        static_cast<double>(anchorY) - static_cast<double>(travelY) * unitY * factor));
-    touch.y = static_cast<std::uint16_t>(
-        std::clamp(y, 0L, static_cast<long>(kTouchpadHeight - 1)));
+
+    if (magnitude < kEngageDeadzone) return false;
+
+    // Fresh outward stroke: touch-down at the anchor; following reports follow
+    // the stick outward until it starts returning to the centre.
+    touch = TouchState{};
+    touch.active = true;
+    touch.justActivated = true;
+    touch.x = anchorX;
+    touch.y = anchorY;
+    touch.peakMagnitude = magnitude;
+    activation = true;
     return true;
 }
 
@@ -275,8 +347,29 @@ bool TouchpadStickMapper::clearTouches(DualSenseInputState& state) noexcept {
 
 bool TouchpadStickMapper::apply(DualSenseInputState& state,
                                 bool modifierHeld) noexcept {
-    modifierHeld_ = modifierHeld;
-    if (!modifierHeld || mode_ == TouchpadStickMode::Off) {
+    const bool rawModifier = modifierHeld;
+    if (mode_ == TouchpadStickMode::Off) {
+        modifierPressedPrev_ = rawModifier;
+        toggleArmed_ = false;
+        modifierHeld_ = false;
+        clickHeldPrev_ = false;
+        return clearTouches(state);
+    }
+
+    bool modifierActive = rawModifier;
+    if (activation_ == TouchpadStickActivation::Toggle) {
+        // A fresh press toggles the armed state; holding the button does not
+        // auto-repeat. Releasing the button leaves the touchpad armed.
+        if (rawModifier && !modifierPressedPrev_) toggleArmed_ = !toggleArmed_;
+        modifierPressedPrev_ = rawModifier;
+        modifierActive = toggleArmed_;
+    } else {
+        modifierPressedPrev_ = rawModifier;
+        toggleArmed_ = false;
+        modifierActive = rawModifier;
+    }
+    modifierHeld_ = modifierActive;
+    if (!modifierActive) {
         clickHeldPrev_ = false;
         return clearTouches(state);
     }
@@ -319,7 +412,10 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
             return false;
         }
         if (!leftTouch_.active && !rightTouch_.active) {
-            return clearTouches(state);
+            // Both sticks have been lifted (inward return or release). Keep the
+            // per-stick recenter flags intact so a new touch requires centre.
+            const bool changed = writeState(state, false, 0, 0, false, 0, 0);
+            return changed || state.buttons != buttonsBefore;
         }
         ++stats_.activeReports;
         const bool changed = writeState(
@@ -344,7 +440,8 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
         return false;
     }
     if (!leftTouch_.active && !rightTouch_.active) {
-        return clearTouches(state);
+        const bool changed = writeState(state, false, 0, 0, false, 0, 0);
+        return changed || state.buttons != buttonsBefore;
     }
     ++stats_.activeReports;
     const bool changed = writeState(

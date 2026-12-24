@@ -36,6 +36,18 @@ int main() {
     assert(touchpadStickModeName(TouchpadStickMode::Center) == "center");
     assert(touchpadStickModeName(TouchpadStickMode::Split) == "split");
 
+    // Two activation modes: Hold (legacy) and Toggle (press to switch).
+    assert(parseTouchpadStickActivation("hold") == TouchpadStickActivation::Hold);
+    assert(parseTouchpadStickActivation("HELD") == TouchpadStickActivation::Hold);
+    assert(parseTouchpadStickActivation("toggle") == TouchpadStickActivation::Toggle);
+    assert(parseTouchpadStickActivation("TOGGLE") == TouchpadStickActivation::Toggle);
+    assert(parseTouchpadStickActivation("press") == TouchpadStickActivation::Toggle);
+    assert(parseTouchpadStickActivation("tap") == TouchpadStickActivation::Toggle);
+    assert(!parseTouchpadStickActivation("auto"));
+    assert(!parseTouchpadStickActivation(""));
+    assert(touchpadStickActivationName(TouchpadStickActivation::Hold) == "hold");
+    assert(touchpadStickActivationName(TouchpadStickActivation::Toggle) == "toggle");
+
     // Modifier-button selection: one button, several buttons, all, none.
     {
         assert(parseTouchpadStickButtons("LM") == kTouchpadStickButtonLM);
@@ -153,22 +165,149 @@ int main() {
         assert(gesture.touch1Active && gesture.touch1X == 320);
     }
 
-    // Deadzone and hysteresis: small noise does not touch, an active touch has
-    // a slightly lower release threshold.
+    // Deadzone, jitter tolerance and outward-only strokes: small noise does not
+    // touch, a tiny inward wobble (< 3% of full travel) keeps the finger down,
+    // but as soon as the stick starts returning toward the centre (>= 3% drop
+    // from the peak) the contact is lifted. The stick must then return to the
+    // centre before another outward stroke can touch again.
     {
         TouchpadStickMapper mapper;
-        auto state = sticks(128 + 20, 128, 128, 128); // magnitude ~0.157
+        auto state = sticks(128 + 20, 128, 128, 128); // ~0.157: below engage
         assert(!mapper.apply(state, true));
         assert(!state.touch1Active);
-        state = sticks(128 + 30, 128, 128, 128); // magnitude ~0.236
+        state = sticks(128 + 30, 128, 128, 128); // ~0.236: touch-down at anchor
         assert(mapper.apply(state, true));
         assert(state.touch1Active && state.touch1X == 960);
-        state = sticks(128 + 16, 128, 128, 128); // ~0.126: still active
+        state = sticks(128 + 28, 128, 128, 128); // ~0.22: jitter, still active
         assert(mapper.apply(state, true));
         assert(state.touch1Active && state.touch1X > 960);
-        state = sticks(128 + 10, 128, 128, 128); // ~0.079: below release
+        state = sticks(128 + 60, 128, 128, 128); // ~0.47: moving outward
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active);
+        state = sticks(128 + 58, 128, 128, 128); // ~0.46: tiny wobble at peak
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active); // 1.6% wobble is jitter, not a return
+        state = sticks(128 + 40, 128, 128, 128); // ~0.31: starts returning
+        mapper.apply(state, true);
+        assert(!state.touch1Active); // finger lifted, no inward drag
+        assert(mapper.stats().touch1Activations == 1);
+        // Pushing outward again is ignored until the stick was back at centre.
+        state = sticks(128 + 80, 128, 128, 128);
+        assert(!mapper.apply(state, true));
+        assert(!state.touch1Active);
+        state = sticks(128 + 100, 128, 128, 128);
+        assert(!mapper.apply(state, true));
+        assert(!state.touch1Active);
+        state = sticks(128 + 4, 128, 128, 128); // near centre: re-arms
         mapper.apply(state, true);
         assert(!state.touch1Active);
+        state = sticks(128 + 40, 128, 128, 128); // new outward stroke
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active);
+        state = sticks(128 + 80, 128, 128, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active);
+        assert(mapper.stats().touch1Activations == 2);
+    }
+
+    // Two-finger GTA 6 map pinch: both sticks spread outward -> two contacts
+    // move outward; pulling either stick back lifts only that finger; pushing
+    // it outward again without centering does nothing; after centering a fresh
+    // touch works while the other finger may stay down.
+    {
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(128, 128, 128, 128);
+        assert(!mapper.apply(state, true));
+        state = sticks(255, 128, 0, 128); // both outward from centre
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 960 && state.touch1Y == 540);
+        assert(state.touch2Active && state.touch2X == 960 && state.touch2Y == 540);
+        state = sticks(255, 128, 0, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 1840);
+        assert(state.touch2Active && state.touch2X == 80);
+        // Right stick starts returning: right finger lifted; left still down.
+        state = sticks(255, 128, 128 + 60, 128); // right magnitude ~0.47 (peak 1.0)
+        mapper.apply(state, true);
+        assert(state.touch1Active && state.touch1X == 1840);
+        assert(!state.touch2Active);
+        // Right pushed outward again without centering: no new finger.
+        state = sticks(255, 128, 0, 128);
+        mapper.apply(state, true);
+        assert(state.touch1Active && state.touch1X == 1840);
+        assert(!state.touch2Active);
+        assert(mapper.stats().touch2Activations == 1);
+        // Right returns to centre; left remains active.
+        state = sticks(255, 128, 128, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && !state.touch2Active);
+        state = sticks(255, 128, 0, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch2Active && state.touch2X == 960);
+        assert(mapper.stats().touch2Activations == 2);
+        // Now left returns first: only the left finger lifts.
+        state = sticks(128 + 60, 128, 0, 128);
+        mapper.apply(state, true);
+        assert(!state.touch1Active);
+        assert(state.touch2Active && state.touch2X == 80);
+        assert(mapper.stats().touch1Activations == 1);
+    }
+
+    // Hold vs Toggle activation. Toggle arms the touchpad with a fresh press of
+    // the selected modifier button and keeps it armed after release; another
+    // fresh press switches it off and clears any contact.
+    {
+        TouchpadStickMapper mapper(TouchpadStickMode::Center, TouchpadStickActivation::Toggle);
+        assert(mapper.activation() == TouchpadStickActivation::Toggle);
+        auto center = sticks(128, 128, 128, 128);
+        assert(!mapper.apply(center, true)); // press while centred: arm only
+        assert(!center.touch1Active);
+        center = sticks(128, 128, 128, 128);
+        assert(!mapper.apply(center, false)); // release: stays armed
+        assert(mapper.modifierHeld());
+        auto state = sticks(255, 128, 128, 128);
+        assert(mapper.apply(state, false)); // stick outward while button released
+        assert(state.touch1Active && state.touch1X == 960);
+        assert(mapper.apply(state, false));
+        assert(state.touch1Active && state.touch1X == 1840);
+        // Inward return still lifts the finger and requires centre.
+        state = sticks(128 + 60, 128, 128, 128);
+        mapper.apply(state, false);
+        assert(!state.touch1Active);
+        state = sticks(255, 128, 128, 128); // blocked until centred
+        mapper.apply(state, false);
+        assert(!state.touch1Active);
+        state = sticks(128, 128, 128, 128);
+        mapper.apply(state, false);
+        state = sticks(255, 128, 128, 128);
+        assert(mapper.apply(state, false));
+        assert(state.touch1Active);
+        // Fresh press toggles the touchpad off and clears the active contact.
+        state = sticks(255, 128, 128, 128);
+        mapper.apply(state, true);
+        assert(!state.touch1Active);
+        assert(!mapper.modifierHeld());
+        // While toggled off, releasing and deflecting the stick does nothing.
+        state = sticks(255, 128, 128, 128);
+        assert(!mapper.apply(state, false));
+        assert(!state.touch1Active);
+        // Second fresh press toggles on again; holding it does not auto-repeat.
+        center = sticks(128, 128, 128, 128);
+        mapper.apply(center, true);
+        center = sticks(128, 128, 128, 128);
+        mapper.apply(center, true);
+        assert(mapper.modifierHeld());
+        state = sticks(255, 128, 128, 128);
+        assert(mapper.apply(state, false));
+        assert(state.touch1Active);
+        // Switching to Hold disarms until a selected button is actually held.
+        mapper.setActivation(TouchpadStickActivation::Hold);
+        state = sticks(255, 128, 128, 128);
+        assert(!mapper.apply(state, false));
+        assert(!state.touch1Active);
+        state = sticks(255, 128, 128, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active);
     }
 
     // Split: left stick = touch 1 in the left half, right stick = touch 2 in

@@ -67,7 +67,24 @@ void writeRequest(SessionTuningBlock* block, const SessionTuningRequest& request
     const auto stickChange = interpretSessionTuningRequest(stickTouchpad, limits);
     assert(stickChange.touchpadStickMode == 2U);
     assert(stickChange.touchpadStickButtons == 0xF0U);
+    assert(stickChange.touchpadStickToggle == false);
     assert(stickChange.any());
+
+    // Press/toggle activation flag (bit 8) travels in the same packed word.
+    SessionTuningRequest stickToggle;
+    stickToggle.touchpadStickConfig =
+        kSessionTuningTouchpadStickFlag | kSessionTuningTouchpadStickToggleFlag |
+        (1U << 16) | 0x10U;
+    const auto toggleChange = interpretSessionTuningRequest(stickToggle, limits);
+    assert(toggleChange.touchpadStickMode == 1U);
+    assert(toggleChange.touchpadStickButtons == 0x10U);
+    assert(toggleChange.touchpadStickToggle == true);
+    assert(toggleChange.any());
+    // A packed change carrying only the toggle flag still reports the change.
+    SessionTuningRequest stickToggleOnly;
+    stickToggleOnly.touchpadStickConfig =
+        kSessionTuningTouchpadStickFlag | kSessionTuningTouchpadStickToggleFlag | 0x10U;
+    assert(interpretSessionTuningRequest(stickToggleOnly, limits).touchpadStickToggle == true);
 
     // Zero means "not supplied" for compatibility with older Tray builds.
     SessionTuningRequest stickZero;

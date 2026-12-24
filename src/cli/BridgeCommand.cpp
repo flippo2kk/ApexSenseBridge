@@ -1550,6 +1550,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     if (apex4) {
         options.touchpadStickMode = asb::dualsense::TouchpadStickMode::Off;
         options.touchpadStickButtons = 0;
+        options.touchpadStickActivation = asb::dualsense::TouchpadStickActivation::Hold;
     }
 
     std::string lightbarStartupLine;
@@ -1623,6 +1624,9 @@ int commandBridgeTriggers(int argc, char** argv) {
                             " (buttons: " +
                             asb::dualsense::formatTouchpadStickButtons(
                                 options.touchpadStickButtons) +
+                            "; activation: " +
+                            std::string(asb::dualsense::touchpadStickActivationName(
+                                options.touchpadStickActivation)) +
                             "; move a stick for touch, press L3/R3 for a click).\n"
                       : "")
               << (options.apexProfileSlot
@@ -1727,7 +1731,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     asb::dualsense::TouchpadGestureMapper touchpadGestureMapper(
         options.touchpadProfile);
     asb::dualsense::TouchpadStickMapper touchpadStickMapper(
-        options.touchpadStickMode);
+        options.touchpadStickMode, options.touchpadStickActivation);
     std::uint64_t touchpadSuppressedReports = 0;
     auto lastInputForwardedAt = std::chrono::steady_clock::now();
     constexpr auto kInputKeepalive = std::chrono::milliseconds(100);
@@ -2270,15 +2274,32 @@ int commandBridgeTriggers(int argc, char** argv) {
                 static_cast<asb::dualsense::TouchpadGestureProfile>(*change.touchpadProfile);
             touchpadGestureMapper.setProfile(options.touchpadProfile);
         }
+        bool stickButtonsChanged = false;
         if (change.touchpadStickMode) {
-            options.touchpadStickMode =
+            const auto nextMode =
                 static_cast<asb::dualsense::TouchpadStickMode>(*change.touchpadStickMode);
-            touchpadStickMapper.setMode(options.touchpadStickMode);
+            if (nextMode != options.touchpadStickMode) {
+                options.touchpadStickMode = nextMode;
+                touchpadStickMapper.setMode(options.touchpadStickMode);
+            }
         }
         if (change.touchpadStickButtons) {
-            options.touchpadStickButtons =
-                static_cast<std::uint16_t>(*change.touchpadStickButtons);
+            const auto nextButtons = static_cast<std::uint16_t>(*change.touchpadStickButtons);
+            if (nextButtons != options.touchpadStickButtons) {
+                options.touchpadStickButtons = nextButtons;
+                stickButtonsChanged = true;
+            }
         }
+        if (change.touchpadStickToggle) {
+            const auto nextActivation = *change.touchpadStickToggle
+                ? asb::dualsense::TouchpadStickActivation::Toggle
+                : asb::dualsense::TouchpadStickActivation::Hold;
+            if (nextActivation != options.touchpadStickActivation) {
+                options.touchpadStickActivation = nextActivation;
+                touchpadStickMapper.setActivation(options.touchpadStickActivation);
+            }
+        }
+        if (stickButtonsChanged) touchpadStickMapper.reset();
         if (change.triggerStrengthPercent || change.triggerEffectsOff) {
             if (apex6Bridge) {
                 apex6Bridge->setTriggerStrengthPercent(options.triggerStrengthPercent);
@@ -2460,11 +2481,13 @@ int commandBridgeTriggers(int argc, char** argv) {
             const bool touchpadModifierHeld =
                 (touchpadButtonMask & options.touchpadStickButtons) != 0;
             touchpadStickMapper.apply(input, touchpadModifierHeld);
-            if (touchpadModifierHeld &&
+            if (touchpadStickMapper.modifierHeld() &&
                 options.touchpadStickMode !=
                     asb::dualsense::TouchpadStickMode::Off) {
                 // The stick controls the touchpad: hide its axes and L3/R3
                 // from the game so it does not turn the camera or click.
+                // modifierHeld() reflects the armed state, so in Press/toggle
+                // mode the sticks stay hidden after the button is released.
                 asb::dualsense::suppressStickInput(input);
                 ++touchpadSuppressedReports;
             }
@@ -2497,7 +2520,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 const bool touchpadModifierHeld =
                     (touchpadButtonMask & options.touchpadStickButtons) != 0;
                 touchpadStickMapper.apply(input, touchpadModifierHeld);
-                if (touchpadModifierHeld &&
+                if (touchpadStickMapper.modifierHeld() &&
                     options.touchpadStickMode !=
                         asb::dualsense::TouchpadStickMode::Off) {
                     asb::dualsense::suppressStickInput(input);
@@ -2982,6 +3005,9 @@ int commandBridgeTriggers(int argc, char** argv) {
               << "touchpad_stick_buttons="
               << asb::dualsense::formatTouchpadStickButtons(
                      options.touchpadStickButtons) << '\n'
+              << "touchpad_stick_activation="
+              << asb::dualsense::touchpadStickActivationName(
+                     options.touchpadStickActivation) << '\n'
               << "touchpad_stick_touch1_activations="
               << touchpadStickStats.touch1Activations << '\n'
               << "touchpad_stick_touch2_activations="

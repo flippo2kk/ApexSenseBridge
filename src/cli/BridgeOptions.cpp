@@ -380,6 +380,18 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             options.touchpadStickButtons = *buttons;
+        } else if (value == "--touchpad-stick-activation") {
+            if (++i >= argc) {
+                error = "--touchpad-stick-activation requires hold or toggle.";
+                return false;
+            }
+            const auto activation =
+                asb::dualsense::parseTouchpadStickActivation(argv[i]);
+            if (!activation) {
+                error = "Unknown --touchpad-stick-activation. Expected hold or toggle.";
+                return false;
+            }
+            options.touchpadStickActivation = *activation;
         } else if (value == "--view-hold-swipe-up") {
             options.touchpadProfile =
                 asb::dualsense::TouchpadGestureProfile::LegacyViewHoldSwipeUp;
@@ -582,6 +594,7 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--touchpad-profile NAME] "
            "[--touchpad-stick-mode off|center|split] "
            "[--touchpad-stick-buttons LIST|all|none] "
+           "[--touchpad-stick-activation hold|toggle] "
            "[--view-hold-swipe-up] [--apex-profile 1..4] "
            "[--rear-map M1=ACTION,M2=ACTION,...] "
            "[--session-token 32HEX] [--session-owner-pid PID]";

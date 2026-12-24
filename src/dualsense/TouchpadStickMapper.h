@@ -9,7 +9,7 @@
 
 namespace asb::dualsense {
 
-// How a held Apex 6 expansion button turns the sticks into touchpad movement.
+// How an Apex 6 expansion button turns the sticks into touchpad movement.
 enum class TouchpadStickMode {
     Off,
     // Two independent touch points, each starting at the touchpad centre and
@@ -21,10 +21,25 @@ enum class TouchpadStickMode {
     Split,
 };
 
+// How the selected modifier button(s) activate the stick touchpad:
+// Hold   = the touchpad is only active while one of the selected buttons is
+//          held down (legacy behavior).
+// Toggle = a fresh press of a selected button switches the touchpad on/off;
+//          it stays armed after the button is released until pressed again.
+enum class TouchpadStickActivation {
+    Hold,
+    Toggle,
+};
+
 [[nodiscard]] std::optional<TouchpadStickMode> parseTouchpadStickMode(
     std::string_view name) noexcept;
 [[nodiscard]] std::string_view touchpadStickModeName(
     TouchpadStickMode mode) noexcept;
+
+[[nodiscard]] std::optional<TouchpadStickActivation> parseTouchpadStickActivation(
+    std::string_view name) noexcept;
+[[nodiscard]] std::string_view touchpadStickActivationName(
+    TouchpadStickActivation activation) noexcept;
 
 // Canonical modifier-button bits. One or several buttons can be selected to
 // arm the touchpad; the names are also used by the Tray setting, CLI and logs.
@@ -69,9 +84,21 @@ struct TouchpadStickStats {
 };
 
 // Turns left/right stick deflection into DualSense touchpad contacts while an
-// Apex 6 expansion button is held (LM/RM, M1-M4, FN / quick profile switch or
+// Apex 6 expansion button is armed (LM/RM, M1-M4, FN / quick profile switch or
 // TURBO). A touch is only emitted while its stick leaves the deadzone, so
 // holding an expansion button alone never taps the touchpad.
+//
+// Outward-only touch strokes (GTA 6 map pinch-to-zoom):
+// A contact starts when its stick leaves the centre (>= kEngageDeadzone) and
+// travels outward with the stick. As soon as the stick starts returning toward
+// the centre (its magnitude drops by kInwardReleaseDelta from the peak reached
+// during this stroke), that contact is treated as a lifted finger immediately:
+// it is emitted as inactive and the inward stick motion does NOT drag the
+// touch point back toward the middle. The same stick is then "disarmed" until
+// it returns to the centre (<= kRecenterDeadzone); only after that can a new
+// outward movement start another touch. Both sticks are independent, so two
+// fingers can be placed by pushing both sticks out from the centre and lifted
+// by pulling them back, allowing pinch/spread gestures on the game map.
 // Pressing a stick (L3/R3) while the modifier is held also presses the
 // Virtual DualSense touchpad (kTouchpadClick). L3 anchors/touches the left
 // contact at its centre; R3 does the same for the right contact. Both can be
@@ -87,6 +114,11 @@ class TouchpadStickMapper {
 public:
     static constexpr double kEngageDeadzone = 0.18;
     static constexpr double kReleaseDeadzone = 0.10;
+    static constexpr double kRecenterDeadzone = 0.10;
+    // A drop of at least 3% of full stick travel from the peak magnitude of
+    // this stroke means the stick has begun returning toward the centre. Small
+    // sensor jitter below this threshold keeps the finger down.
+    static constexpr double kInwardReleaseDelta = 0.03;
     static constexpr std::uint16_t kTouchpadWidth = 1920;
     static constexpr std::uint16_t kTouchpadHeight = 943;
     static constexpr std::uint16_t kCenterX = 960;
@@ -99,10 +131,13 @@ public:
     static constexpr std::uint16_t kSideTravelY = 380;
 
     explicit TouchpadStickMapper(
-        TouchpadStickMode mode = TouchpadStickMode::Center) noexcept;
+        TouchpadStickMode mode = TouchpadStickMode::Center,
+        TouchpadStickActivation activation = TouchpadStickActivation::Hold) noexcept;
 
     void setMode(TouchpadStickMode mode) noexcept;
     [[nodiscard]] TouchpadStickMode mode() const noexcept { return mode_; }
+    void setActivation(TouchpadStickActivation activation) noexcept;
+    [[nodiscard]] TouchpadStickActivation activation() const noexcept { return activation_; }
     void reset() noexcept;
 
     // Applies touchpad contact state for the current input sample. The stick
@@ -120,6 +155,12 @@ private:
     struct TouchState {
         bool active = false;
         bool justActivated = false;
+        // Set when an outward stroke was lifted by returning the stick toward
+        // the centre. Cleared only after the stick reaches the centre again.
+        bool recenterRequired = false;
+        // Largest stick magnitude reached during the current stroke; an inward
+        // drop of kInwardReleaseDelta from it lifts the contact.
+        double peakMagnitude = 0.0;
         std::uint16_t x = 0;
         std::uint16_t y = 0;
     };
@@ -131,8 +172,6 @@ private:
     };
 
     static StickVector readStick(std::uint8_t x, std::uint8_t y) noexcept;
-    static bool shouldBeActive(const TouchState& touch,
-                               double magnitude) noexcept;
     static std::uint16_t travelCoordinate(std::uint16_t anchor,
                                           double travel, double unit) noexcept;
     bool updateTouch(TouchState& touch, const StickVector& stick, bool clickHeld,
@@ -146,9 +185,12 @@ private:
     bool clearTouches(DualSenseInputState& state) noexcept;
 
     TouchpadStickMode mode_;
+    TouchpadStickActivation activation_ = TouchpadStickActivation::Hold;
     TouchState leftTouch_;
     TouchState rightTouch_;
     bool modifierHeld_ = false;
+    bool modifierPressedPrev_ = false;
+    bool toggleArmed_ = false;
     bool applying_ = false;
     bool clickHeldPrev_ = false;
     TouchpadStickStats stats_{};

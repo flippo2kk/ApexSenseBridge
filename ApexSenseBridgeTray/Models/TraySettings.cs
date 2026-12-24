@@ -103,12 +103,18 @@ namespace ApexSenseBridgeTray.Models
         // M1..M4, LM, RM, FN, TURBO. Canonical comma-separated list; "none"
         // means no button arms it (the mode "off" is preferred for disabling).
         public string TouchpadStickButtons { get; set; }
+        // How the selected modifier button(s) activate the stick touchpad:
+        // "hold" = active only while a selected button is held (default),
+        // "toggle" = a fresh press switches it on/off; the button can be
+        // released and the touchpad stays armed until pressed again.
+        public string TouchpadStickActivation { get; set; }
         // Per-model stick-touchpad preferences, keyed by verified model
         // ("apex5", "apex6"). The legacy scalar fields above remain for
         // migration and as the CLI fallback; the UI and live tuning read the
         // entry of the currently connected model.
         public Dictionary<string, string> TouchpadStickModesByModel { get; set; }
         public Dictionary<string, string> TouchpadStickButtonsByModel { get; set; }
+        public Dictionary<string, string> TouchpadStickActivationsByModel { get; set; }
         public int HapticThresholdPercent { get; set; }
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
@@ -285,7 +291,9 @@ namespace ApexSenseBridgeTray.Models
                     : 0u,
                 TouchpadStickButtons = touchpadModel != null
                     ? TouchpadStickButtonBits(GetTouchpadStickButtons(touchpadModel))
-                    : 0u
+                    : 0u,
+                TouchpadStickToggle = touchpadModel != null &&
+                    string.Equals(GetTouchpadStickActivation(touchpadModel), "toggle", StringComparison.Ordinal)
             };
         }
 
@@ -310,6 +318,7 @@ namespace ApexSenseBridgeTray.Models
             DualRumbleMirrorEnabled = true;
             TouchpadStickMode = "center";
             TouchpadStickButtons = DefaultTouchpadStickButtons;
+            TouchpadStickActivation = "hold";
             HapticThresholdPercent = 12;
             TriggerStrengthPercent = 100;
             VibrationStrengthPercent = 100;
@@ -990,6 +999,7 @@ namespace ApexSenseBridgeTray.Models
                         settings.ResetTransientState();
                         settings.TouchpadStickMode = NormalizeTouchpadStickMode(settings.TouchpadStickMode);
                         settings.TouchpadStickButtons = NormalizeTouchpadStickButtons(settings.TouchpadStickButtons);
+                        settings.TouchpadStickActivation = NormalizeTouchpadStickActivation(settings.TouchpadStickActivation);
                         settings.EnsureTouchpadStickByModelDefaults();
                         settings.TriggerStrengthPercent = Math.Max(0, Math.Min(100, settings.TriggerStrengthPercent));
                         settings.VibrationStrengthPercent = Math.Max(0, Math.Min(200, settings.VibrationStrengthPercent));
@@ -1049,6 +1059,26 @@ namespace ApexSenseBridgeTray.Models
                 case "sides": return "split";
                 case "center":
                 default: return "center";
+            }
+        }
+
+        // "hold" keeps the legacy behavior (touchpad active only while a selected
+        // modifier button is held). "toggle" makes a fresh press switch the
+        // stick touchpad on/off until the next press.
+        internal static string NormalizeTouchpadStickActivation(string value)
+        {
+            switch ((value ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "toggle":
+                case "press":
+                case "tap":
+                case "click":
+                case "switch":
+                    return "toggle";
+                case "hold":
+                case "held":
+                default:
+                    return "hold";
             }
         }
 
@@ -1162,10 +1192,13 @@ namespace ApexSenseBridgeTray.Models
         {
             TouchpadStickMode = NormalizeTouchpadStickMode(TouchpadStickMode);
             TouchpadStickButtons = NormalizeTouchpadStickButtons(TouchpadStickButtons);
+            TouchpadStickActivation = NormalizeTouchpadStickActivation(TouchpadStickActivation);
             if (TouchpadStickModesByModel == null)
                 TouchpadStickModesByModel = new Dictionary<string, string>();
             if (TouchpadStickButtonsByModel == null)
                 TouchpadStickButtonsByModel = new Dictionary<string, string>();
+            if (TouchpadStickActivationsByModel == null)
+                TouchpadStickActivationsByModel = new Dictionary<string, string>();
             foreach (string model in new[] { "apex5", "apex6" })
             {
                 string mode;
@@ -1178,6 +1211,11 @@ namespace ApexSenseBridgeTray.Models
                     TouchpadStickButtonsByModel.TryGetValue(model, out buttons) && !string.IsNullOrWhiteSpace(buttons)
                         ? NormalizeTouchpadStickButtons(buttons)
                         : TouchpadStickButtons;
+                string activation;
+                TouchpadStickActivationsByModel[model] =
+                    TouchpadStickActivationsByModel.TryGetValue(model, out activation) && !string.IsNullOrWhiteSpace(activation)
+                        ? NormalizeTouchpadStickActivation(activation)
+                        : TouchpadStickActivation;
             }
         }
 
@@ -1225,6 +1263,29 @@ namespace ApexSenseBridgeTray.Models
             string normalized = NormalizeTouchpadStickButtons(value);
             TouchpadStickButtonsByModel[key] = normalized;
             TouchpadStickButtons = normalized; // legacy / CLI fallback mirrors last edit
+        }
+
+        internal string GetTouchpadStickActivation(string model)
+        {
+            string key = TouchpadStickModelKey(model);
+            string value;
+            if (key != null && TouchpadStickActivationsByModel != null &&
+                TouchpadStickActivationsByModel.TryGetValue(key, out value) &&
+                !string.IsNullOrWhiteSpace(value))
+            {
+                return NormalizeTouchpadStickActivation(value);
+            }
+            return NormalizeTouchpadStickActivation(TouchpadStickActivation);
+        }
+
+        internal void SetTouchpadStickActivation(string model, string value)
+        {
+            string key = TouchpadStickModelKey(model);
+            if (key == null) return;
+            EnsureTouchpadStickByModelDefaults();
+            string normalized = NormalizeTouchpadStickActivation(value);
+            TouchpadStickActivationsByModel[key] = normalized;
+            TouchpadStickActivation = normalized; // legacy / CLI fallback mirrors last edit
         }
     }
 

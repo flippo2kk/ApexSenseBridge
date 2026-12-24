@@ -368,15 +368,36 @@ one-frame pulse: press it and immediately move a stick; the press is latched for
 
 - **Hold a selected expansion button and move a stick.** The raw APEX 5 and APEX 6 operator
   reports carry **LM, RM, M1–M4, FN** (quick profile switch) and **TURBO**, which
-  the ordinary mapped HID collection does not expose separately. A contact starts
-  at its anchor when the stick leaves the deadzone, follows the stick, and lifts
-  when the stick returns to centre or the button is released. Holding a button
-  alone does not touch the pad.
+  the ordinary mapped HID collection does not expose separately.
+- **Outward-only strokes for pinch-to-zoom (GTA 6 map).** A contact starts at its
+  anchor when its stick leaves the deadzone and follows the stick outward. As
+  soon as the stick begins returning toward the centre — its magnitude drops by
+  3% of full travel from the peak reached during this stroke — that finger is
+  treated as lifted immediately: the inward motion does **not** drag the contact
+  back across the pad. The stick is then disarmed until it returns to the centre
+  (≤10%); pushing it outward again without centring does nothing, and a new
+  outward stroke can start a fresh touch only after the stick has been centred.
+  The two sticks are independent, so GTA 6's map gesture works with two fingers:
+  push both sticks out from the centre to spread the two touches, pull them back
+  toward the centre to lift the fingers, centre them, then push out again for a
+  new pinch. Small sensor jitter below 3% does not lift the finger. Holding a
+  button alone does not touch the pad.
 - **Choose one or several activation buttons.** **Параметры → Отдача геймпада →
   Тачпад стиками (APEX 5 / 6)** has toggle chips for **LM, RM, M1–M4, FN, TURBO**
   (all selected by default); at least one stays selected while the mode is not
   **Выкл**. Changes apply immediately to the running bridge. CLI:
   `--touchpad-stick-buttons M1,M2,LM,RM,FN,TURBO` or `all` / `none`.
+- **Two activation modes — Hold and Press (toggle).** The new **Активация тачпада**
+  row in the same settings card switches between:
+  **Удержание** (default, legacy): the touchpad is armed only while at least one
+  selected button is held down; releasing it lifts the contacts and restores the
+  sticks at once.
+  **Нажатие**: a fresh press of a selected button arms the touchpad and it stays
+  armed after the button is released; press a selected button again to disarm it
+  (holding the button does not auto-repeat). While armed, the stick axes and
+  L3/R3 stay hidden from the game even though no button is held; disarming
+  restores normal sticks immediately. Changes apply live to the running bridge.
+  CLI: `--touchpad-stick-activation hold|toggle`.
 - **Center or split layout.** **По центру** (default) gives the left stick
   **touch 1** and the right stick **touch 2** as two independent contacts that
   both start at the centre; each can travel across the whole pad, and both sticks
@@ -384,15 +405,17 @@ one-frame pulse: press it and immediately move a stick; the press is latched for
   half and the right stick the right half as two independent contacts.
   Switching the mode also applies immediately without restarting the bridge.
   CLI: `--touchpad-stick-mode off|center|split`.
-- **Press the stick to click the touchpad.** While a selected modifier is held,
-  **L3 / R3** emits the virtual DualSense touchpad click and anchors **touch 1 /
-  touch 2** at their starting point (the centre in **По центру**, or the side
-  anchor in **По сторонам**); both stick clicks can be held at once. Releasing
-  them removes the click. Without a held modifier, L3/R3 behave normally.
-- **No camera or stick-click conflict.** While a selected modifier is held and
-  the touchpad is enabled, the game receives **centred stick axes and no
-  L3/R3** — the stick controls only the touchpad. Other buttons are unaffected;
-  releasing the modifier restores normal sticks and L3/R3 at once.
+- **Press the stick to click the touchpad.** While the touchpad is armed (a
+  selected button held in Hold mode, or toggled on in Press mode), **L3 / R3**
+  emits the virtual DualSense touchpad click and anchors **touch 1 / touch 2**
+  at their starting point (the centre in **По центру**, or the side anchor in
+  **По сторонам**); both stick clicks can be held at once. Releasing them removes
+  the click. Without an armed touchpad, L3/R3 behave normally.
+- **No camera or stick-click conflict.** While the touchpad is armed and the
+  mode is not off, the game receives **centred stick axes and no L3/R3** — the
+  sticks control only the touchpad. Other buttons are unaffected. In Hold mode
+  releasing the button restores normal sticks and L3/R3 at once; in Press mode
+  they stay hidden until the touchpad is toggled off with another fresh press.
 - **Live diagnostics.** **Тест геймпада** decodes both touch contacts from the
   virtual DualSense report and draws warm/cyan dots over the touchpad artwork,
   with live X/Y coordinates. While pressed, the touchpad artwork itself lights
@@ -1394,11 +1417,17 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
 кадром: зажми его и сразу двигай стик; импульс удерживается 1,5 с и продлевается,
 пока стик отклонён.
 
-- Hold a selected button and move the left or right stick. A contact starts at
-  its anchor when the stick leaves the deadzone, follows the stick across the
-  panel, and lifts when the stick returns to centre or the button is released.
-  Holding the button without moving a stick does not produce a touch — so
-  ordinary profile switching or TURBO usage does not tap the touchpad.
+- **Касание только наружу — щипок/зум двумя пальцами (карта GTA 6).** Касание
+  начинается в якоре, когда стик выходит из мёртвой зоны, и следует за стиком
+  наружу. Как только стик **начинает возвращаться к центру** (амплитуда упала на
+  3% полного хода от максимума этого движения), «палец» считается поднятым
+  немедленно: движение внутрь **не** тянет точку касания обратно по панели. Стик
+  при этом «разоружается», пока не вернётся к середине (≤10%): толкать его наружу
+  без возврата в центр бесполезно, новое касание возможно только после возврата
+  стика к середине. Стики независимы: выведи оба стика из центра — два пальца
+  разъезжаются (зум/щипок); потяни их к центру — пальцы поднимаются; верни стики
+  в середину и снова выведи наружу — новый щипок. Мелкий джиттер меньше 3% палец
+  не поднимает. Удержание кнопки без движения стика касания не даёт.
 - **Кнопки активации:** in the same settings card, choose **one or several**
   buttons from **LM, RM, M1, M2, M3, M4, FN, TURBO** with the toggle chips.
   All eight are selected by default; at least one stays selected while the
@@ -1406,40 +1435,34 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
   equivalent CLI option is
   `--touchpad-stick-buttons M1,M2,M3,M4,LM,RM,FN,TURBO` (any subset, or
   `all` / `none`); the selection is passed to both children in `bridge-dual`.
-- **Нажатие тачпада:** while holding a selected button, press a stick
-  (**L3** or **R3**). The virtual DualSense receives a touchpad click
-  (`TouchpadClick`) for as long as the stick is pressed. If the stick is
-  centred, a contact is placed at the anchor (centre; in **По сторонам** L3
-  belongs to the left contact and R3 to the right); if the stick is already
-  deflected, the click happens at the current contact. While the modifier is
-  held, the normal L3/R3 press is not reported to the game (see below). Without
-  a held modifier, pressing a stick never clicks the touchpad.
-- **Без конфликта со стиком:** while a selected button is held and the mode is
-  not **Выкл**, the same sticks belong to the touchpad, so the game receives
-  **centred stick axes** (`lx/ly/rx/ry = 128`) and **no L3/R3**. Moving the
-  stick drives the touchpad without turning the camera, and pressing it clicks
-  the touchpad without triggering a normal stick click. Other buttons (face,
-  shoulders, d-pad, etc.) are still reported normally. Release the modifier —
-  the raw stick axes and L3/R3 return immediately; without a held modifier they
-  behave as usual. The stick visualisation in **Тест геймпада** shows the
-  game-facing view, so the stick pads stay centred while you drive the
-  touchpad.
-- **Режим:** **Параметры → Отдача геймпада → Тачпад стиками (APEX 5 / 6)** cycles
-  through **По центру → По сторонам → Выкл** (saved in `tray_settings.json` and
-  pushed as a live tuning change to the running bridge; the same value is used
-  at the next start). The equivalent CLI option is
-  `--touchpad-stick-mode off|center|split`; it works per controller with
-  `bridge-dual` too.
-  - **По центру** (default): two independent contacts from the centre. The left
-    stick drives **touch 1**, the right stick drives **touch 2**; each contact
-    can travel across the whole pad and both sticks can be used at the same
-    time. L3/R3 anchor touch 1/touch 2 at the centre; clicking both gives both
-    contacts and one touchpad click.
-  - **По сторонам**: two independent points. The left stick starts at the left
-    side and stays in the left half; the right stick starts at the right side
-    and stays in the right half. Either stick can be used alone (then only that
-    contact is active); using both gives a two-finger touch.
-  - **Выкл**: the extra buttons no longer affect the touchpad.
+- **Два режима активации — «Удержание» и «Нажатие».** В той же карточке появилась
+  строка **«Активация тачпада»** (клик переключает режим, применяется сразу):
+  **Удержание** (по умолчанию, как раньше): тачпад активен, только пока зажата
+  хотя бы одна выбранная кнопка; отпустил кнопку — касания сняты, стики снова
+  обычные.
+  **Нажатие**: короткое нажатие выбранной кнопки включает тачпад, и он остаётся
+  активен после отпускания кнопки; повторное нажатие выключает (удержание кнопки
+  не автоповторяет переключение). Пока тачпад включён, оси стиков и L3/R3 скрыты
+  от игры, даже если кнопка отпущена; после выключения стики сразу работают как
+  обычно. CLI: `--touchpad-stick-activation hold|toggle`.
+- **Нажатие тачпада:** while the touchpad is armed (a selected button held in
+  Hold mode, or toggled on in Press mode), press a stick (**L3** or **R3**). The
+  virtual DualSense receives a touchpad click (`TouchpadClick`) for as long as
+  the stick is pressed. If the stick is centred, a contact is placed at the anchor
+  (centre; in **По сторонам** L3 belongs to the left contact and R3 to the right);
+  if the stick is already deflected, the click happens at the current contact.
+  While armed, the normal L3/R3 press is not reported to the game (see below).
+  Without an armed touchpad, pressing a stick never clicks the touchpad.
+- **Без конфликта со стиком:** while the touchpad is armed and the mode is not
+  **Выкл**, the same sticks belong to the touchpad, so the game receives
+  **centred stick axes** (`lx/ly/rx/ry = 128`) and **no L3/R3**. Moving the stick
+  drives the touchpad without turning the camera, and pressing it clicks the
+  touchpad without triggering a normal stick click. Other buttons (face,
+  shoulders, d-pad, etc.) are still reported normally. In Hold mode releasing the
+  button returns the raw stick axes and L3/R3 at once; in Press mode they stay
+  hidden until the touchpad is toggled off. The stick visualisation in
+  **Тест геймпада** shows the game-facing view, so the stick pads stay centred
+  while you drive the touchpad.
 - **Визуальная проверка:** open **Тест геймпада** while the bridge is active.
   The live DualSense view draws a warm dot for touch 1 and a cyan dot for touch
   2 on the touchpad artwork, and shows the same X/Y coordinates (0–1920 ×

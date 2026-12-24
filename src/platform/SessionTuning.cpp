@@ -41,6 +41,8 @@ SessionTuningChange interpretSessionTuningRequest(
         if (mode <= limits.maxTouchpadStickMode) {
             change.touchpadStickMode = mode;
             change.touchpadStickButtons = buttons;
+            change.touchpadStickToggle =
+                (request.touchpadStickConfig & kSessionTuningTouchpadStickToggleFlag) != 0;
         }
     }
     return change;

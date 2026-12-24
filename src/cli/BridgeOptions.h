@@ -76,6 +76,10 @@ struct BridgeCommandOptions {
     // M1..M4, LM, RM, FN, TURBO (canonical bits; default all of them).
     std::uint16_t touchpadStickButtons =
         asb::dualsense::kAllTouchpadStickButtons;
+    // Hold = touchpad active only while a selected button is held;
+    // Toggle = a fresh press switches it on/off until pressed again.
+    asb::dualsense::TouchpadStickActivation touchpadStickActivation =
+        asb::dualsense::TouchpadStickActivation::Hold;
     unsigned int hapticThresholdPercent = 12;
     unsigned int triggerStrengthPercent = 100;
     unsigned int vibrationStrengthPercent = 100;

@@ -4360,6 +4360,11 @@ namespace ApexSenseBridgeTray
                 TxtSettingTouchpadStickMode.Text = TouchpadStickModeLabel(
                     settings.GetTouchpadStickMode(touchpadModel));
             }
+            if (touchpadSupported && TxtSettingTouchpadActivation != null)
+            {
+                TxtSettingTouchpadActivation.Text = TouchpadStickActivationLabel(
+                    settings.GetTouchpadStickActivation(touchpadModel));
+            }
             UpdateTouchpadStickButtonsView();
             if (TileSettingDualRumbleMirror != null)
             {
@@ -4918,6 +4923,22 @@ namespace ApexSenseBridgeTray
             ApplyLiveTuningToSession();
         }
 
+        private void OnSettingTouchpadActivationClick(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            string touchpadModel = TraySettings.TouchpadStickModelKey(lastControllerStatus);
+            if (touchpadModel == null) return;
+            string activation = TraySettings.NormalizeTouchpadStickActivation(
+                settings.GetTouchpadStickActivation(touchpadModel));
+            // Two modes: "hold" (active only while a modifier button is held) and
+            // "toggle" (a fresh press switches the touchpad on/off).
+            settings.SetTouchpadStickActivation(touchpadModel,
+                activation == "toggle" ? "hold" : "toggle");
+            settings.Save();
+            UpdateSettingsView();
+            ApplyLiveTuningToSession();
+        }
+
         private void UpdateTouchpadStickButtonsView()
         {
             if (PnlTouchpadStickButtons == null || TglTouchpadLM == null) return;
@@ -4949,6 +4970,11 @@ namespace ApexSenseBridgeTray
             }
             PnlTouchpadStickButtons.IsEnabled = enabled;
             PnlTouchpadStickButtons.Opacity = enabled ? 1.0 : 0.45;
+            if (TileSettingTouchpadActivation != null)
+            {
+                TileSettingTouchpadActivation.IsEnabled = enabled;
+                TileSettingTouchpadActivation.Opacity = enabled ? 1.0 : 0.45;
+            }
         }
 
         private void OnTouchpadStickButtonChanged(object sender, RoutedEventArgs e)
@@ -4979,6 +5005,15 @@ namespace ApexSenseBridgeTray
             settings.Save();
             UpdateSettingsView();
             ApplyLiveTuningToSession();
+        }
+
+        private static string TouchpadStickActivationLabel(string activation)
+        {
+            switch (TraySettings.NormalizeTouchpadStickActivation(activation))
+            {
+                case "toggle": return LocalizationManager.Get("Loc_TouchpadStickActivationToggle");
+                default: return LocalizationManager.Get("Loc_TouchpadStickActivationHold");
+            }
         }
 
         private static string TouchpadStickModeLabel(string mode)

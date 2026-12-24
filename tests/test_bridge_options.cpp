@@ -64,6 +64,8 @@ int main() {
     assert(defaults.options.touchpadStickMode == StickMode::Center);
     assert(defaults.options.touchpadStickButtons ==
            asb::dualsense::kAllTouchpadStickButtons);
+    assert(defaults.options.touchpadStickActivation ==
+           asb::dualsense::TouchpadStickActivation::Hold);
     assert(defaults.options.zoneEmulation);
     assert(!defaults.options.releasePhysicalController);
     assert(!defaults.options.deferPhysicalControllerStop);
@@ -143,6 +145,7 @@ int main() {
     assert(usage.find("--dock-profile-sync") != std::string_view::npos);
     assert(usage.find("--touchpad-stick-mode") != std::string_view::npos);
     assert(usage.find("--touchpad-stick-buttons") != std::string_view::npos);
+    assert(usage.find("--touchpad-stick-activation") != std::string_view::npos);
 
     assert(parse({"--touchpad-stick-mode", "off"}).options.touchpadStickMode ==
            StickMode::Off);
@@ -168,6 +171,17 @@ int main() {
     assert(!parse({"--touchpad-stick-buttons", "M5"}).succeeded);
     assert(!parse({"--touchpad-stick-buttons", "LM,LMx"}).succeeded);
     assert(!parse({"--touchpad-stick-buttons"}).succeeded);
+
+    using StickActivation = asb::dualsense::TouchpadStickActivation;
+    assert(parse({"--touchpad-stick-activation", "hold"}).options.touchpadStickActivation ==
+           StickActivation::Hold);
+    assert(parse({"--touchpad-stick-activation", "toggle"}).options.touchpadStickActivation ==
+           StickActivation::Toggle);
+    assert(parse({"--touchpad-stick-activation", "press"}).options.touchpadStickActivation ==
+           StickActivation::Toggle);
+    assert(parse({"--touchpad-stick-activation", "TOGGLE"}).succeeded);
+    assert(!parse({"--touchpad-stick-activation", "auto"}).succeeded);
+    assert(!parse({"--touchpad-stick-activation"}).succeeded);
 
     assert(parse({"--virtual-backend", "integrated"}).options.virtualBackend ==
            Backend::Integrated);
