@@ -106,6 +106,8 @@ void printUsage() {
         << "                               Keep the Apex 5 / Apex 6 Pro lightbar at a default or per-game color while idle\n"
         << "  dock-show-preset <1..N>      Show one charging-dock preset (brightness, pixels, animation)\n"
         << "  identify [index]             Read and verify the Flydigi APEX identity\n"
+        << "  firmware-info [index] [--json]\n"
+        << "                               Read the APEX 6 Pro firmware/component versions for update checks\n"
         << "  virtual-ds [--seconds N] [--json] [--viiper PATH] [--virtual-backend NAME]\n"
         << "                               Create a neutral virtual DualSense and count feedback\n"
         << "  bridge-triggers [index] [--seconds N] [--viiper PATH]\n"
@@ -373,6 +375,9 @@ int run(int argc, char** argv) {
     }
     if (command == "identify") {
         return commandIdentify(argc, argv);
+    }
+    if (command == "firmware-info") {
+        return commandFirmwareInfo(argc, argv);
     }
     if (command == "virtual-ds") {
         return commandVirtualDs(argc, argv);

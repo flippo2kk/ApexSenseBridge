@@ -29,6 +29,10 @@ namespace ApexSenseBridgeTray
         private const string FirmwareUpdateStopReason = "Firmware update mode";
         private readonly object firmwareModeGate = new object();
         private int firmwareModeGeneration;
+        private bool firmwareUpdateDialogOpen;
+        private bool firmwareExitInProgress;
+        private string firmwareExitLaunchTarget;
+        private bool firmwareExitLaunchDesktop;
 
         private TraySettings settings;
         private CloudGameListService gameListService;
@@ -949,6 +953,11 @@ namespace ApexSenseBridgeTray
             autoDetectMenuItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
             contextMenu.Items.Add(autoDetectMenuItem);
 
+            var firmwareUpdateItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayFirmwareUpdate"), null, (s, e) => ShowFirmwareUpdateDialog());
+            firmwareUpdateItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
+            firmwareUpdateItem.ToolTipText = LocalizationManager.Get("Loc_FirmwareUpdateHint");
+            contextMenu.Items.Add(firmwareUpdateItem);
+
             firmwarePauseMenuItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayFirmwarePause"), null, (s, e) =>
             {
                 // Manual fallback for an updater we cannot recognise. Automatic
@@ -1107,6 +1116,125 @@ namespace ApexSenseBridgeTray
                 }
                 catch { }
             }
+        }
+
+        internal void ShowFirmwareUpdateDialog()
+        {
+            try
+            {
+                if (Dispatcher.CheckAccess()) ShowFirmwareUpdateDialogCore();
+                else Dispatcher.BeginInvoke(new Action(ShowFirmwareUpdateDialogCore));
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[FirmwareUpdate] Open failed: " + ex); } catch { }
+            }
+        }
+
+        private void ShowFirmwareUpdateDialogCore()
+        {
+            if (firmwareUpdateDialogOpen || firmwareExitInProgress) return;
+            firmwareUpdateDialogOpen = true;
+            try
+            {
+                var service = new FirmwareUpdateService(() =>
+                    BridgeSession.ReadActiveSession() != null ||
+                    (sessionManager != null && (sessionManager.IsSessionActive || sessionManager.IsBusy)));
+                var dialog = new FirmwareUpdateWindow(service);
+                Window owner = null;
+                if (Application.Current != null)
+                {
+                    foreach (Window candidate in Application.Current.Windows)
+                    {
+                        if (candidate.IsVisible && candidate.IsActive && !ReferenceEquals(candidate, dialog))
+                        {
+                            owner = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (owner == null && dashboardWindow != null && dashboardWindow.IsVisible) owner = dashboardWindow;
+                if (owner != null)
+                {
+                    dialog.Owner = owner;
+                    dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                }
+                try { AppLog.WriteLine("tray_detection.log", "[FirmwareUpdate] Firmware update check dialog opened."); } catch { }
+                dialog.ShowDialog();
+                if (dialog.Choice == FirmwareUpdateLaunch.None) return;
+
+                bool openDesktop = dialog.Choice == FirmwareUpdateLaunch.SpaceStation;
+                string spaceStationPath = service.SpaceStationPath;
+                if (openDesktop && !string.IsNullOrWhiteSpace(spaceStationPath) && File.Exists(spaceStationPath))
+                {
+                    firmwareExitLaunchTarget = spaceStationPath;
+                    firmwareExitLaunchDesktop = true;
+                }
+                else
+                {
+                    firmwareExitLaunchTarget = service.SpaceStationWebUrl;
+                    firmwareExitLaunchDesktop = false;
+                }
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[FirmwareUpdate] User chose " + (firmwareExitLaunchDesktop ? "Space Station app" : "browser") +
+                        ". Fully closing ApexSenseBridge before launch: " + firmwareExitLaunchTarget);
+                }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(ExitApplication));
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[FirmwareUpdate] Dialog failed: " + ex); } catch { }
+                try { UpdateDialog.ShowError(LocalizationManager.Get("Loc_FirmwareUpdateErrorTitle"), ex.Message); } catch { }
+            }
+            finally
+            {
+                firmwareUpdateDialogOpen = false;
+            }
+        }
+
+        private static void WaitForEngineProcessesExit(int timeoutMilliseconds)
+        {
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            while (stopwatch.ElapsedMilliseconds < timeoutMilliseconds)
+            {
+                Process[] remaining = null;
+                try { remaining = Process.GetProcessesByName("ApexSenseBridge"); } catch { }
+                if (remaining == null || remaining.Length == 0) return;
+                for (int i = 0; i < remaining.Length; i++) { try { remaining[i].Dispose(); } catch { } }
+                Thread.Sleep(200);
+            }
+            try
+            {
+                foreach (Process leftover in Process.GetProcessesByName("ApexSenseBridge"))
+                {
+                    try { leftover.Kill(); } catch { }
+                    try { leftover.Dispose(); } catch { }
+                }
+            }
+            catch { }
+            Thread.Sleep(150);
+        }
+
+        private void LaunchFirmwareTargetAfterExit()
+        {
+            string target = firmwareExitLaunchTarget;
+            if (string.IsNullOrWhiteSpace(target)) return;
+            var startInfo = new ProcessStartInfo(target) { UseShellExecute = true };
+            if (firmwareExitLaunchDesktop)
+            {
+                try { startInfo.WorkingDirectory = Path.GetDirectoryName(target); } catch { }
+            }
+            Process.Start(startInfo);
+            try
+            {
+                AppLog.WriteLine("tray_detection.log",
+                    "[FirmwareUpdate] ApexSenseBridge fully closed; launched " +
+                    (firmwareExitLaunchDesktop ? "Space Station app" : "browser") + ": " + target);
+            }
+            catch { }
         }
 
         private void OnFirmwareUpdateModeChanged(bool active)
@@ -1390,8 +1518,18 @@ namespace ApexSenseBridgeTray
 
         private void ExitApplication()
         {
+            bool launchingFirmwareTool = !string.IsNullOrWhiteSpace(firmwareExitLaunchTarget);
+            if (launchingFirmwareTool)
+            {
+                if (firmwareExitInProgress) return;
+                firmwareExitInProgress = true;
+                // Treated like a session ending: no physical reconnect and no
+                // helper restart while the controller is handed over to Flydigi.
+                sessionEnding = true;
+            }
             try { FirmwareUpdateGuard.StateChanged -= OnFirmwareUpdateModeChanged; } catch { }
             try { FirmwareUpdateGuard.Stop(); } catch { }
+            try { if (dashboardWindow != null && dashboardWindow.IsVisible) dashboardWindow.Close(); } catch { }
             if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
             if (lightbarIdleService != null) lightbarIdleService.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
@@ -1406,8 +1544,19 @@ namespace ApexSenseBridgeTray
             }
             if (singleInstanceMutex != null)
             {
-                singleInstanceMutex.ReleaseMutex();
+                try { singleInstanceMutex.ReleaseMutex(); } catch { }
                 singleInstanceMutex.Dispose();
+            }
+            if (launchingFirmwareTool)
+            {
+                // "Close ASB completely": no bridge, helper, Tray or hidden
+                // engine child may stay alive while Space Station opens the
+                // controller for flashing.
+                try { WaitForEngineProcessesExit(4000); } catch { }
+                try { LaunchFirmwareTargetAfterExit(); } catch (Exception ex)
+                {
+                    try { AppLog.WriteLine("tray_crash.log", "[FirmwareUpdate] Launch after exit failed: " + ex); } catch { }
+                }
             }
             Shutdown();
         }

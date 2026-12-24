@@ -128,6 +128,20 @@ that uses the same safe pause and is unticked after flashing — the Tray still 
 not need to be closed. Simply keeping a Space Station window open in the background
 does not pause anything.
 
+It also adds a **Firmware update…** entry to the Tray menu (and a button in
+Settings → Controller diagnostics). It reads the APEX 6 Pro main firmware through
+the new `firmware-info --json` engine command and asks Flydigi’s own
+`/pc/Update/firmware` service for the available version (the same check as Space
+Station’s Firmware page; current version 9.0.8.6 is reported as up to date). If an
+update exists, the dialog shows the current → latest versions and Flydigi’s
+release notes, and offers **Close ASB and open Space Station** or **Close ASB and
+open in browser**. ApexSenseBridge is then closed completely — bridge, idle-RGB
+and dock helpers, controller detection, Tray icon and hidden engine children —
+before Space Station / the Space Station website is launched. If the bridge is
+running, the dialog asks to turn it off first. The APEX 6 Pro is the supported
+model for this check; the firmware upgrade itself is still performed by Flydigi’s
+utility.
+
 The build includes the full 1.2.5 feature set listed below; see
 [`RELEASE_NOTES_1.2.6.md`](RELEASE_NOTES_1.2.6.md).
 

@@ -166,6 +166,7 @@
     <Compile Include="Services\CloudGameListService.cs" />
     <Compile Include="Services\ControllerDetectionService.cs" />
     <Compile Include="Services\FirmwareUpdateGuard.cs" />
+    <Compile Include="Services\FirmwareUpdateService.cs" />
     <Compile Include="Services\AudioDeviceService.cs" />
     <Compile Include="Services\ControllerSelection.cs" />
     <Compile Include="Services\ControllerTestService.cs" />
@@ -251,7 +252,11 @@
       <DependentUpon>LanguagePickerWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
-      <Page Include="UpdateDialogWindow.xaml">
+      <Page Include="FirmwareUpdateWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="UpdateDialogWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
@@ -259,6 +264,9 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
+    <Compile Include="FirmwareUpdateWindow.xaml.cs">
+      <DependentUpon>FirmwareUpdateWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="UpdateDialogWindow.xaml.cs">
       <DependentUpon>UpdateDialogWindow.xaml</DependentUpon>
     </Compile>

@@ -14,6 +14,7 @@ int commandDualBridge(int argc, char** argv);
 int commandList();
 int commandDryRun();
 int commandIdentify(int argc, char** argv);
+int commandFirmwareInfo(int argc, char** argv);
 int commandClear(int argc, char** argv);
 int commandTestRt(int argc, char** argv);
 int commandTestTrigger(int argc, char** argv);

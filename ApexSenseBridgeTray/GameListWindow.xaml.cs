@@ -4912,6 +4912,12 @@ namespace ApexSenseBridgeTray
             win.ShowDialog();
         }
 
+        private void OnOpenFirmwareUpdateClick(object sender, RoutedEventArgs e)
+        {
+            var app = Application.Current as App;
+            if (app != null) app.ShowFirmwareUpdateDialog();
+        }
+
         private void OnOpenTriggerStudioClick(object sender, RoutedEventArgs e)
         {
             var win = new TriggerEffectStudioWindow(settings, sessionManager, monitorService);

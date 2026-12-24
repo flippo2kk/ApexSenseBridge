@@ -1237,6 +1237,14 @@
                                                     <TextBlock Text="{DynamicResource Loc_BtnTestController}"/>
                                                 </StackPanel>
                                             </Button>
+                                            <Button x:Name="BtnOpenFirmwareUpdate" Style="{StaticResource BtnSecondary}" Margin="0,0,8,8"
+                                                    ToolTip="{DynamicResource Loc_FirmwareUpdateHint}" Click="OnOpenFirmwareUpdateClick">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="M 12,3 L 12,15 M 7,10 L 12,15 L 17,10 M 4,19 L 20,19" Style="{StaticResource IconPath}"
+                                                          Stroke="White" Width="14" Height="14" Margin="0,0,8,0"/>
+                                                    <TextBlock Text="{DynamicResource Loc_BtnFirmwareUpdate}"/>
+                                                </StackPanel>
+                                            </Button>
                                             <Button x:Name="BtnOpenTriggerStudio" Style="{StaticResource BtnSecondary}" Margin="0,0,8,8"
                                                     ToolTip="{DynamicResource Loc_NavTriggerStudioSubtitle}" Click="OnOpenTriggerStudioClick">
                                                 <StackPanel Orientation="Horizontal">

@@ -608,6 +608,80 @@ int commandIdentify(int argc, char** argv) {
     return 0;
 }
 
+int commandFirmwareInfo(int argc, char** argv) {
+    bool json = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--json") json = true;
+    }
+
+    std::string error;
+    auto device = openSelected(argc, argv, error);
+    if (!device) {
+        if (json) {
+            std::cout << "{\"ok\":false,\"error\":\"device_unavailable\"}\n";
+        } else {
+            std::cerr << "Firmware information failed: " << error << '\n';
+        }
+        return 3;
+    }
+
+    const auto& identity = device->identity();
+    if (!identity->isApex6()) {
+        if (json) {
+            std::cout << "{\"ok\":false,\"error\":\"unsupported_model\"}\n";
+        } else {
+            std::cerr << "Firmware information is currently available for APEX 6 Pro only.\n";
+        }
+        return 4;
+    }
+
+    const auto firmware = identity->apex6Firmware();
+    const auto hex16 = [](std::uint16_t value) {
+        std::ostringstream text;
+        text << std::hex << std::uppercase << std::setw(4) << std::setfill('0') << value;
+        return text.str();
+    };
+    // Flydigi's firmware versions are four hexadecimal nibbles separated by
+    // dots: 0x9086 is displayed as 9.0.8.6 (the main chip version shown by
+    // Space Station and expected by its /pc/Update/firmware check).
+    const auto dotted = [](std::uint16_t value) {
+        std::ostringstream text;
+        for (int shift = 12; shift >= 0; shift -= 4) {
+            if (shift != 12) text << '.';
+            text << ((value >> shift) & 0xFU);
+        }
+        return text.str();
+    };
+    if (json) {
+        std::cout << "{\"ok\":true,\"model\":\"apex6\""
+                  << ",\"deviceType\":" << static_cast<unsigned int>(identity->deviceType())
+                  << ",\"features\":" << static_cast<unsigned int>(identity->features())
+                  << ",\"connection\":\"" << (identity->isWired() ? "wired" : "dongle") << "\""
+                  << ",\"batteryPercent\":" << static_cast<unsigned int>(identity->batteryPercent())
+                  << ",\"firmware\":{"
+                  << "\"main\":" << firmware.main << ",\"mainHex\":\"" << hex16(firmware.main) << "\""
+                  << ",\"mainVersion\":\"" << dotted(firmware.main) << "\""
+                  << ",\"ledVersion\":\"" << dotted(firmware.screen) << "\""
+                  << ",\"receiver\":" << firmware.receiver << ",\"receiverHex\":\"" << hex16(firmware.receiver) << "\""
+                  << ",\"si\":" << firmware.si << ",\"siHex\":\"" << hex16(firmware.si) << "\""
+                  << ",\"trigger\":" << firmware.trigger << ",\"triggerHex\":\"" << hex16(firmware.trigger) << "\""
+                  << ",\"screen\":" << firmware.screen << ",\"screenHex\":\"" << hex16(firmware.screen) << "\""
+                  << ",\"adc\":" << firmware.adc << ",\"adcHex\":\"" << hex16(firmware.adc) << "\""
+                  << ",\"sstar\":" << firmware.sstar << ",\"sstarHex\":\"" << hex16(firmware.sstar) << "\""
+                  << "}}\n";
+    } else {
+        std::cout << "Firmware main=" << dotted(firmware.main) << " (0x" << hex16(firmware.main) << ")"
+                  << " led=" << dotted(firmware.screen)
+                  << " receiver=0x" << hex16(firmware.receiver)
+                  << " si=0x" << hex16(firmware.si)
+                  << " trigger=0x" << hex16(firmware.trigger)
+                  << " screen=0x" << hex16(firmware.screen)
+                  << " adc=0x" << hex16(firmware.adc)
+                  << " sstar=0x" << hex16(firmware.sstar) << '\n';
+    }
+    return 0;
+}
+
 namespace {
 
 // XInput motor state is separate from the vendor haptic stream. A launcher
