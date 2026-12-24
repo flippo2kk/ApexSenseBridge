@@ -139,14 +139,16 @@ int main() {
         mapper.apply(state, true); // returning to centre lifts the active contacts
         assert(!state.touch1Active && !state.touch2Active);
 
-        // Both sticks simultaneously give two independent contacts.
-        state = sticks(255, 128, 0, 128);
+        // Both sticks spread outward simultaneously give two independent
+        // contacts: left stick left -> touch 1 to the left edge, right stick
+        // right -> touch 2 to the right edge.
+        state = sticks(0, 128, 255, 128);
         assert(mapper.apply(state, true));
         assert(state.touch1Active && state.touch1X == 960 && state.touch1Y == 540);
         assert(state.touch2Active && state.touch2X == 960 && state.touch2Y == 540);
         assert(mapper.apply(state, true));
-        assert(state.touch1Active && state.touch1X == 1840 && state.touch1Y == 540);
-        assert(state.touch2Active && state.touch2X == 80 && state.touch2Y == 540);
+        assert(state.touch1Active && state.touch1X == 80 && state.touch1Y == 540);
+        assert(state.touch2Active && state.touch2X == 1840 && state.touch2Y == 540);
         assert(mapper.stats().touch1Activations == 2);
         assert(mapper.stats().touch2Activations == 2);
 
@@ -210,47 +212,103 @@ int main() {
         assert(mapper.stats().touch1Activations == 2);
     }
 
-    // Two-finger GTA 6 map pinch: both sticks spread outward -> two contacts
-    // move outward; pulling either stick back lifts only that finger; pushing
-    // it outward again without centering does nothing; after centering a fresh
-    // touch works while the other finger may stay down.
+    // Two-finger GTA 6 map pinch-out (zoom in): both sticks spread outward
+    // (left stick left, right stick right) -> two contacts start at the centre
+    // and move outward; pulling either stick back lifts only that finger;
+    // pushing it outward again without centering does nothing; after centering
+    // a fresh touch works while the other finger may stay down.
     {
         TouchpadStickMapper mapper(TouchpadStickMode::Center);
         auto state = sticks(128, 128, 128, 128);
         assert(!mapper.apply(state, true));
-        state = sticks(255, 128, 0, 128); // both outward from centre
+        state = sticks(0, 128, 255, 128); // both spread outward from centre
         assert(mapper.apply(state, true));
         assert(state.touch1Active && state.touch1X == 960 && state.touch1Y == 540);
         assert(state.touch2Active && state.touch2X == 960 && state.touch2Y == 540);
-        state = sticks(255, 128, 0, 128);
+        state = sticks(0, 128, 255, 128);
         assert(mapper.apply(state, true));
-        assert(state.touch1Active && state.touch1X == 1840);
-        assert(state.touch2Active && state.touch2X == 80);
+        assert(state.touch1Active && state.touch1X == 80);
+        assert(state.touch2Active && state.touch2X == 1840);
         // Right stick starts returning: right finger lifted; left still down.
-        state = sticks(255, 128, 128 + 60, 128); // right magnitude ~0.47 (peak 1.0)
+        state = sticks(0, 128, 128 + 60, 128); // right magnitude ~0.47 (peak 1.0)
         mapper.apply(state, true);
-        assert(state.touch1Active && state.touch1X == 1840);
+        assert(state.touch1Active && state.touch1X == 80);
         assert(!state.touch2Active);
         // Right pushed outward again without centering: no new finger.
-        state = sticks(255, 128, 0, 128);
+        state = sticks(0, 128, 255, 128);
         mapper.apply(state, true);
-        assert(state.touch1Active && state.touch1X == 1840);
+        assert(state.touch1Active && state.touch1X == 80);
         assert(!state.touch2Active);
         assert(mapper.stats().touch2Activations == 1);
         // Right returns to centre; left remains active.
-        state = sticks(255, 128, 128, 128);
+        state = sticks(0, 128, 128, 128);
         assert(mapper.apply(state, true));
-        assert(state.touch1Active && !state.touch2Active);
-        state = sticks(255, 128, 0, 128);
+        assert(state.touch1Active && state.touch1X == 80 && !state.touch2Active);
+        state = sticks(0, 128, 255, 128);
         assert(mapper.apply(state, true));
         assert(state.touch1Active && state.touch2Active && state.touch2X == 960);
         assert(mapper.stats().touch2Activations == 2);
         // Now left returns first: only the left finger lifts.
-        state = sticks(128 + 60, 128, 0, 128);
+        state = sticks(128 + 60, 128, 255, 128);
         mapper.apply(state, true);
         assert(!state.touch1Active);
-        assert(state.touch2Active && state.touch2X == 80);
+        assert(state.touch2Active && state.touch2X == 1840);
         assert(mapper.stats().touch1Activations == 1);
+    }
+
+    // Inward pinch (zoom out): both sticks are pushed toward each other (left
+    // stick right, right stick left). The two contacts start at the outer edges
+    // of the pad and converge to the centre as the sticks converge; returning
+    // the sticks toward neutral lifts both and requires them to be centred
+    // before another touch can start.
+    {
+        TouchpadStickMapper mapper(TouchpadStickMode::Center);
+        auto state = sticks(128 + 30, 128, 128 - 30, 128); // both inward ~0.236
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 80 && state.touch1Y == 540);
+        assert(state.touch2Active && state.touch2X == 1840 && state.touch2Y == 540);
+        assert(mapper.stats().touch1Activations == 1);
+        assert(mapper.stats().touch2Activations == 1);
+
+        // Pushing both sticks further toward each other moves the contacts
+        // inward from the edges toward the centre, symmetrically.
+        state = sticks(128 + 70, 128, 128 - 70, 128); // ~0.55 inward
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch2Active);
+        const auto inwardLeftX = state.touch1X;
+        const auto inwardRightX = state.touch2X;
+        assert(inwardLeftX > 80 && inwardLeftX < 960);
+        assert(inwardRightX > 960 && inwardRightX < 1840);
+        assert(inwardLeftX + inwardRightX >= 1919 && inwardLeftX + inwardRightX <= 1921);
+        assert(state.touch1Y == 540 && state.touch2Y == 540);
+
+        // Full inward deflection: both fingers meet at the centre.
+        state = sticks(255, 128, 0, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch2Active);
+        assert(state.touch1X == 960 && state.touch1Y == 540);
+        assert(state.touch2X == 960 && state.touch2Y == 540);
+        assert(mapper.stats().touch1Activations == 1);
+        assert(mapper.stats().touch2Activations == 1);
+
+        // Starting to move back toward neutral lifts both contacts; pushing
+        // inward again without centring does nothing, and returning to centre
+        // re-arms a fresh pinch that again starts at the outer edges.
+        state = sticks(128 + 70, 128, 128 - 70, 128);
+        mapper.apply(state, true);
+        assert(!state.touch1Active && !state.touch2Active);
+        state = sticks(128 + 30, 128, 128 - 30, 128);
+        assert(!mapper.apply(state, true));
+        assert(!state.touch1Active && !state.touch2Active);
+        state = sticks(128, 128, 128, 128);
+        mapper.apply(state, true);
+        assert(!state.touch1Active && !state.touch2Active);
+        state = sticks(128 + 30, 128, 128 - 30, 128);
+        assert(mapper.apply(state, true));
+        assert(state.touch1Active && state.touch1X == 80);
+        assert(state.touch2Active && state.touch2X == 1840);
+        assert(mapper.stats().touch1Activations == 2);
+        assert(mapper.stats().touch2Activations == 2);
     }
 
     // Hold vs Toggle activation. Toggle arms the touchpad with a fresh press of

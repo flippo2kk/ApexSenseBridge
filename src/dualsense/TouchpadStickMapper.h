@@ -88,17 +88,25 @@ struct TouchpadStickStats {
 // TURBO). A touch is only emitted while its stick leaves the deadzone, so
 // holding an expansion button alone never taps the touchpad.
 //
-// Outward-only touch strokes (GTA 6 map pinch-to-zoom):
-// A contact starts when its stick leaves the centre (>= kEngageDeadzone) and
-// travels outward with the stick. As soon as the stick starts returning toward
-// the centre (its magnitude drops by kInwardReleaseDelta from the peak reached
-// during this stroke), that contact is treated as a lifted finger immediately:
-// it is emitted as inactive and the inward stick motion does NOT drag the
-// touch point back toward the middle. The same stick is then "disarmed" until
-// it returns to the centre (<= kRecenterDeadzone); only after that can a new
-// outward movement start another touch. Both sticks are independent, so two
-// fingers can be placed by pushing both sticks out from the centre and lifted
-// by pulling them back, allowing pinch/spread gestures on the game map.
+// Two-finger map pinch gestures (GTA 6):
+// - Spread / zoom in (outward strokes): a contact starts at its anchor when
+//   its stick leaves the centre (>= kEngageDeadzone) and travels outward with
+//   the stick. As soon as the stick starts returning toward the centre (its
+//   magnitude drops by kInwardReleaseDelta from the peak reached during this
+//   stroke), that contact is treated as a lifted finger immediately: it is
+//   emitted as inactive and the inward stick motion does NOT drag the touch
+//   point back toward the middle. The same stick is then "disarmed" until it
+//   returns to the centre (<= kRecenterDeadzone); only after that can a new
+//   outward movement start another touch. Both sticks are independent.
+// - Pinch / zoom out from neutral: when BOTH sticks point toward each other
+//   (left stick deflected right, right stick deflected left, both past the
+//   engage deadzone), the two contacts start at the outer edges of the pad
+//   (kLeftEdgeX / kRightEdgeX) and travel toward the centre as the sticks
+//   converge. At full inward deflection both contacts meet at the centre.
+//   Moving the sticks back toward neutral lifts both contacts and, like the
+//   outward strokes, requires the sticks to return to the centre before the
+//   next touch can start. Only Center mode uses this paired mapping; Split
+//   keeps its half-pad anchors.
 // Pressing a stick (L3/R3) while the modifier is held also presses the
 // Virtual DualSense touchpad (kTouchpadClick). L3 anchors/touches the left
 // contact at its centre; R3 does the same for the right contact. Both can be
@@ -119,6 +127,13 @@ public:
     // this stroke means the stick has begun returning toward the centre. Small
     // sensor jitter below this threshold keeps the finger down.
     static constexpr double kInwardReleaseDelta = 0.03;
+    // Inward pinch (left stick pointing right, right stick pointing left): the
+    // minimum horizontal component for both sticks to count as moving toward
+    // each other, and the outer edge anchors from which the contacts converge.
+    static constexpr double kPinchInAxisMin = 0.10;
+    // Outer edge anchors for the inward pinch (centre +/- centre travel: 80/1840).
+    static constexpr std::uint16_t kLeftEdgeX = 80;
+    static constexpr std::uint16_t kRightEdgeX = 1840;
     static constexpr std::uint16_t kTouchpadWidth = 1920;
     static constexpr std::uint16_t kTouchpadHeight = 943;
     static constexpr std::uint16_t kCenterX = 960;
@@ -174,6 +189,8 @@ private:
     static StickVector readStick(std::uint8_t x, std::uint8_t y) noexcept;
     static std::uint16_t travelCoordinate(std::uint16_t anchor,
                                           double travel, double unit) noexcept;
+    static std::uint16_t pinchInCoordinate(bool leftTouch,
+                                           double inwardX) noexcept;
     bool updateTouch(TouchState& touch, const StickVector& stick, bool clickHeld,
                      std::uint16_t anchorX, std::uint16_t anchorY,
                      std::uint16_t travelX, std::uint16_t travelY,
@@ -191,6 +208,7 @@ private:
     bool modifierHeld_ = false;
     bool modifierPressedPrev_ = false;
     bool toggleArmed_ = false;
+    bool pinchInPair_ = false;
     bool applying_ = false;
     bool clickHeldPrev_ = false;
     TouchpadStickStats stats_{};

@@ -369,19 +369,29 @@ one-frame pulse: press it and immediately move a stick; the press is latched for
 - **Hold a selected expansion button and move a stick.** The raw APEX 5 and APEX 6 operator
   reports carry **LM, RM, M1–M4, FN** (quick profile switch) and **TURBO**, which
   the ordinary mapped HID collection does not expose separately.
-- **Outward-only strokes for pinch-to-zoom (GTA 6 map).** A contact starts at its
-  anchor when its stick leaves the deadzone and follows the stick outward. As
-  soon as the stick begins returning toward the centre — its magnitude drops by
-  3% of full travel from the peak reached during this stroke — that finger is
-  treated as lifted immediately: the inward motion does **not** drag the contact
-  back across the pad. The stick is then disarmed until it returns to the centre
-  (≤10%); pushing it outward again without centring does nothing, and a new
-  outward stroke can start a fresh touch only after the stick has been centred.
-  The two sticks are independent, so GTA 6's map gesture works with two fingers:
-  push both sticks out from the centre to spread the two touches, pull them back
-  toward the centre to lift the fingers, centre them, then push out again for a
-  new pinch. Small sensor jitter below 3% does not lift the finger. Holding a
-  button alone does not touch the pad.
+- **Two-finger pinch on the GTA 6 map (zoom in and zoom out).**
+  *Outward strokes / zoom in:* a contact starts at its anchor when its stick
+  leaves the deadzone and follows the stick outward. As soon as the stick begins
+  returning toward the centre — its magnitude drops by 3% of full travel from the
+  peak reached during this stroke — that finger is treated as lifted immediately:
+  the inward motion does **not** drag the contact back across the pad. The stick
+  is then disarmed until it returns to the centre (≤10%); pushing it outward
+  again without centring does nothing, and a new outward stroke can start a fresh
+  touch only after the stick has been centred. The two sticks are independent, so
+  pushing both sticks out from the centre (left stick left, right stick right)
+  spreads the two touches from the centre to the edges. Small sensor jitter below
+  3% does not lift the finger. Holding a button alone does not touch the pad.
+  *Inward pinch / zoom out:* when **both sticks are pushed toward each other**
+  — left stick deflected right, right stick deflected left (both beyond the 18%
+  engage deadzone) — the two contacts start at the **outer edges** of the pad
+  (X = 80 for touch 1, X = 1840 for touch 2) and travel symmetrically **toward
+  the centre** as the sticks converge; at full inward deflection both fingers
+  meet at the centre (X = 960). Moving the sticks back toward neutral lifts both
+  contacts and, like an outward stroke, requires the sticks to return to the
+  centre before the next touch can start. The paired inward mapping is used in
+  **По центру** mode (default); a single stick pointing inward alone still acts
+  as the ordinary centre-anchored contact, so other single-stick uses are
+  unchanged. **По сторонам** keeps its half-pad anchors.
 - **Choose one or several activation buttons.** **Параметры → Отдача геймпада →
   Тачпад стиками (APEX 5 / 6)** has toggle chips for **LM, RM, M1–M4, FN, TURBO**
   (all selected by default); at least one stays selected while the mode is not
@@ -1417,17 +1427,28 @@ operator-отчёте. **У APEX 4 такого потока нет:** блок 
 кадром: зажми его и сразу двигай стик; импульс удерживается 1,5 с и продлевается,
 пока стик отклонён.
 
-- **Касание только наружу — щипок/зум двумя пальцами (карта GTA 6).** Касание
-  начинается в якоре, когда стик выходит из мёртвой зоны, и следует за стиком
-  наружу. Как только стик **начинает возвращаться к центру** (амплитуда упала на
-  3% полного хода от максимума этого движения), «палец» считается поднятым
-  немедленно: движение внутрь **не** тянет точку касания обратно по панели. Стик
-  при этом «разоружается», пока не вернётся к середине (≤10%): толкать его наружу
-  без возврата в центр бесполезно, новое касание возможно только после возврата
-  стика к середине. Стики независимы: выведи оба стика из центра — два пальца
-  разъезжаются (зум/щипок); потяни их к центру — пальцы поднимаются; верни стики
-  в середину и снова выведи наружу — новый щипок. Мелкий джиттер меньше 3% палец
-  не поднимает. Удержание кнопки без движения стика касания не даёт.
+- **Щипок двумя пальцами на карте GTA 6 (приближение и отдаление).**
+  *Движение наружу / приближение:* касание начинается в якоре, когда стик
+  выходит из мёртвой зоны, и следует за стиком наружу. Как только стик
+  **начинает возвращаться к центру** (амплитуда упала на 3% полного хода от
+  максимума этого движения), «палец» считается поднятым немедленно: движение
+  внутрь **не** тянет точку касания обратно по панели. Стик «разоружается», пока
+  не вернётся к середине (≤10%): толкать его наружу без возврата в центр
+  бесполезно, новое касание возможно только после возврата стика к середине.
+  Стики независимы: выведи оба из центра (левый стик влево, правый вправо) —
+  два пальца разъезжаются от центра к краям. Мелкий джиттер меньше 3% палец не
+  поднимает. Удержание кнопки без движения стика касания не даёт.
+  *Движение навстречу / отдаление:* когда **оба стика движутся к друг к другу**
+  — левый стик отклонён вправо, правый влево (оба дальше мёртвой зоны 18%) —
+  два касания начинаются с **внешних краёв** тачпада (X = 80 для касания 1,
+  X = 1840 для касания 2) и симметрично **идут к центру**, пока стики сходятся;
+  при полном сведении стиков оба «пальца» встречаются в центре (X = 960). Если
+  потянуть стики обратно к нейтрали, оба касания снимаются и, как для движения
+  наружу, требуется вернуть стики к середине перед следующим касанием. Парное
+  движение навстречу работает в режиме **«По центру»** (по умолчанию); один
+  стик, направленный внутрь, по-прежнему ведёт обычное касание из центра, так
+  что одиночное использование не меняется. **«По сторонам»** сохраняет якоря
+  половин.
 - **Кнопки активации:** in the same settings card, choose **one or several**
   buttons from **LM, RM, M1, M2, M3, M4, FN, TURBO** with the toggle chips.
   All eight are selected by default; at least one stays selected while the

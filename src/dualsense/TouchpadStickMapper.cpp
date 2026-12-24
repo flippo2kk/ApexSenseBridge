@@ -188,6 +188,7 @@ void TouchpadStickMapper::setActivation(TouchpadStickActivation activation) noex
 void TouchpadStickMapper::reset() noexcept {
     leftTouch_ = TouchState{};
     rightTouch_ = TouchState{};
+    pinchInPair_ = false;
     modifierHeld_ = false;
     modifierPressedPrev_ = false;
     toggleArmed_ = false;
@@ -214,6 +215,24 @@ std::uint16_t TouchpadStickMapper::travelCoordinate(
         std::lround(static_cast<double>(anchor) + travel * unit));
     return static_cast<std::uint16_t>(
         std::clamp(value, 0L, static_cast<long>(kTouchpadWidth - 1)));
+}
+
+
+std::uint16_t TouchpadStickMapper::pinchInCoordinate(bool leftTouch,
+                                                     double inwardX) noexcept {
+    // The first report of a pinch is anchored exactly at the outer edge; from
+    // the following report the contact travels toward the centre as the inward
+    // horizontal deflection grows (0 at kPinchInAxisMin, 1 at full deflection).
+    const double progress = std::clamp(
+        (inwardX - kPinchInAxisMin) / (1.0 - kPinchInAxisMin), 0.0, 1.0);
+    if (leftTouch) {
+        return static_cast<std::uint16_t>(std::lround(
+            static_cast<double>(kLeftEdgeX) +
+            static_cast<double>(kCenterX - kLeftEdgeX) * progress));
+    }
+    return static_cast<std::uint16_t>(std::lround(
+        static_cast<double>(kRightEdgeX) -
+        static_cast<double>(kRightEdgeX - kCenterX) * progress));
 }
 
 bool TouchpadStickMapper::updateTouch(TouchState& touch,
@@ -337,6 +356,7 @@ bool TouchpadStickMapper::writeState(DualSenseInputState& state,
 bool TouchpadStickMapper::clearTouches(DualSenseInputState& state) noexcept {
     leftTouch_ = TouchState{};
     rightTouch_ = TouchState{};
+    pinchInPair_ = false;
     if (!applying_) return false;
     const bool changed = state.touch1Active || state.touch2Active;
     state.touch1Active = false;
@@ -397,6 +417,102 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
         // Center: both sticks are independent touch points anchored at the
         // centre and can be used simultaneously. Left stick owns touch 1 and
         // right stick owns touch 2, each over the whole pad.
+        //
+        // Inward pinch (zoom out): when both sticks are pushed toward each
+        // other (left stick right, right stick left), the two contacts start
+        // at the outer edges and converge to the centre as the sticks converge.
+        const bool bothInward =
+            left.magnitude >= kEngageDeadzone && right.magnitude >= kEngageDeadzone &&
+            left.x >= kPinchInAxisMin && right.x <= -kPinchInAxisMin;
+        if (pinchInPair_ || bothInward) {
+            if (!pinchInPair_) {
+                // A stick that was returning from an earlier stroke must be
+                // centred again before it can join a new touch; clear its
+                // recenter gate only once it has actually reached the centre.
+                if (leftTouch_.recenterRequired && left.magnitude <= kRecenterDeadzone) {
+                    leftTouch_.recenterRequired = false;
+                }
+                if (rightTouch_.recenterRequired && right.magnitude <= kRecenterDeadzone) {
+                    rightTouch_.recenterRequired = false;
+                }
+                if (!leftTouch_.recenterRequired && !rightTouch_.recenterRequired) {
+                    // Start (or restart) the paired pinch with both fingers at
+                    // the outer edges. A single-stick contact that happened to
+                    // be active before the second stick joined is replaced by
+                    // the two-finger pinch.
+                    leftTouch_ = TouchState{};
+                    rightTouch_ = TouchState{};
+                    leftTouch_.active = true;
+                    leftTouch_.justActivated = true;
+                    leftTouch_.x = kLeftEdgeX;
+                    leftTouch_.y = kCenterY;
+                    leftTouch_.peakMagnitude = left.magnitude;
+                    rightTouch_.active = true;
+                    rightTouch_.justActivated = true;
+                    rightTouch_.x = kRightEdgeX;
+                    rightTouch_.y = kCenterY;
+                    rightTouch_.peakMagnitude = right.magnitude;
+                    pinchInPair_ = true;
+                    ++stats_.touch1Activations;
+                    ++stats_.touch2Activations;
+                    ++stats_.activeReports;
+                    const bool changed = writeState(
+                        state, true, kLeftEdgeX, kCenterY, true, kRightEdgeX, kCenterY);
+                    return changed || state.buttons != buttonsBefore;
+                }
+                // Still waiting for a returning stick to re-centre: fall
+                // through to the normal per-stick update, whose recenter gates
+                // keep the contacts inactive.
+            } else {
+                const bool leftReturning =
+                    leftTouch_.peakMagnitude > 0.0 &&
+                    left.magnitude <= leftTouch_.peakMagnitude - kInwardReleaseDelta;
+                const bool rightReturning =
+                    rightTouch_.peakMagnitude > 0.0 &&
+                    right.magnitude <= rightTouch_.peakMagnitude - kInwardReleaseDelta;
+                const bool leftStillPinching =
+                    left.magnitude >= kReleaseDeadzone &&
+                    left.x >= kPinchInAxisMin && !leftReturning;
+                const bool rightStillPinching =
+                    right.magnitude >= kReleaseDeadzone &&
+                    right.x <= -kPinchInAxisMin && !rightReturning;
+                if (!leftStillPinching || !rightStillPinching) {
+                    // A pinch needs both fingers: the moment either stick
+                    // starts returning toward neutral, stops pointing at the
+                    // other stick, or is released, lift both contacts. Each
+                    // stick that is not centred must then return to the centre
+                    // before another stroke (outward or inward) can start.
+                    const bool leftNeedsRecenter = left.magnitude > kRecenterDeadzone;
+                    const bool rightNeedsRecenter = right.magnitude > kRecenterDeadzone;
+                    leftTouch_ = TouchState{};
+                    rightTouch_ = TouchState{};
+                    leftTouch_.recenterRequired = leftNeedsRecenter;
+                    rightTouch_.recenterRequired = rightNeedsRecenter;
+                    pinchInPair_ = false;
+                    const bool changed = writeState(state, false, 0, 0, false, 0, 0);
+                    return changed || state.buttons != buttonsBefore;
+                }
+                if (left.magnitude > leftTouch_.peakMagnitude) {
+                    leftTouch_.peakMagnitude = left.magnitude;
+                }
+                if (right.magnitude > rightTouch_.peakMagnitude) {
+                    rightTouch_.peakMagnitude = right.magnitude;
+                }
+                leftTouch_.justActivated = false;
+                rightTouch_.justActivated = false;
+                leftTouch_.active = true;
+                rightTouch_.active = true;
+                leftTouch_.x = pinchInCoordinate(true, left.x);
+                leftTouch_.y = kCenterY;
+                rightTouch_.x = pinchInCoordinate(false, -right.x);
+                rightTouch_.y = kCenterY;
+                ++stats_.activeReports;
+                const bool changed = writeState(
+                    state, true, leftTouch_.x, leftTouch_.y,
+                    true, rightTouch_.x, rightTouch_.y);
+                return changed || state.buttons != buttonsBefore;
+            }
+        }
         const bool wasLeftActive = leftTouch_.active;
         const bool wasRightActive = rightTouch_.active;
         bool leftActivation = false;
