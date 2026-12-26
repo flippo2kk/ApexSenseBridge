@@ -45,14 +45,6 @@ inline constexpr unsigned kApex6GripNoDuckPermille = 1000;
     return (std::max)(magnitude, limited);
 }
 
-[[nodiscard]] inline std::int8_t scaleApex6ActuatorStrength(
-    std::int8_t sample, unsigned percent, int ceiling) noexcept {
-    if (percent <= 100) return scaleEffectStrength(sample, percent);
-    const int magnitude = sample < 0 ? -static_cast<int>(sample) : sample;
-    const int boosted = boostApex6Magnitude(magnitude, percent, ceiling);
-    return static_cast<std::int8_t>(sample < 0 ? -boosted : boosted);
-}
-
 [[nodiscard]] constexpr std::int8_t limitApex6TriggerSample(
     std::int8_t sample, unsigned ceilingPercent) noexcept {
     const auto percent = std::clamp(ceilingPercent, kApex6TriggerCeilingMinimumPercent, 100U);

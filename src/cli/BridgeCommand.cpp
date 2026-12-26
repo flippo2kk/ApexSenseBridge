@@ -245,9 +245,9 @@ int commandBridgeTriggers(int argc, char** argv) {
         filtered.reserve(customTriggerProfiles.size());
         for (auto& profile : customTriggerProfiles) {
             const auto profileGame = normalizeGame(profile.game);
-            // Baseline trigger behaviour is the game's own effect. Profiles
-            // tagged with a game only apply to that game's bridge session.
-            if (activeGame.empty() ? profileGame.empty() : profileGame == activeGame) {
+            // Global profiles are still gated by the full 11-byte command.
+            if (profile.globalEffect ||
+                (activeGame.empty() ? profileGame.empty() : profileGame == activeGame)) {
                 filtered.push_back(std::move(profile));
             }
         }

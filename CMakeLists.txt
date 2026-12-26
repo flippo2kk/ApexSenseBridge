@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ApexSenseBridge VERSION 1.2.6 LANGUAGES CXX)
+project(ApexSenseBridge VERSION 1.2.7 LANGUAGES CXX)
 set(ASB_RELEASE_LABEL "${PROJECT_VERSION}")
 add_compile_definitions(ASB_RELEASE_LABEL="${ASB_RELEASE_LABEL}")
 
@@ -136,6 +136,9 @@ if(WIN32)
         src/tools/Apex45TriggerCapture.cpp src/cli/JsonSupport.cpp)
     target_link_libraries(Apex45TriggerCapture PRIVATE asb_core)
 
+    add_executable(Apex6GradientPreview EXCLUDE_FROM_ALL src/tools/Apex6GradientPreview.cpp)
+    target_link_libraries(Apex6GradientPreview PRIVATE asb_core)
+
     add_executable(Apex5IsolationProbe EXCLUDE_FROM_ALL
         src/tools/Apex5IsolationProbe.cpp
         src/tools/Apex5IsolationProbe.rc
@@ -226,6 +229,10 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeApex6LightingTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME apex6_lighting COMMAND ApexSenseBridgeApex6LightingTests)
+
+    add_executable(Apex6LightbarCycleTests tests/test_apex6_lightbar_cycle.cpp)
+    target_link_libraries(Apex6LightbarCycleTests PRIVATE asb_core)
+    add_test(NAME apex6_lightbar_cycle COMMAND Apex6LightbarCycleTests)
 
     add_executable(ApexSenseBridgeChargingDockTests
         tests/test_charging_dock.cpp

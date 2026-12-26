@@ -59,14 +59,15 @@ namespace ApexSenseBridgeTray.Services
 
         public bool RetryLastStart(TraySettings settings, out string error)
         {
-            string game, profile;
+            string game, profile, triggerProcess;
             int slot;
             lock (syncLock)
             {
                 game = activeGameTitle; profile = activeProfileName; slot = activeApexSlot;
+                triggerProcess = activeTriggerProcess;
             }
             if (game == null || profile == null) { error = "Loc_RecoveryBusy"; return false; }
-            return StartSession(game, profile, settings, slot, out error);
+            return StartSession(game, profile, settings, slot, out error, out _, triggerProcess);
         }
 
         private const string EngineSessionMutexName =
@@ -74,6 +75,7 @@ namespace ApexSenseBridgeTray.Services
         private readonly object syncLock = new object();
         private BridgeSession activeSession;
         private string activeGameTitle;
+        private string activeTriggerProcess;
         private string activeProfile;
         private bool isStarting;
         private bool isStopping;
@@ -88,6 +90,7 @@ namespace ApexSenseBridgeTray.Services
         private readonly Timer healthTimer;
         private int checkingHealth;
         private Func<string> runningGameTitleProvider;
+        private Func<string> manualGameTitleProvider;
         private TraySettings liveTuningSettings;
         private string lastLiveTuningGameKey;
         private long nextRunningGameTuningPollTicks;
@@ -105,18 +108,19 @@ namespace ApexSenseBridgeTray.Services
 
         public bool ResumeSession(TraySettings settings, out string error)
         {
-            string game, profile;
+            string game, profile, triggerProcess;
             int slot;
             lock (syncLock)
             {
                 if (activeSession != null || isStarting || isStopping || !recovery.Begin())
                 { error = "Loc_RecoveryBusy"; return false; }
                 game = recovery.Game; profile = recovery.Profile; slot = recovery.ApexSlot;
+                triggerProcess = activeTriggerProcess;
             }
             StateChanged?.Invoke();
             bool success = false;
             int exitCode;
-            try { success = StartSessionCore(game, profile, settings, slot, true, out error, out exitCode); return success; }
+            try { success = StartSessionCore(game, profile, settings, slot, true, out error, out exitCode, triggerProcess); return success; }
             finally { lock (syncLock) { if (recovery.Resuming) recovery.Complete(success); } StateChanged?.Invoke(); }
         }
 
@@ -141,9 +145,10 @@ namespace ApexSenseBridgeTray.Services
         // Manual-bridge sessions use a generic session title. Resolve the game
         // that actually owns the screen so per-game tuning follows it live,
         // just like the lightbar's per-game RGB policy does.
-        internal void SetRunningGameTitleProvider(Func<string> provider)
+        internal void SetRunningGameTitleProvider(Func<string> provider, Func<string> manualTitle = null)
         {
             runningGameTitleProvider = provider;
+            manualGameTitleProvider = manualTitle;
         }
 
         internal static bool IsWaitingForController(string phase, bool controllerLost)
@@ -462,13 +467,13 @@ namespace ApexSenseBridgeTray.Services
         }
 
         public bool StartSession(string gameTitle, string profileName, TraySettings settings,
-                                 int apexProfileSlot, out string error, out int exitCode)
+                                 int apexProfileSlot, out string error, out int exitCode, string triggerProcess = null)
         {
-            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, out error, out exitCode);
+            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, out error, out exitCode, triggerProcess);
         }
 
         private bool StartSessionCore(string gameTitle, string profileName, TraySettings settings,
-                                 int apexProfileSlot, bool resuming, out string error, out int exitCode)
+                                 int apexProfileSlot, bool resuming, out string error, out int exitCode, string triggerProcess)
         {
             error = null;
             exitCode = 0;
@@ -487,6 +492,7 @@ namespace ApexSenseBridgeTray.Services
                 isStarting = true;
                 stopAfterStart = false;
                 activeGameTitle = gameTitle;
+                activeTriggerProcess = triggerProcess;
                 activeProfile = profileName + (apexProfileSlot > 0 ? " / APEX " + apexProfileSlot : "");
                 lastReason = null;
                 failed = false;
@@ -517,7 +523,13 @@ namespace ApexSenseBridgeTray.Services
                 }
 
                 bool dualBridge = settings != null && settings.DualBridgeEnabled;
-                var args = BuildArguments(profileName, settings, apexProfileSlot, gameTitle) +
+                // Apply the running game's limit before the first motor packet
+                // when a manual session starts with the game already open.
+                bool manual = manualGameTitleProvider != null &&
+                    string.Equals(gameTitle, manualGameTitleProvider(), StringComparison.OrdinalIgnoreCase);
+                var tuningTitle = manual ? ResolveLiveTuningGameTitle(gameTitle) : gameTitle;
+                var args = BuildArguments(profileName, settings, apexProfileSlot, tuningTitle) +
+                    TriggerGameArgument(settings, triggerProcess) +
                     DeviceIndexArgumentForSession(settings);
                 RaiseLogMessage(string.Format(
                     dualBridge ? "Starting dual bridge: {0} {1}" : "Starting bridge: {0} {1}",
@@ -623,6 +635,7 @@ namespace ApexSenseBridgeTray.Services
                 activeSession = null;
                 isStopping = true;
                 activeGameTitle = null;
+                activeTriggerProcess = null;
                         activeProfile = null;
                         liveTuningSettings = null;
                         lastLiveTuningGameKey = null;
@@ -713,6 +726,16 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        private static string TriggerGameArgument(TraySettings settings, string detectedProcess)
+        {
+            // Automatic sessions know the actual executable. Manual sessions
+            // use the process selected in the editor.
+            var game = string.IsNullOrWhiteSpace(detectedProcess)
+                ? settings?.TriggerStudioGameProcess : detectedProcess;
+            return string.IsNullOrWhiteSpace(game) ? string.Empty
+                : " --trigger-game \"" + game.Replace("\"", "") + "\"";
+        }
+
         private static string BuildArguments(string profileName, TraySettings settings,
                                              int apexProfileSlot, string gameTitle)
         {
@@ -757,9 +780,6 @@ namespace ApexSenseBridgeTray.Services
                 TraySettings.NormalizeTouchpadStickActivation(settings != null
                     ? settings.TouchpadStickActivation
                     : null) +
-                (settings != null && !string.IsNullOrWhiteSpace(settings.TriggerStudioGameProcess)
-                    ? " --trigger-game \"" + settings.TriggerStudioGameProcess.Replace("\"", "") + "\""
-                    : string.Empty) +
                 (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty) +

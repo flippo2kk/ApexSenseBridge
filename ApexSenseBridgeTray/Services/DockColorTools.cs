@@ -86,7 +86,7 @@ namespace ApexSenseBridgeTray.Services
             return (byte)Math.Max(0, Math.Min(255, (int)Math.Round(srgb * 255.0)));
         }
 
-        private static double SrgbToLinear(double value)
+        internal static double SrgbToLinear(double value)
         {
             if (value <= 0.04045) return value / 12.92;
             return Math.Pow((value + 0.055) / 1.055, 2.4);

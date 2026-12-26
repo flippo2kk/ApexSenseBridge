@@ -1594,7 +1594,7 @@ internal static class TrayLearningTests
             "The English dual-bridge title changed.");
         Assert((string)english["Loc_SectionExperimental"] == "BETA" &&
                (string)english["Loc_BtnTriggerStudioOpen"] == "Trigger Effect Editor" &&
-               (string)english["Loc_TriggerStudioTitle"] == "APEX 6 Pro Trigger Effect Editor",
+               (string)english["Loc_TriggerStudioTitle"] == "Trigger editor",
             "The English settings section or Trigger Effect Editor title changed.");
         Assert(((string)english["Loc_DualBridgeHint"]).Contains("two") &&
                ((string)english["Loc_DualBridgeHint"]).Contains("APEX 5") &&
@@ -1632,7 +1632,7 @@ internal static class TrayLearningTests
             "The Russian dual-bridge title changed.");
         Assert((string)russian["Loc_SectionExperimental"] == "БЕТА" &&
                (string)russian["Loc_BtnTriggerStudioOpen"] == "Редактор эффектов триггера" &&
-               (string)russian["Loc_TriggerStudioTitle"] == "Редактор эффектов триггера APEX 6 Pro" &&
+               (string)russian["Loc_TriggerStudioTitle"] == "Редактор триггеров" &&
                (string)russian["Loc_NavTriggerStudioTitle"] == "Редактор эффектов триггера APEX 6 Pro",
             "The Russian BETA section or Trigger Effect Editor title changed.");
         Assert(((string)russian["Loc_DualBridgeHint"]).Contains("APEX 5") &&
@@ -3231,6 +3231,15 @@ internal static class TrayLearningTests
         settings.ExtendedVibrationAcknowledged = true;
         var a5 = settings.GetControllerCalibration("apex5");
         var a6 = settings.GetControllerCalibration("apex6");
+        a6.TriggerStrengthPercent = 60;
+        settings.SetGameTuning("testgame", "Test Game", new GameTuning { TriggerStrengthPercent = 80 });
+        Assert(settings.BuildLiveTuning("Test Game", "apex6").TriggerStrengthPercent == 80u &&
+            settings.BuildControllerCalibrationArguments(settings.GetGameTuning("testgame")).Contains("apex6:80:") &&
+            settings.BuildLiveTuning("Other", "apex6").TriggerStrengthPercent == 60u,
+            "The game limit must replace the global one only for the selected game.");
+        settings.SetGameTuning("testgame", "Test Game", null);
+        Assert(settings.BuildLiveTuning("Test Game", "apex6").TriggerStrengthPercent == 60u,
+            "Removing an override must restore the global limit.");
         a6.TriggerStrengthPercent = 70;
         a6.VibrationStrengthPercent = 55;
         a5.TriggerStrengthPercent = 80;

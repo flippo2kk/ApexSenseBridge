@@ -31,6 +31,16 @@ enum class Apex6TriggerDecodeError : std::uint8_t {
 
 inline constexpr std::uint8_t kApex6TriggerMaximumDrive = 127;
 inline constexpr std::uint8_t kApex6TriggerNativeMaximumDrive = 96;
+
+// 0..100 follows the editor. 100..200 opens the remaining motor headroom.
+[[nodiscard]] constexpr int apex6TriggerPeakLimit(unsigned percent) noexcept {
+    constexpr unsigned headroom = kApex6TriggerMaximumDrive - kApex6TriggerNativeMaximumDrive;
+    if (percent >= 200) return kApex6TriggerMaximumDrive;
+    if (percent > 100) return kApex6TriggerNativeMaximumDrive +
+        static_cast<int>((headroom * (percent - 100U) + 50U) / 100U);
+    return static_cast<int>((kApex6TriggerNativeMaximumDrive * percent + 50U) / 100U);
+}
+
 inline constexpr std::uint8_t kApex6TriggerSniperDrive = 96;
 inline constexpr double kApex6TriggerPresetDrivePerGain = 4.0;
 inline constexpr std::size_t kApex6ImpactMaximumSegments = 4;
@@ -165,17 +175,40 @@ struct Apex6CustomEffect {
     double positionPercent = 80.0;
     double drive = 127.0;
     std::uint8_t shape = 0;
+    double endPercent = 100.0;
+
+    bool pressOnly = false;
 
     bool operator==(const Apex6CustomEffect&) const = default;
+};
+
+struct Apex6VibrationRhythm {
+    struct Step {
+        unsigned level;
+        unsigned frequency;
+        bool operator==(const Step&) const = default;
+    };
+    unsigned stepMs = 96;
+    bool loop = true;
+    bool smooth = false;
+    std::vector<Step> steps;
+    bool operator==(const Apex6VibrationRhythm&) const = default;
 };
 
 // One vibration section along the trigger travel (0..100%). A profile may
 // contain several non-overlapping sections with their own strength/frequency.
 struct Apex6VibrationBand {
+    enum class Curve { Flat, Pulse, Resistance, Bow };
     double startPercent = 0.0;
     double endPercent = 100.0;
     double mediumDrive = 0.0;
     double frequency = kApex6TriggerCarrierFrequency;
+    Curve curve = Curve::Flat;
+
+    bool pressOnly = false;
+
+    Apex6VibrationRhythm rhythm;
+    bool normalizedPower = false;
 
     bool operator==(const Apex6VibrationBand&) const = default;
 };
@@ -195,6 +228,9 @@ struct Apex6WeaponPresetSetting {
     // 0 = native train period; 25..200 = period scale for train presets
     // (Short=150 slower, Medium=125, Long/High=100 native).
     std::uint8_t periodPercent = 0;
+    std::uint8_t end = 255;
+
+    bool pressOnly = false;
 
     bool operator==(const Apex6WeaponPresetSetting&) const = default;
 };
@@ -211,6 +247,7 @@ struct Apex6KickdownCustomization {
     // Optional multi-section vibration (Feedback). Empty keeps the legacy
     // single start/click/medium/frequency band above.
     std::vector<Apex6VibrationBand> vibrationBands;
+    Apex6VibrationRhythm vibrationRhythm;
     // True when vibration_segments= was present (even empty): an explicitly
     // empty list means "no band", not the legacy start/click/medium fallback.
     bool vibrationBandsSpecified = false;
@@ -223,6 +260,8 @@ struct Apex6KickdownCustomization {
     // changing the trigger positions or the trigger-strength setting.
     double vibrationBoost = 1.0;
     bool restoreNative = false;
+    // Explicit 0..100% of the continuous drive limit. False keeps legacy gain.
+    bool normalizedPower = false;
 
     bool operator==(const Apex6KickdownCustomization&) const = default;
 };
@@ -238,6 +277,8 @@ struct Apex6TriggerCustomProfile {
     std::string game;
     std::string name;
     Apex6KickdownCustomization customization;
+
+    std::optional<std::array<std::uint8_t, 11>> globalEffect;
 
     bool operator==(const Apex6TriggerCustomProfile&) const = default;
 };
@@ -272,9 +313,16 @@ struct Apex6TriggerRenderState {
     Apex6ImpactShape burstShape{};
     std::uint64_t burstsStarted = 0;
     std::uint32_t trainElapsed = 0;
+    unsigned trainSlot = 0;
+    double burstFrom = 0;
+    double burstTo = 255;
+    std::uint32_t vibrationElapsed = 0;
+    unsigned vibrationSlot = 0;
     std::uint16_t burstElapsed = 0;
     std::uint16_t burstLength = 0;
     std::uint8_t previousPosition = 0;
+    std::uint8_t pressPeak = 0;
+    bool returning = false;
     std::uint8_t burstDrive = 0;
     std::uint32_t customEffectArmed = 0xFFFFFFFFU;
     bool hasPreviousPosition = false;
@@ -297,8 +345,12 @@ struct Apex6TriggerRenderState {
         burstElapsed = kept.burstElapsed;
         burstLength = kept.burstLength;
         burstDrive = kept.burstDrive;
+        burstFrom = kept.burstFrom;
+        burstTo = kept.burstTo;
         burstsStarted = kept.burstsStarted;
         previousPosition = kept.previousPosition;
+        pressPeak = kept.pressPeak;
+        returning = kept.returning;
         hasPreviousPosition = kept.hasPreviousPosition;
         armed = kept.armed;
         customEffectArmed = kept.customEffectArmed;
@@ -315,7 +367,8 @@ struct Apex6TriggerRenderState {
 [[nodiscard]] std::array<std::int8_t, 8> renderApex6TriggerEffect(
     const Apex6TriggerEffect& effect, std::uint8_t position,
     Apex6TriggerRenderState& state,
-    std::optional<std::uint64_t> sampleOffset = std::nullopt) noexcept;
+    std::optional<std::uint64_t> sampleOffset = std::nullopt,
+    int peakLimit = kApex6TriggerMaximumDrive) noexcept;
 
 enum class Apex6TestEffect : std::uint8_t {
     Off,

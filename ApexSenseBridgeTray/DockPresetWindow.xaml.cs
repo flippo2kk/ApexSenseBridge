@@ -25,23 +25,22 @@ namespace ApexSenseBridgeTray
         private const double GridCenterX = 228.0;
         private const double GridTop = 16.0;
 
-        private static readonly int[] RowLengths = { 14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3 };
+        private static readonly int[] RowLengths = DockAnimationImporter.RowLengths;
         private static readonly int[] RowFirstLed = BuildRowFirstLed();
         // Logical grid-step radius for brush/figure thickness 1..5.
         private static readonly double[] BrushRadii = { 0.0, 1.05, 1.55, 2.10, 2.70 };
         private static readonly string[] PaletteColors =
         {
-            "#FFFFFF", "#CFEFFF", "#8FE1FF", "#5AC8FA", "#2F6BFF", "#7C4DFF",
-            "#FF4D8D", "#FF5A5A", "#FF8A3D", "#FFD166", "#B6FF6B", "#4BE38A",
-            "#2ED3C6", "#00E5FF", "#FF3DDC", "#FF9EB8", "#9AA7BD", "#5B6B85",
-            "#3A4660", "#FFE9A8", "#FFB86B", "#E056FD", "#A0FF3D", "#FF0000"
+            "#FFFFFF", "#CFEFFF", "#8FE1FF", "#5AC8FA", "#2F6BFF", "#7C4DFF", "#E056FD", "#FF3DDC",
+            "#FF9EB8", "#FF4D8D", "#FF0000", "#FF5A5A", "#FF8A3D", "#FFB86B", "#FFD166", "#FFE9A8",
+            "#B6FF6B", "#A0FF3D", "#4BE38A", "#2ED3C6", "#00E5FF", "#9AA7BD", "#5B6B85", "#3A4660"
         };
 
         private readonly double[] ledX = new double[LedCount];
         private readonly double[] ledY = new double[LedCount];
         private readonly int[] ledRow = new int[LedCount];
         private readonly Ellipse[] leds = new Ellipse[LedCount];
-        private readonly List<PresetRow> presetRows = new List<PresetRow>();
+        private readonly List<ThumbnailRow> presetRows = new List<ThumbnailRow>();
 
         private DockPresetSet set;
         private DockPreset current;
@@ -54,6 +53,7 @@ namespace ApexSenseBridgeTray
         private byte brushR = 0x8F;
         private byte brushG = 0xE1;
         private byte brushB = 0xFF;
+        private Color gradientEnd = Color.FromRgb(0x9C, 0x62, 0xFF);
         private bool painting;
         private bool paintingErase;
         private int lastPaintedLed = -1;
@@ -112,17 +112,87 @@ namespace ApexSenseBridgeTray
             public int Brightness;
             public int FrameDelayMs;
             public List<byte[]> Frames;
+            public string SourcePath;
+            public double OffsetX, OffsetY, Zoom;
+            public DockImageFilter Filter;
         }
 
-        private sealed class PresetRow
+        private sealed class ThumbnailRow
         {
             public string Title { get; set; }
             public string Badge { get; set; }
+            public string Number { get; set; }
+            public DrawingImage Preview { get; } = new DrawingImage(new DrawingGroup());
+        }
+
+        // Draw the stored frame directly. Selection outlines, onion skin and
+        // canvas effects belong to the editor only.
+        private void DrawThumbnail(ThumbnailRow row, DockPreset preset, int index)
+        {
+            if (index >= preset.Frames.Count) return;
+            var frame = preset.Frames[index];
+            var brightness = DockColorTools.BrightnessByteToPercent(preset.Brightness);
+            using (var dc = ((DrawingGroup)row.Preview.Drawing).Open())
+            {
+                dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 456, 368));
+                var off = new SolidColorBrush(Color.FromRgb(37, 52, 74));
+                for (int i = 0; i < LedCount; ++i)
+                {
+                    var color = off;
+                    if (frame.IsPixelOn(i))
+                    {
+                        byte r, g, b;
+                        DockColorTools.PreviewColor(frame.Rgb[3*i], frame.Rgb[3*i+1], frame.Rgb[3*i+2],
+                                                    brightness, out r, out g, out b);
+                        color = new SolidColorBrush(Color.FromRgb(r, g, b));
+                    }
+                    dc.DrawEllipse(color, null, new Point(ledX[i], ledY[i]), 10.5, 10.5);
+                }
+            }
+        }
+
+        private readonly HashSet<int> pendingFrames = new HashSet<int>();
+
+        private void QueueThumbnails(bool all = false)
+        {
+            if (current == null) return;
+            bool queued = pendingFrames.Count > 0;
+            if (all)
+                for (int i = 0; i < current.Frames.Count; i++) pendingFrames.Add(i);
+            else pendingFrames.Add(selectedFrame);
+            if (queued) return;
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                if (current != null)
+                {
+                    foreach (var index in pendingFrames)
+                    {
+                        if (index >= 0 && index < LstFrames.Items.Count)
+                            DrawThumbnail((ThumbnailRow)LstFrames.Items[index], current, index);
+                    }
+                    if (selectedPreset >= 0 && selectedPreset < presetRows.Count)
+                        DrawThumbnail(presetRows[selectedPreset], current, 0);
+                    if (!playing) UpdateLedCount(CurrentFrame);
+                }
+                pendingFrames.Clear();
+            }));
+        }
+
+        private void UpdateLedCount(DockPresetFrame frame)
+        {
+            if (frame == null) return;
+            int count = 0;
+            for (int i = 0; i < LedCount; i++) if (frame.IsPixelOn(i)) count++;
+            TxtLedCount.Text = count + " / " + LedCount + " LED";
         }
 
         public DockPresetWindow()
         {
             InitializeComponent();
+            var work = SystemParameters.WorkArea;
+            double scale = Math.Min(1.0, Math.Min((work.Width - 16) / Width, (work.Height - 16) / Height));
+            Width *= scale;
+            Height *= scale;
         }
 
         private static string L(string key, string fallback)
@@ -204,7 +274,12 @@ namespace ApexSenseBridgeTray
 
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Escape)
+            if (e.Key == Key.Escape && BtnPick.IsChecked == true)
+            {
+                BtnPick.IsChecked = false;
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
             {
                 // Escape cancels an unfinished Move-all drag instead of closing
                 // the editor and its preview.
@@ -379,6 +454,7 @@ namespace ApexSenseBridgeTray
             {
                 ApplyLedVisual(index, frame);
             }
+            UpdateLedCount(frame);
         }
 
         private void UpdateLed(int index, DockPresetFrame frame)
@@ -407,6 +483,13 @@ namespace ApexSenseBridgeTray
                 // A second button pressed during a move: right click cancels it,
                 // any other button is ignored.
                 if (e.ChangedButton == MouseButton.Right) CancelMovePixels(true);
+                e.Handled = true;
+                return;
+            }
+            if (BtnPick.IsChecked == true || (Keyboard.Modifiers & ModifierKeys.Alt) != 0)
+            {
+                if (e.ChangedButton == MouseButton.Right) BtnPick.IsChecked = false;
+                else PickColor(LedAt(position));
                 e.Handled = true;
                 return;
             }
@@ -465,15 +548,18 @@ namespace ApexSenseBridgeTray
                 double dx = position.X - lastMovePoint.X;
                 double dy = position.Y - lastMovePoint.Y;
                 lastMovePoint = position;
-                double width = LedCanvas.ActualWidth > 1.0 ? LedCanvas.ActualWidth : 456.0;
-                double height = LedCanvas.ActualHeight > 1.0 ? LedCanvas.ActualHeight : 368.0;
+                var sourceFrame = activeSource.Frames[Math.Min(selectedFrame, activeSource.Frames.Count - 1)];
+                double width, height;
+                DockAnimationImporter.GetExtent(sourceFrame.Width, sourceFrame.Height, current.SourceZoom, out width, out height);
+                width *= LedPitchX * 15;
+                height *= LedPitchY * 15;
                 current.SourceOffsetX = Clamp(current.SourceOffsetX + dx / width, -1.0, 1.0);
                 current.SourceOffsetY = Clamp(current.SourceOffsetY + dy / height, -1.0, 1.0);
                 updatingUi = true;
                 try
                 {
-                    SliderOffsetX.Value = Math.Round(current.SourceOffsetX * 100.0);
-                    SliderOffsetY.Value = Math.Round(current.SourceOffsetY * 100.0);
+                    SliderOffsetX.Value = Math.Round(current.SourceOffsetX * 100.0, 1);
+                    SliderOffsetY.Value = Math.Round(current.SourceOffsetY * 100.0, 1);
                     TxtOffsetX.Text = FormatSignedPercent(current.SourceOffsetX);
                     TxtOffsetY.Text = FormatSignedPercent(current.SourceOffsetY);
                 }
@@ -975,6 +1061,7 @@ namespace ApexSenseBridgeTray
             if (updatingUi) return;
             var box = sender as System.Windows.Controls.Primitives.ToggleButton;
             if (box == null || box.IsChecked != true) return;
+            if (BtnPick != null) BtnPick.IsChecked = false;
             PaintTool tool = paintTool;
             if (ReferenceEquals(box, BtnToolLine)) tool = PaintTool.Line;
             else if (ReferenceEquals(box, BtnToolRect)) tool = PaintTool.Rectangle;
@@ -994,7 +1081,11 @@ namespace ApexSenseBridgeTray
                               (BtnToolRect != null && BtnToolRect.IsChecked == true) ||
                               (BtnToolEllipse != null && BtnToolEllipse.IsChecked == true) ||
                               (BtnToolMove != null && BtnToolMove.IsChecked == true);
-            if (!anyChecked) SelectPaintTool(paintTool);
+            if (!anyChecked)
+            {
+                if (BtnPick != null) BtnPick.IsChecked = false;
+                SelectPaintTool(paintTool);
+            }
         }
 
         private void SelectPaintTool(PaintTool tool)
@@ -1052,6 +1143,11 @@ namespace ApexSenseBridgeTray
             var entry = new PresetHistoryEntry
             {
                 SelectedFrame = selectedFrame,
+                SourcePath = current.SourcePath,
+                OffsetX = current.SourceOffsetX,
+                OffsetY = current.SourceOffsetY,
+                Zoom = current.SourceZoom,
+                Filter = current.SourceFilter,
                 Brightness = current.Brightness,
                 FrameDelayMs = current.FrameDelayMs,
                 Frames = new List<byte[]>()
@@ -1136,6 +1232,13 @@ namespace ApexSenseBridgeTray
             current.FrameDelayMs = Math.Max(DockPresetSet.MinFrameDelayMs,
                 Math.Min(DockPresetSet.MaxFrameDelayMs, entry.FrameDelayMs));
             selectedFrame = Math.Max(0, Math.Min(entry.SelectedFrame, current.Frames.Count - 1));
+            current.SourcePath = entry.SourcePath;
+            current.SourceOffsetX = entry.OffsetX;
+            current.SourceOffsetY = entry.OffsetY;
+            current.SourceZoom = entry.Zoom;
+            current.SourceFilter = entry.Filter;
+            EnsureSourceForCurrent();
+            UpdateSourceUi();
             updatingUi = true;
             try
             {
@@ -1159,6 +1262,7 @@ namespace ApexSenseBridgeTray
             if (movePixelsDragging) CancelMovePixels(false);
             bool want = BtnReplaceColor != null && BtnReplaceColor.IsChecked == true;
             if (want && playing) StopPlayback();
+            if (want) BtnPick.IsChecked = false;
             replaceMode = want;
             if (replaceMode && paintTool != PaintTool.Brush) SelectPaintTool(PaintTool.Brush);
             painting = false;
@@ -1345,6 +1449,65 @@ namespace ApexSenseBridgeTray
             catch { return false; }
         }
 
+        private void OnPickChecked(object sender, RoutedEventArgs e)
+        {
+            StopPlayback();
+            if (movePixelsDragging) CancelMovePixels(false);
+        }
+
+        private void PickColor(int index)
+        {
+            var frame = CurrentFrame;
+            if (frame == null || index < 0 || index >= LedCount || !frame.IsPixelOn(index)) return;
+            // Do not sample the brightness-adjusted preview, or painting with
+            // this color would apply the brightness a second time.
+            SetBrush(DockColorTools.LinearToSrgbByte(frame.Rgb[3*index]),
+                     DockColorTools.LinearToSrgbByte(frame.Rgb[3*index+1]),
+                     DockColorTools.LinearToSrgbByte(frame.Rgb[3*index+2]));
+            BtnPick.IsChecked = false;
+        }
+
+        private string BrushHex => string.Format("#{0:X2}{1:X2}{2:X2}", brushR, brushG, brushB);
+        private bool editingHex;
+
+        private void OnHexChanged(object sender, TextChangedEventArgs e)
+        {
+            if (updatingUi) return;
+            Color color;
+            if (!TryParseHex(TxtHex.Text, out color)) return;
+            editingHex = true;
+            try { SetBrush(color.R, color.G, color.B); }
+            finally { editingHex = false; }
+        }
+
+        private void OnHexLostFocus(object sender, RoutedEventArgs e)
+        {
+            TxtHex.Text = BrushHex;
+        }
+
+        private void OnHexKey(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter) return;
+            TxtHex.Text = BrushHex;
+            TxtHex.SelectAll();
+            e.Handled = true;
+        }
+
+        private void RefreshSwatch()
+        {
+            if (!editingHex) TxtHex.Text = BrushHex;
+            var brushColor = Color.FromRgb(brushR, brushG, brushB);
+            BrushSwatch.Background = new SolidColorBrush(brushColor);
+            GradientSwatch.Background = new LinearGradientBrush(brushColor, gradientEnd, 0);
+            GradientEndSwatch.Background = new SolidColorBrush(gradientEnd);
+            foreach (Button button in PalettePanel.Children)
+            {
+                bool active = (string)button.Tag == BrushHex;
+                button.BorderThickness = new Thickness(active ? 2 : 1);
+                button.BorderBrush = active ? Brushes.White : new SolidColorBrush(Color.FromArgb(48, 255, 255, 255));
+            }
+        }
+
         private void OnPaletteClick(object sender, RoutedEventArgs e)
         {
             var button = sender as Button;
@@ -1373,7 +1536,7 @@ namespace ApexSenseBridgeTray
                 TxtR.Text = brushR.ToString();
                 TxtG.Text = brushG.ToString();
                 TxtB.Text = brushB.ToString();
-                BrushSwatch.Background = new SolidColorBrush(Color.FromRgb(brushR, brushG, brushB));
+                RefreshSwatch();
             }
             finally { updatingUi = false; }
         }
@@ -1390,7 +1553,7 @@ namespace ApexSenseBridgeTray
                 TxtR.Text = brushR.ToString();
                 TxtG.Text = brushG.ToString();
                 TxtB.Text = brushB.ToString();
-                BrushSwatch.Background = new SolidColorBrush(Color.FromRgb(brushR, brushG, brushB));
+                RefreshSwatch();
             }
             finally { updatingUi = false; }
         }
@@ -1419,7 +1582,7 @@ namespace ApexSenseBridgeTray
                 if (tag != "R") TxtR.Text = brushR.ToString();
                 if (tag != "G") TxtG.Text = brushG.ToString();
                 if (tag != "B") TxtB.Text = brushB.ToString();
-                BrushSwatch.Background = new SolidColorBrush(Color.FromRgb(brushR, brushG, brushB));
+                RefreshSwatch();
             }
             finally { updatingUi = false; }
         }
@@ -1438,6 +1601,80 @@ namespace ApexSenseBridgeTray
         }
 
         // ---------- Frame actions ----------
+
+        private void OnSwapColorsClick(object sender, RoutedEventArgs e)
+        {
+            var next = gradientEnd;
+            gradientEnd = Color.FromRgb(brushR, brushG, brushB);
+            SetBrush(next.R, next.G, next.B);
+        }
+
+        private void OnGradientClick(object sender, RoutedEventArgs e)
+        {
+            ApplyGradient((Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+        }
+
+        private void ApplyGradient(bool vertical)
+        {
+            if (movePixelsDragging) CancelMovePixels(false);
+            StopPlayback();
+            var frame = CurrentFrame;
+            if (frame == null) return;
+            bool selection = replaceMode && selectedLeds.Count != 0 && frame == selectionFrame;
+            var target = Enumerable.Range(0, LedCount)
+                .Where(i => selection ? selectedLeds.Contains(i) : frame.IsPixelOn(i)).ToList();
+            if (target.Count == 0) target.AddRange(Enumerable.Range(0, LedCount));
+
+            // Fit to the artwork, using the physical X of each staggered row.
+            double[] axis = vertical ? ledY : ledX;
+            double start = target.Min(i => axis[i]);
+            double span = target.Max(i => axis[i]) - start;
+            PushUndo();
+            InvalidateSourceForCurrent();
+            foreach (int i in target)
+            {
+                double t = span > 0 ? (axis[i] - start) / span : 0;
+                frame.SetPixel(i, GradientChannel(brushR, gradientEnd.R, t),
+                    GradientChannel(brushG, gradientEnd.G, t), GradientChannel(brushB, gradientEnd.B, t));
+            }
+            selectedLeds.Clear();
+            selectionFrame = null;
+            DrawFrame(frame);
+            MarkDirty();
+        }
+
+        private static byte GradientChannel(byte from, byte to, double t)
+        {
+            return DockColorTools.SrgbToLinearByte((byte)Math.Round(from + (to - from) * t));
+        }
+
+        private void OnFlipClick(object sender, RoutedEventArgs e)
+        {
+            if (movePixelsDragging) CancelMovePixels(false);
+            if (CurrentFrame == null) return;
+            StopPlayback();
+            PushUndo();
+            InvalidateSourceForCurrent();
+            selectedLeds.Clear();
+            var frame = CurrentFrame;
+            for (int row = 0; row < RowLengths.Length; row++)
+            {
+                int first = RowFirstLed[row];
+                for (int col = 0; col < RowLengths[row] / 2; col++)
+                {
+                    int left = (first + col) * 3;
+                    int right = (first + RowLengths[row] - 1 - col) * 3;
+                    for (int channel = 0; channel < 3; channel++)
+                    {
+                        byte temp = frame.Rgb[left + channel];
+                        frame.Rgb[left + channel] = frame.Rgb[right + channel];
+                        frame.Rgb[right + channel] = temp;
+                    }
+                }
+            }
+            DrawFrame(frame);
+            MarkDirty();
+        }
 
         private void OnFillFrameClick(object sender, RoutedEventArgs e)
         {
@@ -1517,6 +1754,7 @@ namespace ApexSenseBridgeTray
             int physical = (int)Math.Max(1, Math.Min(100, Math.Round(SliderBrightness.Value)));
             current.Brightness = DockColorTools.BrightnessPercentToByte(physical);
             TxtBrightness.Text = physical + "%";
+            QueueThumbnails(true);
             if (CurrentFrame != null) DrawFrame(CurrentFrame);
             MarkDirty();
         }
@@ -1557,11 +1795,12 @@ namespace ApexSenseBridgeTray
             for (int index = 0; index < set.Presets.Count; index++)
             {
                 var preset = set.Presets[index];
-                presetRows.Add(new PresetRow
+                presetRows.Add(new ThumbnailRow
                 {
                     Title = preset.Name,
                     Badge = SlotBadge(index)
                 });
+                DrawThumbnail(presetRows[index], preset, 0);
             }
             updatingUi = true;
             try
@@ -1600,6 +1839,7 @@ namespace ApexSenseBridgeTray
             try
             {
                 LstPresets.SelectedIndex = index;
+                LstPresets.ScrollIntoView(LstPresets.SelectedItem);
                 TxtPresetName.Text = current.Name;
                 int physicalBrightness = DockColorTools.BrightnessByteToPercent(current.Brightness);
                 current.Brightness = DockColorTools.BrightnessPercentToByte(physicalBrightness);
@@ -1634,42 +1874,32 @@ namespace ApexSenseBridgeTray
             MarkDirty();
         }
 
+        private System.Windows.Controls.Primitives.ToggleButton[] SlotButtons =>
+            new[] { RbSlot1, RbSlot2, RbSlot3, RbSlot4, RbSlotOff };
+
         private void UpdateSlotRadios()
         {
-            int slot = 0;
-            if (set != null && set.SlotMap != null && selectedPreset >= 0)
-            {
-                for (int index = 0; index < set.SlotMap.Length; index++)
-                {
-                    if (set.SlotMap[index] == selectedPreset) { slot = index + 1; break; }
-                }
-            }
-            RbSlotNone.IsChecked = slot == 0;
-            RbSlot1.IsChecked = slot == 1;
-            RbSlot2.IsChecked = slot == 2;
-            RbSlot3.IsChecked = slot == 3;
-            RbSlot4.IsChecked = slot == 4;
-            RbSlotOff.IsChecked = slot == DockPresetSet.OffSlot;
+            var slots = SlotButtons;
+            for (int i = 0; i < slots.Length; ++i)
+                slots[i].IsChecked = selectedPreset >= 0 && set.SlotMap[i] == selectedPreset;
+            bool unassigned = !slots.Any(button => button.IsChecked == true);
+            RbSlotNone.IsChecked = unassigned;
+            RbSlotNone.SetResourceReference(ContentControl.ContentProperty, unassigned
+                ? "Loc_DockPresetUnassigned" : "Loc_DockPresetUnassignAll");
         }
 
         private void OnSlotRadioChecked(object sender, RoutedEventArgs e)
         {
             if (updatingUi || set == null || selectedPreset < 0) return;
-            int slot = 0;
-            if (sender == RbSlot1) slot = 1;
-            else if (sender == RbSlot2) slot = 2;
-            else if (sender == RbSlot3) slot = 3;
-            else if (sender == RbSlot4) slot = 4;
-            else if (sender == RbSlotOff) slot = DockPresetSet.OffSlot;
-            for (int index = 0; index < set.SlotMap.Length; index++)
+            var slots = SlotButtons;
+            for (int i = 0; i < slots.Length; ++i)
             {
-                if (index + 1 == slot) continue;
-                if (set.SlotMap[index] == selectedPreset) set.SlotMap[index] = -1;
+                if (sender == slots[i])
+                    set.SlotMap[i] = slots[i].IsChecked == true ? selectedPreset : -1;
+                else if (sender == RbSlotNone && set.SlotMap[i] == selectedPreset)
+                    set.SlotMap[i] = -1;
             }
-            if (slot > 0)
-            {
-                set.SlotMap[slot - 1] = selectedPreset;
-            }
+            UpdateSlotRadios();
             RefreshPresetList();
             MarkDirty();
         }
@@ -1757,6 +1987,7 @@ namespace ApexSenseBridgeTray
             current.Brightness = 60;
             current.FrameDelayMs = 100;
             current.SourcePath = string.Empty;
+            current.SourceFilter = default(DockImageFilter);
             current.SourceOffsetX = 0.0;
             current.SourceOffsetY = 0.0;
             current.SourceZoom = 1.0;
@@ -1784,22 +2015,29 @@ namespace ApexSenseBridgeTray
             updatingUi = true;
             try
             {
-                var items = new List<string>();
+                var items = new List<ThumbnailRow>();
                 for (int index = 0; index < current.Frames.Count; index++)
-                    items.Add(F("Loc_DockPresetFrameName", "Frame {0}", index + 1));
+                {
+                    var item = new ThumbnailRow
+                    {
+                        Title = F("Loc_DockPresetFrameName", "Frame {0}", index + 1),
+                        Number = (index + 1).ToString("00")
+                    };
+                    DrawThumbnail(item, current, index);
+                    items.Add(item);
+                }
                 LstFrames.ItemsSource = null;
                 LstFrames.ItemsSource = items;
                 if (selectedFrame >= 0 && selectedFrame < items.Count) LstFrames.SelectedIndex = selectedFrame;
-                BtnAddFrame.IsEnabled = !playing && current.Frames.Count < DockPresetSet.MaxFrames;
+                BtnBlankFrame.IsEnabled = BtnAddFrame.IsEnabled = !playing && current.Frames.Count < DockPresetSet.MaxFrames;
+                UpdateFrameButtons();
                 BtnDeleteFrame.IsEnabled = !playing && current.Frames.Count > 1;
                 BtnPlayFrames.IsEnabled = current.Frames.Count > 1;
                 BtnImportAnimation.IsEnabled = !playing;
                 BtnMoveSource.IsEnabled = activeSource != null && !playing;
                 BtnCenterSource.IsEnabled = activeSource != null;
                 if (BtnOnionSkin != null) BtnOnionSkin.IsEnabled = !playing && current.Frames.Count > 1;
-                TxtAnimationInfo.Text = current.Frames.Count > 1
-                    ? F("Loc_DockPresetAnimationInfo", "{0} frames · {1} ms", current.Frames.Count, current.FrameDelayMs)
-                    : F("Loc_DockPresetAnimationInfoStatic", "1 frame · {0} ms", current.FrameDelayMs);
+                TxtAnimationInfo.Text = current.Frames.Count + " / " + DockPresetSet.MaxFrames;
                 UpdateSourceNote();
             }
             finally { updatingUi = false; }
@@ -1814,6 +2052,7 @@ namespace ApexSenseBridgeTray
             try { LstFrames.SelectedIndex = selectedFrame; }
             finally { updatingUi = false; }
             DrawFrame(current.Frames[selectedFrame]);
+            UpdateFrameButtons();
             BtnDeleteFrame.IsEnabled = current.Frames.Count > 1 && !playing;
         }
 
@@ -1823,10 +2062,38 @@ namespace ApexSenseBridgeTray
             int index = LstFrames.SelectedIndex;
             if (index < 0 || index >= current.Frames.Count) return;
             if (playing) StopPlayback();
+            SelectFrame(index);
+        }
+
+        private void UpdateFrameButtons()
+        {
+            BtnEarlier.IsEnabled = !playing && selectedFrame > 0;
+            BtnLater.IsEnabled = !playing && selectedFrame + 1 < current.Frames.Count;
+            if (LstFrames.SelectedItem != null) LstFrames.ScrollIntoView(LstFrames.SelectedItem);
+        }
+
+        private void OnFrameWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (playing || current == null || current.Frames.Count < 2) return;
+            SelectFrame(selectedFrame + (e.Delta > 0 ? -1 : 1));
+            e.Handled = true;
+        }
+
+        private void OnShiftFrameClick(object sender, RoutedEventArgs e)
+        {
+            if (current == null || playing) return;
+            int next = selectedFrame + (sender == BtnEarlier ? -1 : 1);
+            if (next < 0 || next >= current.Frames.Count) return;
             if (movePixelsDragging) CancelMovePixels(false);
-            selectedFrame = index;
-            DrawFrame(current.Frames[selectedFrame]);
-            BtnDeleteFrame.IsEnabled = current.Frames.Count > 1;
+            PushUndo();
+            InvalidateSourceForCurrent();
+            var frame = CurrentFrame;
+            current.Frames[selectedFrame] = current.Frames[next];
+            current.Frames[next] = frame;
+            selectedFrame = next;
+            RefreshFrameList();
+            SelectFrame(next);
+            MarkDirty();
         }
 
         private void OnFrameDelayChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -1836,14 +2103,21 @@ namespace ApexSenseBridgeTray
                         Math.Min(DockPresetSet.MaxFrameDelayMs, Math.Round(SliderDelay.Value)));
             current.FrameDelayMs = value;
             TxtDelay.Text = value + " " + L("Loc_DockPresetMs", "ms");
-            TxtAnimationInfo.Text = current.Frames.Count > 1
-                ? F("Loc_DockPresetAnimationInfo", "{0} frames · {1} ms", current.Frames.Count, current.FrameDelayMs)
-                : F("Loc_DockPresetAnimationInfoStatic", "1 frame · {0} ms", current.FrameDelayMs);
             if (playing && playTimer != null) playTimer.Interval = TimeSpan.FromMilliseconds(value);
             MarkDirty();
         }
 
+        private void OnBlankFrameClick(object sender, RoutedEventArgs e)
+        {
+            InsertFrame(true);
+        }
+
         private void OnAddFrameClick(object sender, RoutedEventArgs e)
+        {
+            InsertFrame(false);
+        }
+
+        private void InsertFrame(bool blank)
         {
             if (current == null) return;
             if (current.Frames.Count >= DockPresetSet.MaxFrames)
@@ -1856,9 +2130,9 @@ namespace ApexSenseBridgeTray
             PushUndo();
             InvalidateSourceForCurrent();
             var frame = CurrentFrame;
-            var copy = frame != null ? frame.Clone() : DockPresetStore.BlankFrame();
-            current.Frames.Add(copy);
-            selectedFrame = current.Frames.Count - 1;
+            var copy = !blank && frame != null ? frame.Clone() : DockPresetStore.BlankFrame();
+            selectedFrame = Math.Min(current.Frames.Count, selectedFrame + 1);
+            current.Frames.Insert(selectedFrame, copy);
             RefreshFrameList();
             SelectFrame(selectedFrame);
             MarkDirty();
@@ -1895,7 +2169,8 @@ namespace ApexSenseBridgeTray
             playTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(20, current.FrameDelayMs));
             playTimer.Start();
             BtnPlayFrames.Content = L("Loc_DockPresetStop", "Stop");
-            BtnAddFrame.IsEnabled = false;
+            BtnBlankFrame.IsEnabled = BtnAddFrame.IsEnabled = false;
+            UpdateFrameButtons();
             BtnDeleteFrame.IsEnabled = false;
             BtnImportAnimation.IsEnabled = false;
             BtnMoveSource.IsEnabled = false;
@@ -1908,6 +2183,13 @@ namespace ApexSenseBridgeTray
             if (!playing || current == null || current.Frames.Count == 0) { StopPlayback(); return; }
             if (playFrame < 0 || playFrame >= current.Frames.Count) playFrame = 0;
             DrawFrame(current.Frames[playFrame]);
+            updatingUi = true;
+            try
+            {
+                LstFrames.SelectedIndex = playFrame;
+                LstFrames.ScrollIntoView(LstFrames.SelectedItem);
+            }
+            finally { updatingUi = false; }
             playFrame = (playFrame + 1) % current.Frames.Count;
         }
 
@@ -1950,8 +2232,7 @@ namespace ApexSenseBridgeTray
 
         private static string FormatSignedPercent(double value)
         {
-            int percent = (int)Math.Round(value * 100.0);
-            return (percent > 0 ? "+" : string.Empty) + percent.ToString() + "%";
+            return value.ToString("+0.#%;-0.#%;0%");
         }
 
         private void EnsureSourceForCurrent()
@@ -1960,7 +2241,8 @@ namespace ApexSenseBridgeTray
             if (current == null || selectedPreset < 0 ||
                 string.IsNullOrEmpty(current.SourcePath)) return;
             DockAnimationSource cached;
-            if (sourceCache.TryGetValue(selectedPreset, out cached))
+            if (sourceCache.TryGetValue(selectedPreset, out cached) &&
+                string.Equals(cached.Path, current.SourcePath, StringComparison.OrdinalIgnoreCase))
             {
                 activeSource = cached;
                 return;
@@ -2021,8 +2303,8 @@ namespace ApexSenseBridgeTray
             updatingUi = true;
             try
             {
-                SliderOffsetX.Value = Math.Round(current.SourceOffsetX * 100.0);
-                SliderOffsetY.Value = Math.Round(current.SourceOffsetY * 100.0);
+                SliderOffsetX.Value = Math.Round(current.SourceOffsetX * 100.0, 1);
+                SliderOffsetY.Value = Math.Round(current.SourceOffsetY * 100.0, 1);
                 SliderZoom.Value = Math.Round(current.SourceZoom * 100.0);
                 TxtOffsetX.Text = FormatSignedPercent(current.SourceOffsetX);
                 TxtOffsetY.Text = FormatSignedPercent(current.SourceOffsetY);
@@ -2041,6 +2323,7 @@ namespace ApexSenseBridgeTray
             activeSource = null;
             if (selectedPreset >= 0) sourceCache.Remove(selectedPreset);
             current.SourcePath = string.Empty;
+            current.SourceFilter = default(DockImageFilter);
             current.SourceOffsetX = 0.0;
             current.SourceOffsetY = 0.0;
             current.SourceZoom = 1.0;
@@ -2113,9 +2396,9 @@ namespace ApexSenseBridgeTray
         {
             if (updatingUi || current == null || activeSource == null) return;
             if (movePixelsDragging) CancelMovePixels(false);
-            current.SourceOffsetX = Clamp(Math.Round(SliderOffsetX.Value) / 100.0, -1.0, 1.0);
-            current.SourceOffsetY = Clamp(Math.Round(SliderOffsetY.Value) / 100.0, -1.0, 1.0);
-            current.SourceZoom = Clamp(Math.Round(SliderZoom.Value) / 100.0, 0.5, 3.0);
+            if (sender == SliderOffsetX) current.SourceOffsetX = Math.Round(SliderOffsetX.Value * 10) / 1000;
+            if (sender == SliderOffsetY) current.SourceOffsetY = Math.Round(SliderOffsetY.Value * 10) / 1000;
+            if (sender == SliderZoom) current.SourceZoom = DockAnimationImporter.ClampZoom(SliderZoom.Value / 100.0);
             TxtOffsetX.Text = FormatSignedPercent(current.SourceOffsetX);
             TxtOffsetY.Text = FormatSignedPercent(current.SourceOffsetY);
             TxtZoom.Text = ((int)Math.Round(current.SourceZoom * 100.0)).ToString() + "%";
@@ -2130,7 +2413,7 @@ namespace ApexSenseBridgeTray
             try
             {
                 rendered = DockAnimationImporter.Render(activeSource,
-                    current.SourceOffsetX, current.SourceOffsetY, current.SourceZoom);
+                    current.SourceOffsetX, current.SourceOffsetY, current.SourceZoom, current.SourceFilter);
             }
             catch
             {
@@ -2139,8 +2422,9 @@ namespace ApexSenseBridgeTray
             if (rendered == null || rendered.Count == 0) return;
             current.Frames.Clear();
             current.Frames.AddRange(rendered);
+            QueueThumbnails(true);
             if (selectedFrame < 0 || selectedFrame >= current.Frames.Count) selectedFrame = 0;
-            if (selectedFrame >= LstFrames.Items.Count)
+            if (current.Frames.Count != LstFrames.Items.Count)
             {
                 RefreshFrameList();
                 SelectFrame(selectedFrame);
@@ -2149,6 +2433,16 @@ namespace ApexSenseBridgeTray
             {
                 DrawFrame(CurrentFrame);
             }
+        }
+
+        private void OnAdjustSource(object sender, RoutedEventArgs e)
+        {
+            if (movePixelsDragging) CancelMovePixels(false);
+            if (activeSource == null || current == null) return;
+            StopPlayback();
+            var preview = new DockImportWindow(activeSource, current.Name) { Owner = this };
+            preview.RestoreSettings(current);
+            if (preview.ShowDialog() == true) ApplyImport(activeSource, preview);
         }
 
         private void OnImportAnimationClick(object sender, RoutedEventArgs e)
@@ -2172,13 +2466,11 @@ namespace ApexSenseBridgeTray
         {
             if (movePixelsDragging) CancelMovePixels(false);
             if (current == null || set == null || string.IsNullOrWhiteSpace(path)) return;
-            string fileName = System.IO.Path.GetFileName(path);
-            DockAnimationSource source;
-            List<DockPresetFrame> frames;
             try
             {
-                source = DockAnimationImporter.LoadSource(path);
-                frames = DockAnimationImporter.Render(source, 0.0, 0.0, 1.0);
+                var source = DockAnimationImporter.LoadSource(path);
+                var preview = new DockImportWindow(source, current.Name) { Owner = this };
+                if (preview.ShowDialog() == true) ApplyImport(source, preview);
             }
             catch (Exception ex)
             {
@@ -2188,19 +2480,15 @@ namespace ApexSenseBridgeTray
                                 MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
-            if (frames == null || frames.Count == 0)
-            {
-                TxtStatus.Text = L("Loc_DockPresetImportEmpty", "The file contains no usable frames.");
-                return;
-            }
-            var question = F("Loc_DockPresetImportReplaceQuestion",
-                "Replace the frames of preset \"{0}\" with \"{1}\"?\n\n{2} frames × {3} ms will replace the current frames.",
-                current.Name, fileName, frames.Count, source.FrameDelayMs);
-            if (MessageBox.Show(this, question,
-                    L("Loc_DockPresetEditorTitle", "Charging dock presets"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                return;
+        }
 
+        private void ApplyImport(DockAnimationSource source, DockImportWindow preview)
+        {
+            var path = source.Path;
+            string fileName = System.IO.Path.GetFileName(path);
+            var frames = DockAnimationImporter.Render(source, preview.OffsetX, preview.OffsetY, preview.Zoom, preview.Filter);
+            if (frames.Count == 0) return;
+            source.FrameDelayMs = preview.DelayMs;
             StopPlayback();
             PushUndo();
             moveMode = false;
@@ -2208,19 +2496,20 @@ namespace ApexSenseBridgeTray
             activeSource = source;
             sourceCache[selectedPreset] = source;
             current.SourcePath = System.IO.Path.GetFullPath(path);
-            current.SourceOffsetX = 0.0;
-            current.SourceOffsetY = 0.0;
-            current.SourceZoom = 1.0;
+            current.SourceOffsetX = preview.OffsetX;
+            current.SourceOffsetY = preview.OffsetY;
+            current.SourceZoom = preview.Zoom;
+            current.SourceFilter = preview.Filter;
             current.Frames.Clear();
             current.Frames.AddRange(frames);
-            current.Brightness = DockColorTools.MaxBrightnessByte;
+            if (!preview.IsAdjusting) current.Brightness = DockColorTools.MaxBrightnessByte;
             current.FrameDelayMs = source.FrameDelayMs;
             selectedFrame = 0;
             updatingUi = true;
             try
             {
-                SliderBrightness.Value = 100;
-                TxtBrightness.Text = "100%";
+                SliderBrightness.Value = DockColorTools.BrightnessByteToPercent(current.Brightness);
+                TxtBrightness.Text = SliderBrightness.Value + "%";
                 SliderDelay.Value = source.FrameDelayMs;
                 TxtDelay.Text = source.FrameDelayMs + " " + L("Loc_DockPresetMs", "ms");
                 BtnMoveSource.IsChecked = false;
@@ -2229,7 +2518,7 @@ namespace ApexSenseBridgeTray
 
             bool standard = selectedPreset >= 0 && selectedPreset < DockPresetSet.StandardCount;
             int mappedSlot = SlotOfPreset(selectedPreset);
-            if (standard && mappedSlot == 0 && set.SlotMap != null)
+            if (!preview.IsAdjusting && standard && mappedSlot == 0 && set.SlotMap != null)
             {
                 int targetSlot = selectedPreset + 1;
                 // Importing an animation into a standard preset that is not
@@ -2270,7 +2559,6 @@ namespace ApexSenseBridgeTray
                     "Assign the preset to a profile slot to show it on the dock.");
             }
             TxtStatus.Text = status;
-            TxtStatus.ToolTip = status;
         }
 
         // ---------- Sharing a profile: export / import ----------
@@ -2331,7 +2619,6 @@ namespace ApexSenseBridgeTray
                     current.Name, frames.Count, current.FrameDelayMs,
                     System.IO.Path.GetFileName(dialog.FileName));
                 TxtStatus.Text = status;
-                TxtStatus.ToolTip = status;
             }
             catch (Exception ex)
             {
@@ -2441,7 +2728,6 @@ namespace ApexSenseBridgeTray
                 status += " " + L("Loc_DockPresetImportUnassigned",
                     "Assign the preset to a profile slot to show it on the dock.");
             TxtStatus.Text = status;
-            TxtStatus.ToolTip = status;
         }
 
         // ---------- Save / preview ----------
@@ -2449,6 +2735,8 @@ namespace ApexSenseBridgeTray
         private void MarkDirty()
         {
             dirty = true;
+            QueueThumbnails();
+            StatusDot.Fill = Brushes.Orange;
             if (TxtStatus != null) TxtStatus.Text = L("Loc_DockPresetUnsaved", "Unsaved changes");
         }
 
@@ -2468,6 +2756,7 @@ namespace ApexSenseBridgeTray
                     finally { updatingUi = false; }
                 }
                 dirty = false;
+                StatusDot.Fill = Brushes.MediumSpringGreen;
                 RefreshPresetList();
                 if (showStatus && TxtStatus != null)
                     TxtStatus.Text = L("Loc_DockPresetSaved", "Saved. The dock helper will apply the preset when the editor closes.");

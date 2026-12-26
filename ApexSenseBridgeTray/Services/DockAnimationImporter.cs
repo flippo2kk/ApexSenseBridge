@@ -6,6 +6,23 @@ using System.Windows.Media.Imaging;
 
 namespace ApexSenseBridgeTray.Services
 {
+    // Zero preserves the original sampling when re-positioning older presets.
+    internal enum DockSampling : byte { Original, Matrix, Monochrome }
+
+    internal struct DockImageFilter
+    {
+        public readonly DockSampling Mode;
+        public readonly byte ShadowPercent;
+
+        public DockImageFilter(DockSampling mode, int shadowPercent)
+        {
+            Mode = mode;
+            ShadowPercent = (byte)Math.Max(0, Math.Min(50, shadowPercent));
+        }
+
+        public static readonly DockImageFilter Default = new DockImageFilter(DockSampling.Matrix, 20);
+    }
+
     internal sealed class DockAnimationSourceFrame
     {
         public byte[] Bgra { get; set; }
@@ -43,10 +60,10 @@ namespace ApexSenseBridgeTray.Services
     // the triangle's bounding square and sampled at each LED position;
     // transparent/near-black pixels leave the LED off. The source frames can be
     // shifted (offsetX/offsetY in [-1, 1] of the image size) and zoomed
-    // (0.5..3.0 around the centre) so an off-centre GIF can be re-centred.
+    // (0.05..5.0 around the centre) so an off-centre GIF can be re-centred.
     internal static class DockAnimationImporter
     {
-        private static readonly int[] RowLengths = { 14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3 };
+        internal static readonly int[] RowLengths = { 14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3 };
         private const int MaxSourceDimension = 512;
 
         internal static DockAnimationImportResult Import(string path)
@@ -54,7 +71,7 @@ namespace ApexSenseBridgeTray.Services
             var source = LoadSource(path);
             return new DockAnimationImportResult
             {
-                Frames = Render(source, 0.0, 0.0, 1.0),
+                Frames = Render(source, 0.0, 0.0, 1.0, DockImageFilter.Default),
                 FrameDelayMs = source.FrameDelayMs,
                 SourceFrameCount = source.SourceFrameCount,
                 SourceWidth = source.SourceWidth,
@@ -122,39 +139,24 @@ namespace ApexSenseBridgeTray.Services
                 }
 
                 var frames = new List<DockAnimationSourceFrame>(outCount);
-                int sourceWidth = 0;
-                int sourceHeight = 0;
-                foreach (var pick in picks)
+                var first = decoder.Frames[0];
+                int sourceWidth = first.PixelWidth;
+                int sourceHeight = first.PixelHeight;
+                if (decoder is GifBitmapDecoder)
                 {
-                    var frame = decoder.Frames[pick];
-                    int originalWidth = frame.PixelWidth;
-                    int originalHeight = frame.PixelHeight;
-                    if (originalWidth <= 0 || originalHeight <= 0)
-                        throw new InvalidDataException("The file contains an empty frame.");
-                    if ((long)originalWidth * originalHeight > 4096L * 4096L)
-                        throw new InvalidDataException("The image is too large (more than 4096 × 4096 pixels).");
-                    if (sourceWidth == 0)
+                    var screen = decoder.Metadata;
+                    sourceWidth = Math.Max(sourceWidth, ReadNumber(screen, "/logscrdesc/Width"));
+                    sourceHeight = Math.Max(sourceHeight, ReadNumber(screen, "/logscrdesc/Height"));
+                    CompositeGif(decoder, sourceWidth, sourceHeight, picks, frames);
+                }
+                else
+                {
+                    foreach (var pick in picks)
                     {
-                        sourceWidth = originalWidth;
-                        sourceHeight = originalHeight;
+                        var frame = decoder.Frames[pick];
+                        var scale = SourceScale(frame.PixelWidth, frame.PixelHeight);
+                        frames.Add(DecodeFrame(frame, scale));
                     }
-                    BitmapSource source = frame;
-                    if (source.Format != PixelFormats.Bgra32)
-                        source = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
-                    int longest = Math.Max(originalWidth, originalHeight);
-                    if (longest > MaxSourceDimension)
-                    {
-                        double scale = (double)MaxSourceDimension / longest;
-                        source = new TransformedBitmap(source, new ScaleTransform(scale, scale));
-                        if (source.Format != PixelFormats.Bgra32)
-                            source = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
-                    }
-                    int width = source.PixelWidth;
-                    int height = source.PixelHeight;
-                    var stride = width * 4;
-                    var pixels = new byte[stride * height];
-                    source.CopyPixels(pixels, stride, 0);
-                    frames.Add(new DockAnimationSourceFrame { Bgra = pixels, Width = width, Height = height });
                 }
                 return new DockAnimationSource
                 {
@@ -169,17 +171,112 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        private static double SourceScale(int width, int height)
+        {
+            if (width <= 0 || height <= 0)
+                throw new InvalidDataException("The file contains an empty frame.");
+            if ((long)width * height > 4096L * 4096L)
+                throw new InvalidDataException("The image is too large (more than 4096 × 4096 pixels).");
+            return Math.Min(1.0, (double)MaxSourceDimension / Math.Max(width, height));
+        }
+
+        private static DockAnimationSourceFrame DecodeFrame(BitmapSource source, double scale)
+        {
+            if (source.Format != PixelFormats.Bgra32)
+                source = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+            if (scale < 1)
+            {
+                source = new TransformedBitmap(source, new ScaleTransform(scale, scale));
+                if (source.Format != PixelFormats.Bgra32)
+                    source = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+            }
+            int width = source.PixelWidth, height = source.PixelHeight;
+            var pixels = new byte[width * height * 4];
+            source.CopyPixels(pixels, width * 4, 0);
+            return new DockAnimationSourceFrame { Bgra = pixels, Width = width, Height = height };
+        }
+
+        private static int ReadNumber(BitmapMetadata metadata, string key)
+        {
+            return metadata != null && metadata.ContainsQuery(key) ? Convert.ToInt32(metadata.GetQuery(key)) : 0;
+        }
+
+        // GIF frames may contain only a changed rectangle. Compose on a common
+        // canvas before sampling, including updates from frames skipped for the
+        // 48-frame limit. Transparent background means an unlit dock LED.
+        private static void CompositeGif(BitmapDecoder decoder, int width, int height,
+                                         int[] picks, List<DockAnimationSourceFrame> output)
+        {
+            double scale = SourceScale(width, height);
+            int w = Math.Max(1, (int)Math.Round(width * scale));
+            int h = Math.Max(1, (int)Math.Round(height * scale));
+            var canvas = new byte[w * h * 4];
+            for (int i = 0; i < decoder.Frames.Count && output.Count < picks.Length; ++i)
+            {
+                var frame = decoder.Frames[i];
+                var metadata = frame.Metadata as BitmapMetadata;
+                int x = (int)Math.Round(ReadNumber(metadata, "/imgdesc/Left") * scale);
+                int y = (int)Math.Round(ReadNumber(metadata, "/imgdesc/Top") * scale);
+                int disposal = ReadNumber(metadata, "/grctlext/Disposal");
+                bool emit = i == picks[output.Count];
+                if (!emit && disposal == 3) continue;
+                SourceScale(frame.PixelWidth, frame.PixelHeight);
+                var tile = DecodeFrame(frame, scale);
+                int columns = Math.Min(tile.Width, w - x);
+                int rows = Math.Min(tile.Height, h - y);
+                var destination = disposal == 3 ? (byte[])canvas.Clone() : canvas;
+                for (int row = 0; row < rows && columns > 0; row++)
+                {
+                    int src = row * tile.Width * 4;
+                    int dst = ((y + row) * w + x) * 4;
+                    for (int col = 0; col < columns; col++, src += 4, dst += 4)
+                    {
+                        if (tile.Bgra[src + 3] == 0) continue;
+                        destination[dst] = tile.Bgra[src];
+                        destination[dst + 1] = tile.Bgra[src + 1];
+                        destination[dst + 2] = tile.Bgra[src + 2];
+                        destination[dst + 3] = tile.Bgra[src + 3];
+                    }
+                }
+                if (emit)
+                {
+                    output.Add(new DockAnimationSourceFrame
+                    {
+                        Bgra = disposal == 3 ? destination : (byte[])canvas.Clone(),
+                        Width = w, Height = h
+                    });
+                }
+                if (disposal == 2 && columns > 0)
+                    for (int row = 0; row < rows; row++)
+                        Array.Clear(canvas, ((y + row) * w + x) * 4, columns * 4);
+            }
+        }
+
+        internal static double ClampZoom(double value)
+        {
+            return Math.Max(0.05, Math.Min(5.0, value));
+        }
+
+        // Image extents in units of the 15 intervals between the outer LEDs.
+        // Panning uses fractions of the original picture, independent of zoom.
+        internal static void GetExtent(int width, int height, double zoom, out double x, out double y)
+        {
+            double scale = ClampZoom(zoom) / Math.Min(width, height);
+            x = width * scale;
+            y = height * scale;
+        }
+
         internal static List<DockPresetFrame> Render(DockAnimationSource source,
                                                      double offsetX, double offsetY,
-                                                     double zoom)
+                                                     double zoom, DockImageFilter filter)
         {
             var rendered = new List<DockPresetFrame>();
             if (source == null || source.Frames == null) return rendered;
             offsetX = Math.Max(-1.0, Math.Min(1.0, offsetX));
             offsetY = Math.Max(-1.0, Math.Min(1.0, offsetY));
-            zoom = Math.Max(0.5, Math.Min(3.0, zoom));
+            zoom = ClampZoom(zoom);
             foreach (var frame in source.Frames)
-                rendered.Add(RenderFrame(frame.Bgra, frame.Width, frame.Height, offsetX, offsetY, zoom));
+                rendered.Add(RenderFrame(frame, offsetX, offsetY, zoom, filter));
             return rendered;
         }
 
@@ -226,12 +323,18 @@ namespace ApexSenseBridgeTray.Services
                             Math.Min(DockPresetSet.MaxFrameDelayMs, rounded));
         }
 
-        internal static DockPresetFrame RenderFrame(byte[] bgra, int width, int height,
-                                                    double offsetX, double offsetY,
-                                                    double zoom)
+        internal static DockPresetFrame RenderFrame(DockAnimationSourceFrame frame, double offsetX,
+                                                    double offsetY, double zoom, DockImageFilter filter)
         {
+            int width = frame.Width, height = frame.Height;
             var rgb = new byte[DockPresetFrame.RgbLength];
-            double aspect = (double)width / height;
+            double extentX, extentY;
+            GetExtent(width, height, zoom, out extentX, out extentY);
+            // One LED pitch in source pixels. A one-pixel box at high zoom
+            // gives bilinear interpolation, a larger box integrates fine detail.
+            double dx = Math.Max(1, (width - 1) / (15 * extentX));
+            double dy = Math.Max(1, (height - 1) / (15 * extentY));
+            double cutoff = 255 * DockColorTools.SrgbToLinear(filter.ShadowPercent / 100.0);
             int led = 0;
             for (int row = 0; row < RowLengths.Length; row++)
             {
@@ -243,38 +346,84 @@ namespace ApexSenseBridgeTray.Services
                     // Bounding square of the triangle: 16 columns wide, 16 rows high.
                     double u = Clamp01((x + 7.5) / 15.0);
                     double v = Clamp01(y / 15.0);
-                    double su;
-                    double sv;
-                    if (aspect > 1.0)
+                    double su = 0.5 + (u - 0.5) / extentX - offsetX;
+                    double sv = 0.5 + (v - 0.5) / extentY - offsetY;
+                    int index = led++ * 3;
+                    if (su < 0 || su > 1 || sv < 0 || sv > 1) continue;
+                    double px = su * (width - 1), py = sv * (height - 1);
+                    if (filter.Mode == DockSampling.Original)
                     {
-                        double scale = 1.0 / aspect;
-                        su = 0.5 + (u - 0.5) * scale;
-                        sv = v;
+                        byte r, g, b;
+                        SampleBgra(frame.Bgra, width, height, px, py, out r, out g, out b);
+                        rgb[index] = DockColorTools.SrgbToLinearByte(r);
+                        rgb[index + 1] = DockColorTools.SrgbToLinearByte(g);
+                        rgb[index + 2] = DockColorTools.SrgbToLinearByte(b);
                     }
                     else
                     {
-                        double scale = aspect;
-                        su = u;
-                        sv = 0.5 + (v - 0.5) * scale;
+                        SampleArea(frame, px, py, dx, dy, filter.Mode, cutoff, rgb, index);
                     }
-                    // Zoom about the image centre, then pan. A positive offset
-                    // moves the picture right/down; outside the picture is black.
-                    su = 0.5 + (su - 0.5) / zoom - offsetX;
-                    sv = 0.5 + (sv - 0.5) / zoom - offsetY;
-                    byte r = 0, g = 0, b = 0;
-                    if (su >= 0.0 && su <= 1.0 && sv >= 0.0 && sv <= 1.0)
-                        SampleBgra(bgra, width, height, su * (width - 1), sv * (height - 1),
-                                   out r, out g, out b);
-                    // The dock drives its LEDs from linear bytes. Convert the
-                    // sampled sRGB image so an imported GIF looks like the
-                    // source instead of being washed out.
-                    rgb[led * 3] = DockColorTools.SrgbToLinearByte(r);
-                    rgb[led * 3 + 1] = DockColorTools.SrgbToLinearByte(g);
-                    rgb[led * 3 + 2] = DockColorTools.SrgbToLinearByte(b);
-                    led++;
                 }
             }
             return new DockPresetFrame(rgb);
+        }
+
+        private static readonly double[] Linear = BuildLinearTable();
+
+        private static double[] BuildLinearTable()
+        {
+            var table = new double[256];
+            for (int i = 0; i < table.Length; i++)
+                table[i] = DockColorTools.SrgbToLinear(i / 255.0);
+            return table;
+        }
+
+        private static void SampleArea(DockAnimationSourceFrame frame, double x, double y,
+                                       double dx, double dy, DockSampling mode, double cutoff,
+                                       byte[] rgb, int index)
+        {
+            double left = Math.Max(0, x + 0.5 - dx / 2);
+            double right = Math.Min(frame.Width, x + 0.5 + dx / 2);
+            double top = Math.Max(0, y + 0.5 - dy / 2);
+            double bottom = Math.Min(frame.Height, y + 0.5 + dy / 2);
+            double area = (right - left) * (bottom - top);
+            double r = 0, g = 0, b = 0;
+            var pixels = frame.Bgra;
+            for (int sy = (int)top; sy < bottom; sy++)
+            {
+                double wy = Math.Min(bottom, sy + 1) - Math.Max(top, sy);
+                int p = (sy * frame.Width + (int)left) * 4;
+                for (int sx = (int)left; sx < right; sx++, p += 4)
+                {
+                    // Weight in linear light over black. Hidden colour in transparent
+                    // GIF/PNG pixels must never tint neighbouring LEDs.
+                    double weight = wy * (Math.Min(right, sx + 1) - Math.Max(left, sx)) * pixels[p + 3];
+                    r += Linear[pixels[p + 2]] * weight;
+                    g += Linear[pixels[p + 1]] * weight;
+                    b += Linear[pixels[p]] * weight;
+                }
+            }
+            r /= area;
+            g /= area;
+            b /= area;
+
+            double peak = Math.Max(r, Math.Max(g, b));
+            double low = Math.Min(r, Math.Min(g, b));
+            double luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            // Small differences in weak channels can become strong casts on
+            // LEDs. Fade near-neutral shadows to grey, leaving saturated art alone.
+            if (peak == 0) return;
+            double neutral = Clamp01((48 - peak) / 24) * Clamp01((low / peak - 0.35) / 0.20);
+            if (mode == DockSampling.Monochrome || neutral == 1)
+            {
+                if (luma >= cutoff)
+                    rgb[index] = rgb[index + 1] = rgb[index + 2] = (byte)Math.Round(luma);
+                return;
+            }
+            if (peak + (luma - peak) * neutral < cutoff) return;
+            rgb[index] = (byte)Math.Round(r + (luma - r) * neutral);
+            rgb[index + 1] = (byte)Math.Round(g + (luma - g) * neutral);
+            rgb[index + 2] = (byte)Math.Round(b + (luma - b) * neutral);
         }
 
         private static double Clamp01(double value)

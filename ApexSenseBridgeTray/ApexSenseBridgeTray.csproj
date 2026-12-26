@@ -94,6 +94,8 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Themes\DockEditor.xaml" />
+    <Page Include="DockImportWindow.xaml" />
     <Page Include="DockPresetWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -106,6 +108,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="TriggerProcessWindow.xaml" />
     <Page Include="TriggerEffectStudioWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -142,6 +145,9 @@
       <DependentUpon>RgbColorWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="DockImportWindow.xaml.cs">
+      <DependentUpon>DockImportWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="DockPresetWindow.xaml.cs">
       <DependentUpon>DockPresetWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -153,6 +159,9 @@
     <Compile Include="ControllerTestWindow.xaml.cs">
       <DependentUpon>ControllerTestWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="TriggerProcessWindow.xaml.cs">
+      <DependentUpon>TriggerProcessWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="TriggerEffectStudioWindow.xaml.cs">
       <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
@@ -173,6 +182,19 @@
     <Compile Include="Services\VirtualDualSenseBridgeClient.cs" />
     <Compile Include="Services\ControllerAudioTestService.cs" />
     <Compile Include="Services\TriggerEffectStudioService.cs" />
+    <Compile Include="Services\TriggerPresetLibrary.cs" />
+    <Compile Include="TriggerEffectStudioWindow.Ranges.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TriggerEffectStudioWindow.ZoneSteps.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TriggerEffectStudioWindow.Rhythm.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TriggerEffectStudioWindow.Presets.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Services\TriggerGameDetector.cs" />
     <Compile Include="Services\DiagnosticReportService.cs" />
     <Compile Include="Services\DockProfileSyncService.cs" />

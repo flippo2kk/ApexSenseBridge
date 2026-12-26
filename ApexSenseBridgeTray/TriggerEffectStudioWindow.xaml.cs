@@ -35,12 +35,8 @@ namespace ApexSenseBridgeTray
         Bow
     }
 
-    // A preset chip in the Trigger Editor palette. Mapping mirrors Controller
-    // Test exactly (VirtualDualSenseProtocol.NormalizeTriggerMode):
-    //   Snap/weapon presets -> click effect "Выстрел" (native Apex6ImpactShape)
-    //   machinegun/rifle/smg/lmg -> 130 Hz vibration (native 0x26)
-    //   resistance -> nine-zone Feedback ramp (native 0x21)
-    //   pulsation -> 130 Hz vibration; bow -> linear ramp + Snap (native 0x22)
+    // Automatic weapons use native pulse trains. Additional modes use
+    // vibration curves with their own frequency, except for the Snap click.
     internal sealed class TriggerEditorPreset
     {
         public string Id;
@@ -48,6 +44,15 @@ namespace ApexSenseBridgeTray
         public TriggerEditorPresetKind Kind;
         public bool IsWeapon;
         public int DefaultStartRaw = 80;
+        public bool IsBand => !IsWeapon && Kind != TriggerEditorPresetKind.Snap;
+
+        public int LegacyMedium(int strength)
+        {
+            int level = strength <= 60 ? 1 : strength <= 78 ? 2 : strength <= 92 ? 3 : 4;
+            return level * (Kind == TriggerEditorPresetKind.Pulsation ? 100 :
+                Kind == TriggerEditorPresetKind.Bow ? 60 : 80);
+        }
+        public int DefaultHz => Kind == TriggerEditorPresetKind.Pulsation ? 130 : 85;
     }
 
     internal static class TriggerEditorPresets
@@ -132,15 +137,6 @@ namespace ApexSenseBridgeTray
         private int timelineDragStartEnd;
         private bool timelineDragMoved;
         private const string TriggerPresetDataFormat = "ApexSenseBridge.TriggerEditorPreset";
-        // Controller Test raw levels are 2/4/6/8. Snap drive = burstDriveForForce(level*8):
-        // 70+57*(force-8)/40 -> 81,104,127,127 -> 64/82/100/100% of the 127 click drive.
-        private static readonly int[] PresetClickStrengthPercent = { 64, 82, 100, 100 };
-        // Bow snap force = min(8, level+3)*8 -> drives 116,127,127,127 -> 91/100/100/100%.
-        private static readonly int[] PresetBowSnapStrengthPercent = { 91, 100, 100, 100 };
-        private static readonly int[] PresetVibrationStrength = { 2, 4, 6, 8 };
-        // Feedback medium percent = raw/20*100. Native vibration amplitude = 10*level,
-        // so medium percent = 50*level -> 100/200/300/400% (slider now goes to 400%).
-        private static readonly int[] PresetVibrationMediumPercent = { 100, 200, 300, 400 };
         private Point? presetDragStart;
         private string presetDragId;
         private string selectedPresetCardId = "weapon:machinegun";
@@ -157,6 +153,7 @@ namespace ApexSenseBridgeTray
         private string presetPreviewPresetId = "";
         private DispatcherTimer presetPreviewDebounceTimer;
         private int presetPendingStrength = 100;
+        private bool normalizedModePower;
         private int presetPendingFrequency = 2;
         private RecordedTriggerEffect selectedRecorded;
         private TriggerKickdownProfile selectedModified;
@@ -211,8 +208,7 @@ namespace ApexSenseBridgeTray
         private static readonly Brush PresetIconSelBg = Frozen(Color.FromRgb(0x1D, 0x3B, 0x73));
         private static readonly Brush PresetIconStroke = Frozen(Color.FromRgb(0x7F, 0xB4, 0xFF));
         private static readonly Brush PresetDropBrush = Frozen(Color.FromArgb(0x38, 0x4C, 0x8D, 0xFF));
-        private static readonly Brush ModeChipBg = Frozen(Color.FromRgb(0x1A, 0x2D, 0x50));
-        private static readonly Brush ModeChipBorder = Frozen(Color.FromRgb(0x2B, 0x3E, 0x63));
+        private static readonly Brush ModeChipBg = Frozen(Color.FromRgb(0x13, 0x3E, 0x47));
         private static readonly Brush MutedBrush = Frozen(Color.FromRgb(0x6E, 0x79, 0x95));
         private static readonly Brush TextBrush = Frozen(Color.FromRgb(0xF4, 0xF6, 0xFB));
         private static readonly Brush SoftTextBrush = Frozen(Color.FromRgb(0xAA, 0xB4, 0xCC));
@@ -232,6 +228,8 @@ namespace ApexSenseBridgeTray
             this.sessionManager = sessionManager;
             this.monitorService = monitorService;
             InitializeComponent();
+            Height = Math.Min(Height, SystemParameters.WorkArea.Height - 16);
+            Width = Math.Min(Width, SystemParameters.WorkArea.Width - 16);
             WindowCorners.ApplyRounded(this);
             PreviewKeyDown += OnEditorPreviewKeyDown;
             if (PresetPopup != null) PresetPopup.Closed += OnPresetPopupClosed;
@@ -243,14 +241,15 @@ namespace ApexSenseBridgeTray
                 .Select(preset => LocalizationManager.Get(preset.LocalizationKey))
                 .ToArray();
             InitializePresetPalette();
+            LoadUserPresets();
             presetPreviewDebounceTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(220)
             };
             presetPreviewDebounceTimer.Tick += OnPresetPreviewDebounceTick;
 
-            settings.TriggerStudioGameProcess =
-                TriggerGameDetector.NormalizeProcessName(settings.TriggerStudioGameProcess);
+            this.settings.TriggerStudioGameProcess =
+                TriggerGameDetector.NormalizeProcessName(this.settings.TriggerStudioGameProcess);
 
             recordTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             recordTimer.Tick += (s, e) =>
@@ -274,7 +273,7 @@ namespace ApexSenseBridgeTray
             GamesPanel.Visibility = Visibility.Collapsed;
             EffectList.ItemsSource = recordedEffects;
             SetEditorStatus(string.Empty);
-            RefreshGamesUi(settings.TriggerStudioGameProcess, null);
+            RefreshGamesUi(this.settings.TriggerStudioGameProcess, null);
             ClearEditorSelection();
         }
 
@@ -289,10 +288,9 @@ namespace ApexSenseBridgeTray
         {
             GamepadNavigationService.IsNavigationSuspended = true;
             previewTimer.Start();
-            if (profiles.HasProfiles && selectedRecorded == null && selectedModified == null)
+            if (selectedRecorded == null && selectedModified == null)
             {
                 TabModified.IsChecked = true;
-                OnLeftTabChanged(null, null);
             }
             UpdateTriggerVisual();
         }
@@ -403,6 +401,7 @@ namespace ApexSenseBridgeTray
         {
             var editable = EditorEditable && !Busy;
             EditorPanel.IsEnabled = editable;
+            if (RangePanel != null) RangePanel.IsEnabled = editable;
             BtnPlay.IsEnabled = editable;
             BtnStopPlayback.IsEnabled = playbackRunning || presetPreviewRunning;
             BtnSave.IsEnabled = editable;
@@ -410,6 +409,9 @@ namespace ApexSenseBridgeTray
             UpdateVibrationSegmentButtons();
             UpdatePresetChipAvailability();
             ChkApplyBoth.IsEnabled = editable;
+            ChkGlobal.IsEnabled = editable && (editingModified
+                ? TriggerKickdownProfile.ValidEffectId(selectedModified.EffectId, selectedModified.Mode)
+                : TriggerKickdownProfile.ValidEffectId(selectedRecorded.BytesDisplay, selectedRecorded.Mode));
             TxtName.IsEnabled = editable;
             EffectList.IsHitTestVisible = !Busy;
             EffectList.Focusable = !Busy;
@@ -423,7 +425,7 @@ namespace ApexSenseBridgeTray
             {
                 BtnExportGame.IsEnabled = !Busy && !string.IsNullOrWhiteSpace(SelectedGame) &&
                                           profiles.ForGame(SelectedGame).Count > 0;
-                BtnImportGame.IsEnabled = !Busy && !string.IsNullOrWhiteSpace(SelectedGame);
+                BtnImportGame.IsEnabled = !Busy;
                 BtnExportAll.IsEnabled = !Busy && profiles.HasProfiles;
                 BtnImportAll.IsEnabled = !Busy;
             }
@@ -439,7 +441,7 @@ namespace ApexSenseBridgeTray
                 if (selectedRecorded != null)
                 {
                     return profiles.FindMatch(selectedRecorded.GameProcess, selectedRecorded.Side,
-                        selectedRecorded.Mode, selectedRecorded.Mask, selectedRecorded.Packed) != null;
+                        selectedRecorded.Mode, selectedRecorded.Mask, selectedRecorded.Packed, selectedRecorded.BytesDisplay) != null;
                 }
                 return false;
             }
@@ -557,7 +559,7 @@ namespace ApexSenseBridgeTray
             TriggerKickdownProfile draft;
             if (timelineDrafts.TryGetValue(DraftKey(effect), out draft)) return draft.Clone();
             var saved = profiles.FindMatch(effect.GameProcess, effect.Side, effect.Mode,
-                effect.Mask, effect.Packed);
+                effect.Mask, effect.Packed, effect.BytesDisplay);
             return saved != null
                 ? saved.Clone()
                 : profiles.BuildDefault(effect, effect.GameProcess);
@@ -859,7 +861,7 @@ namespace ApexSenseBridgeTray
                     if (merged.Effects.Count >= 8) break;
                     if (merged.Effects.Any(existing =>
                             existing.PositionPercent == item.PositionPercent &&
-                            existing.Shape == item.Shape)) continue;
+                            existing.EndPercent == item.EndPercent && existing.Shape == item.Shape)) continue;
                     merged.Effects.Add(item.Clone());
                 }
                 foreach (var weaponPreset in profile.WeaponPresets ?? new List<TriggerWeaponPresetEffect>())
@@ -986,6 +988,8 @@ namespace ApexSenseBridgeTray
             CaptureEditorDraft();
             string game = null;
             var savedCount = 0;
+            var updated = profiles.Copy();
+            var drafts = new Dictionary<string, TriggerKickdownProfile>();
             foreach (var entry in timelineEntries)
             {
                 var effect = entry.Effect;
@@ -999,7 +1003,7 @@ namespace ApexSenseBridgeTray
                 else
                 {
                     var existing = profiles.FindMatch(effect.GameProcess, effect.Side,
-                        effect.Mode, effect.Mask, effect.Packed);
+                        effect.Mode, effect.Mask, effect.Packed, effect.BytesDisplay);
                     profile = existing ?? profiles.BuildDefault(effect, effect.GameProcess);
                 }
                 if (string.IsNullOrWhiteSpace(profile.Name))
@@ -1007,16 +1011,16 @@ namespace ApexSenseBridgeTray
                     profile.Name = string.IsNullOrWhiteSpace(effect.Name)
                         ? effect.GameProcess : effect.Name;
                 }
-                profiles.Upsert(profile);
-                var stored = profiles.All.FirstOrDefault(item =>
-                    string.Equals(item.Id, profile.Id, StringComparison.OrdinalIgnoreCase));
-                timelineDrafts[key] = (stored ?? profile).Clone();
+                if (!TryUpsertProfile(updated, profile)) return;
+                drafts[key] = profile.Clone();
                 game = profile.Game;
                 savedCount++;
             }
             try
             {
-                profiles.Save(TriggerStudioPaths.ProfilesPath);
+                updated.Save(TriggerStudioPaths.ProfilesPath);
+                profiles = updated;
+                foreach (var pair in drafts) timelineDrafts[pair.Key] = pair.Value;
             }
             catch (Exception ex)
             {
@@ -1053,6 +1057,11 @@ namespace ApexSenseBridgeTray
         private void SetEditorStatus(string text)
         {
             TxtEditorStatus.Text = text ?? string.Empty;
+            if (PresetPopup != null && PresetPopup.IsOpen && !string.IsNullOrEmpty(text))
+            {
+                PresetStatus.Text = text;
+                if (sequence != null) SeqStatus.Text = text;
+            }
         }
 
         // ---------- Recording ----------
@@ -1276,12 +1285,9 @@ namespace ApexSenseBridgeTray
             if (string.IsNullOrWhiteSpace(game)) return;
             settings.TriggerStudioGameProcess = TriggerGameDetector.NormalizeProcessName(game);
             settings.Save();
+            ClearEditorSelection();
             PopulateModifiedList(game, null);
-            if (editingModified && selectedModified != null &&
-                !string.Equals(selectedModified.Game, game, StringComparison.OrdinalIgnoreCase))
-            {
-                ClearEditorSelection();
-            }
+            if (ModifiedList.Items.Count > 0) ModifiedList.SelectedIndex = 0;
             UpdateEditorEnabledState();
         }
 
@@ -1323,9 +1329,15 @@ namespace ApexSenseBridgeTray
             SetEditorStatus(message);
         }
 
+        private void OnGuideClick(object sender, RoutedEventArgs e)
+        {
+            MessageBox.Show(this, LocalizationManager.Get("Loc_TriggerStudioFlowHint"),
+                LocalizationManager.Get("Loc_TriggerStudioGuide"), MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
         private void OnExportGameClick(object sender, RoutedEventArgs e)
         {
-            ExportConfig(SelectedGame);
+            if (!string.IsNullOrWhiteSpace(SelectedGame)) ExportConfig(SelectedGame);
         }
 
         private void OnExportAllClick(object sender, RoutedEventArgs e)
@@ -1342,11 +1354,18 @@ namespace ApexSenseBridgeTray
                 SetConfigStatus(LocalizationManager.Get("Loc_TriggerStudioConfigNoSelectedGame"));
                 return;
             }
-            var count = scoped ? profiles.ForGame(SelectedGame).Count : profiles.All.Count;
+            var count = scoped ? profiles.ForGame(game).Count : profiles.All.Count;
             if (count == 0)
             {
                 SetConfigStatus(LocalizationManager.Get("Loc_TriggerStudioConfigNoProfiles"));
                 return;
+            }
+            string process = null;
+            if (scoped)
+            {
+                var prompt = new TriggerProcessWindow(profiles, game) { Owner = this };
+                if (prompt.ShowDialog() != true) return;
+                process = prompt.TargetGame;
             }
             var dialog = new SaveFileDialog
             {
@@ -1356,14 +1375,20 @@ namespace ApexSenseBridgeTray
                 AddExtension = true,
                 OverwritePrompt = true,
                 FileName = scoped
-                    ? "ApexSenseBridge-" + SafeConfigFileName(SelectedGame) + ".ini"
+                    ? "ApexSenseBridge-" + SafeConfigFileName(process) + ".ini"
                     : "ApexSenseBridge-all-games.ini",
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
             };
             if (dialog.ShowDialog(this) != true) return;
             try
             {
-                var exported = profiles.Export(dialog.FileName, scoped ? SelectedGame : null);
+                if (string.Equals(System.IO.Path.GetFullPath(dialog.FileName),
+                    TriggerStudioPaths.ProfilesPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    SetConfigStatus(LocalizationManager.Get("Loc_TriggerStudioProtectedFile"));
+                    return;
+                }
+                var exported = profiles.Export(dialog.FileName, game, process);
                 if (exported == 0)
                 {
                     SetConfigStatus(LocalizationManager.Get("Loc_TriggerStudioConfigNoProfiles"));
@@ -1381,22 +1406,17 @@ namespace ApexSenseBridgeTray
 
         private void OnImportGameClick(object sender, RoutedEventArgs e)
         {
-            ImportConfig(SelectedGame);
+            ImportConfig(true);
         }
 
         private void OnImportAllClick(object sender, RoutedEventArgs e)
         {
-            ImportConfig(null);
+            ImportConfig(false);
         }
 
-        private void ImportConfig(string targetGame)
+        private void ImportConfig(bool scoped)
         {
             if (Busy) return;
-            if (!string.IsNullOrWhiteSpace(targetGame) && string.IsNullOrWhiteSpace(SelectedGame))
-            {
-                SetConfigStatus(LocalizationManager.Get("Loc_TriggerStudioConfigNoSelectedGame"));
-                return;
-            }
             var dialog = new OpenFileDialog
             {
                 Title = LocalizationManager.Get("Loc_TriggerStudioImportDialogTitle"),
@@ -1406,22 +1426,41 @@ namespace ApexSenseBridgeTray
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
             };
             if (dialog.ShowDialog(this) != true) return;
-            string error;
             IList<string> affected;
             int imported;
             try
             {
-                imported = profiles.Import(dialog.FileName, targetGame, out error, out affected);
-                if (imported == 0)
+                var file = TriggerStudioProfiles.Load(dialog.FileName, migrate: false);
+                if (!file.HasProfiles)
                 {
-                    var message = string.Equals(error, "no_profiles", StringComparison.Ordinal)
-                        ? LocalizationManager.Get("Loc_TriggerStudioConfigEmptyFile")
-                        : LocalizationManager.Get("Loc_TriggerStudioConfigInvalidFile");
-                    SetConfigStatus(string.Format(
-                        LocalizationManager.Get("Loc_TriggerStudioConfigImportFailed"), message));
+                    SetConfigStatus(LocalizationManager.Get("Loc_TriggerStudioConfigEmptyFile"));
                     return;
                 }
-                profiles.Save(TriggerStudioPaths.ProfilesPath);
+                string source = null, target = null;
+                if (scoped)
+                {
+                    var prompt = new TriggerProcessWindow(file, file.Games.First(), profiles) { Owner = this };
+                    if (prompt.ShowDialog() != true) return;
+                    source = prompt.SourceGame;
+                    target = prompt.TargetGame;
+                }
+                var updated = profiles.WithImport(file, source, target, out affected);
+                if (updated == null)
+                {
+                    SetConfigStatus(LocalizationManager.Get("Loc_TriggerStudioConfigInvalidFile"));
+                    return;
+                }
+                if (!scoped)
+                {
+                    var replaced = affected.Intersect(profiles.Games, StringComparer.OrdinalIgnoreCase).ToList();
+                    if (replaced.Count > 0 && MessageBox.Show(this,
+                        LocalizationManager.Format("Loc_TriggerStudioReplaceAll", string.Join(", ", replaced)),
+                        dialog.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                        != MessageBoxResult.Yes) return;
+                }
+                imported = scoped ? file.ForGame(source).Count : file.All.Count;
+                updated.Save(TriggerStudioPaths.ProfilesPath);
+                profiles = updated;
             }
             catch (Exception ex)
             {
@@ -1431,13 +1470,12 @@ namespace ApexSenseBridgeTray
             }
             foreach (var key in timelineDrafts
                 .Where(pair => affected.Any(game =>
-                    string.Equals(pair.Value.Game, game, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(pair.Value.Game, SelectedGame, StringComparison.OrdinalIgnoreCase)))
+                    string.Equals(pair.Value.Game, game, StringComparison.OrdinalIgnoreCase)))
                 .Select(pair => pair.Key).ToList())
             {
                 timelineDrafts.Remove(key);
             }
-            var firstGame = targetGame ?? affected.FirstOrDefault();
+            var firstGame = affected.First();
             var firstProfile = profiles.ForGame(firstGame).FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(firstGame))
             {
@@ -1535,20 +1573,21 @@ namespace ApexSenseBridgeTray
             TxtNotEditable.Visibility = Visibility.Collapsed;
             isLoading = true;
             ChkApplyBoth.IsChecked = false;
+            ChkGlobal.IsChecked = false;
             isLoading = false;
             UpdateTriggerTargetBadge();
             if (PresetPopup != null) PresetPopup.IsOpen = false;
             StopPresetPreview();
             effectItems = new List<TriggerEffectItem>();
             weaponPresetItems = new List<TriggerWeaponPresetEffect>();
+            modeBands.Clear();
             vibrationSegments = new List<TriggerVibrationSegment>();
             selectedVibrationSegmentIndex = 0;
             updatingVibrationSegments = true;
             if (CboVibrationSegments != null) CboVibrationSegments.Items.Clear();
             updatingVibrationSegments = false;
             if (VibrationSegmentsBar != null) VibrationSegmentsBar.Visibility = Visibility.Collapsed;
-            BuildEffectRows();
-            TxtNoEffects.Visibility = Visibility.Collapsed;
+            RebuildRanges();
             UpdateEditorEnabledState();
             UpdateValueLabels();
             UpdateTriggerVisual();
@@ -1571,7 +1610,7 @@ namespace ApexSenseBridgeTray
             TriggerKickdownProfile draft;
             var fromDraft = timelineDrafts.TryGetValue(DraftKey(effect), out draft);
             var saved = profiles.FindMatch(effect.GameProcess, effect.Side, effect.Mode,
-                effect.Mask, effect.Packed);
+                effect.Mask, effect.Packed, effect.BytesDisplay);
             var profile = fromDraft
                 ? draft.Clone()
                 : (saved ?? profiles.BuildDefault(effect, effect.GameProcess));
@@ -1583,6 +1622,7 @@ namespace ApexSenseBridgeTray
             PopulateEditor(profile);
             TxtName.Text = profile.Name;
             ChkApplyBoth.IsChecked = profile.MatchAnyFeedback;
+            ChkGlobal.IsChecked = profile.Global;
             UpdateTriggerTargetBadge();
             TxtGameInfo.Text = FormatGameInfo(effect.GameProcess, effect.BytesDisplay);
             editorDirty = fromDraft;
@@ -1603,6 +1643,7 @@ namespace ApexSenseBridgeTray
             PopulateEditor(profile);
             TxtName.Text = profile.Name;
             ChkApplyBoth.IsChecked = profile.MatchAnyFeedback;
+            ChkGlobal.IsChecked = profile.Global;
             UpdateTriggerTargetBadge();
             TxtGameInfo.Text = FormatGameInfo(profile.Game, profile.EffectId);
             editorDirty = false;
@@ -1625,12 +1666,30 @@ namespace ApexSenseBridgeTray
             get { return editorVibrationMode == 0x21; }
         }
 
+        private static string DisplayFrequency(TriggerVibrationSegment band)
+        {
+            if (band.Rhythm == null) return band.Frequency.ToString(CultureInfo.InvariantCulture);
+            int low = band.Rhythm.Frequencies.Min(), high = band.Rhythm.Frequencies.Max();
+            return low == high ? low.ToString() : low + "–" + high;
+        }
+
+        private static string CurveTitle(TriggerVibrationSegment band)
+        {
+            if (string.IsNullOrEmpty(band.Curve)) return "";
+            var preset = TriggerEditorPresets.Find("mode:" + band.Curve);
+            return preset == null ? "" : LocalizationManager.Get(preset.NameKey) + "  ";
+        }
+
+        private int BandPower(TriggerVibrationSegment band) =>
+            VibrationPower.Display(band.MediumPercent, band.NormalizedPower, legacyBoost,
+                editorVibrationMode, band.Frequency);
+
         private string FormatVibrationSegment(int index, TriggerVibrationSegment segment)
         {
             return string.Format(CultureInfo.InvariantCulture,
                 LocalizationManager.Get("Loc_TriggerStudioVibrationSegmentItemFormat"),
                 index + 1, segment.StartPercent, segment.EndPercent,
-                segment.MediumPercent, segment.Frequency);
+                BandPower(segment), DisplayFrequency(segment));
         }
 
         private TriggerVibrationSegmentChoice MakeVibrationSegmentChoice(
@@ -1638,7 +1697,7 @@ namespace ApexSenseBridgeTray
         {
             return new TriggerVibrationSegmentChoice
             {
-                Text = FormatVibrationSegment(index, segment),
+                Text = (segment.PressOnly ? "→  " : "") + CurveTitle(segment) + FormatVibrationSegment(index, segment),
                 Brush = VibrationSegmentBrush(index)
             };
         }
@@ -1646,25 +1705,33 @@ namespace ApexSenseBridgeTray
         private void InitializeVibrationSegments(TriggerKickdownProfile profile)
         {
             vibrationSegments = new List<TriggerVibrationSegment>();
+            modeBands.Clear();
             if (profile.VibrationSegments != null)
             {
                 foreach (var segment in profile.VibrationSegments)
-                    if (segment != null) vibrationSegments.Add(segment.Clone());
+                {
+                    if (segment == null) continue;
+                    if (BandCount >= 16) break;
+                    var destination = SupportsVibrationSegments && !string.IsNullOrEmpty(segment.Curve)
+                        ? modeBands : vibrationSegments;
+                    destination.Add(segment.Clone());
+                }
             }
-            if (vibrationSegments.Count == 0 && !profile.VibrationSegmentsSpecified)
+            if (BandCount == 0 && !profile.VibrationSegmentsSpecified)
             {
                 vibrationSegments.Add(new TriggerVibrationSegment
                 {
                     StartPercent = Clamp(profile.StartPercent, 0, 99),
                     EndPercent = Clamp(profile.ClickPercent, 1, 100),
-                    MediumPercent = Clamp(profile.MediumPercent, 0, 400),
+                    MediumPercent = profile.MediumPercent,
+                    NormalizedPower = profile.NormalizedPower,
                     Frequency = Clamp(profile.Frequency, 1, 180)
                 });
             }
-            else if (vibrationSegments.Count > 16)
-            {
-                vibrationSegments = vibrationSegments.Take(16).ToList();
-            }
+            // A legacy profile can contain a single rhythm shared by all zones.
+            if (SupportsVibrationSegments && profile.Rhythm != null)
+                foreach (var band in vibrationSegments)
+                    if (band.Rhythm == null) band.Rhythm = profile.Rhythm.Clone();
             // Number and colour sections in trigger-travel order (1 = leftmost).
             vibrationSegments = vibrationSegments
                 .OrderBy(segment => segment.StartPercent)
@@ -1723,11 +1790,13 @@ namespace ApexSenseBridgeTray
             isLoading = true;
             try
             {
+                ChkBandPressOnly.IsChecked = segment.PressOnly;
+                LoadBandSteps(segment);
                 SliderStart.Value = Clamp(segment.StartPercent, 0, 99);
                 SliderEnd.Value = Clamp(segment.EndPercent, 1, 100);
                 if (SliderStart.Value >= SliderEnd.Value)
                     SliderStart.Value = Math.Max(0, SliderEnd.Value - 1);
-                SliderMedium.Value = Clamp(segment.MediumPercent, 0, 400);
+                SliderMedium.Value = BandPower(segment);
                 SliderFrequency.Value = Clamp(segment.Frequency, 1, 180);
             }
             finally
@@ -1742,11 +1811,11 @@ namespace ApexSenseBridgeTray
             if (selectedVibrationSegmentIndex < 0 ||
                 selectedVibrationSegmentIndex >= vibrationSegments.Count) return;
             var segment = vibrationSegments[selectedVibrationSegmentIndex];
+            segment.PressOnly = ChkBandPressOnly.IsChecked == true;
             segment.StartPercent = Clamp((int)Math.Round(SliderStart.Value), 0, 99);
             segment.EndPercent = Clamp((int)Math.Round(SliderEnd.Value), 1, 100);
             if (segment.StartPercent >= segment.EndPercent)
                 segment.StartPercent = Math.Max(0, segment.EndPercent - 1);
-            segment.MediumPercent = Clamp((int)Math.Round(SliderMedium.Value), 0, 400);
             segment.Frequency = Clamp((int)Math.Round(SliderFrequency.Value), 1, 180);
         }
 
@@ -1757,12 +1826,16 @@ namespace ApexSenseBridgeTray
             VibrationSegmentsBar.Visibility = SupportsVibrationSegments && HasEditorSelection
                 ? Visibility.Visible : Visibility.Collapsed;
             CboVibrationSegments.IsEnabled = editable && vibrationSegments.Count > 0;
-            BtnAddVibrationSegment.IsEnabled = editable && vibrationSegments.Count < 16;
+            ChkBandPressOnly.Visibility = vibrationSegments.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            BtnAddVibrationSegment.IsEnabled = editable && BandCount < 16;
             BtnRemoveVibrationSegment.IsEnabled = editable && vibrationSegments.Count > 0;
-            if (SliderStart != null) SliderStart.IsEnabled = editable && vibrationSegments.Count > 0;
-            if (SliderEnd != null) SliderEnd.IsEnabled = editable && vibrationSegments.Count > 0;
-            if (SliderMedium != null) SliderMedium.IsEnabled = editable && vibrationSegments.Count > 0;
-            if (SliderFrequency != null) SliderFrequency.IsEnabled = editable && vibrationSegments.Count > 0;
+            bool hasBand = SupportsVibrationSegments && vibrationSegments.Count > 0;
+            BandContainer.Visibility = HasEditorSelection && !IsWeaponEditor ? Visibility.Visible : Visibility.Collapsed;
+            BandPanel.Visibility = hasBand || (!SupportsVibrationSegments && !IsWeaponEditor)
+                ? Visibility.Visible : Visibility.Collapsed;
+            ZoneDesigner.Visibility = hasBand ? Visibility.Visible : Visibility.Collapsed;
+            FixedBandFields.Visibility = SupportsVibrationSegments ? Visibility.Collapsed : Visibility.Visible;
+            FixedFrequency.Visibility = FixedBandFields.Visibility;
         }
 
         private void OnVibrationSegmentSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1780,7 +1853,7 @@ namespace ApexSenseBridgeTray
         private void OnAddVibrationSegmentClick(object sender, RoutedEventArgs e)
         {
             if (Busy || !EditorEditable || !SupportsVibrationSegments ||
-                vibrationSegments.Count >= 16) return;
+                BandCount >= 16) return;
             CaptureSlidersIntoSelectedSegment();
             var previous = vibrationSegments.Count > 0
                 ? vibrationSegments[Clamp(selectedVibrationSegmentIndex, 0, vibrationSegments.Count - 1)]
@@ -1821,6 +1894,7 @@ namespace ApexSenseBridgeTray
                 StartPercent = start,
                 EndPercent = end,
                 MediumPercent = previous.MediumPercent,
+                NormalizedPower = previous.NormalizedPower,
                 Frequency = previous.Frequency
             };
             vibrationSegments.Add(created);
@@ -1903,11 +1977,14 @@ namespace ApexSenseBridgeTray
             }
         }
 
+        private const double TimelineTrackY = 12.0;
+        private const double TimelineTrackHeight = 20.0;
+
         private int HitTestTimelineSegment(Point point, double trackWidth,
                                            out TimelineDragMode mode)
         {
             mode = TimelineDragMode.None;
-            if (point.Y < 27.0 || point.Y > 74.0) return -1;
+            if (point.Y < TimelineTrackY - 10 || point.Y > TimelineTrackY + TimelineTrackHeight + 12) return -1;
             var percent = ClampDouble(point.X / Math.Max(20.0, trackWidth) * 100.0, 0.0, 100.0);
             var edgePercent = Math.Max(0.8, 8.0 / Math.Max(20.0, trackWidth) * 100.0);
             Func<double, double, bool> nearStart = (value, start) =>
@@ -1955,6 +2032,7 @@ namespace ApexSenseBridgeTray
             TimelineDragMode mode;
             var hit = HitTestTimelineSegment(position, trackWidth, out mode);
             if (hit < 0 || mode == TimelineDragMode.None) return;
+            TriggerBarCanvas.Focus();
             if (hit != selectedVibrationSegmentIndex)
             {
                 CaptureSlidersIntoSelectedSegment();
@@ -2114,39 +2192,13 @@ namespace ApexSenseBridgeTray
             foreach (var preset in TriggerEditorPresets.All)
             {
                 var name = LocalizationManager.Get(preset.NameKey);
-                if (preset.IsWeapon)
-                {
-                    PresetWeaponsPanel.Children.Add(CreateWeaponPresetCard(preset, name));
-                }
-                else
-                {
-                    var chip = new Border
-                    {
-                        Tag = preset.Id,
-                        Background = ModeChipBg,
-                        BorderBrush = ModeChipBorder,
-                        BorderThickness = new Thickness(1),
-                        CornerRadius = new CornerRadius(13),
-                        Padding = new Thickness(9, 4, 9, 4),
-                        Margin = new Thickness(0, 0, 6, 5),
-                        Cursor = Cursors.Hand,
-                        ToolTip = string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetChipHint"), name),
-                        Child = new TextBlock
-                        {
-                            Text = name, FontSize = 10.5, Foreground = TextBrush,
-                            VerticalAlignment = VerticalAlignment.Center
-                        }
-                    };
-                    chip.PreviewMouseLeftButtonDown += OnPresetElementMouseDown;
-                    chip.PreviewMouseMove += OnPresetElementMouseMove;
-                    chip.PreviewMouseLeftButtonUp += OnPresetElementMouseUp;
-                    PresetModesPanel.Children.Add(chip);
-                }
+                var panel = preset.IsWeapon ? PresetWeaponsPanel : PresetModesPanel;
+                panel.Children.Add(CreatePresetCard(preset, name));
             }
             if (TriggerEditorPresets.Find(selectedPresetCardId) == null ||
                 !TriggerEditorPresets.Find(selectedPresetCardId).IsWeapon)
                 selectedPresetCardId = "weapon:machinegun";
-            SyncPresetControls(TriggerEditorPresets.Find(selectedPresetCardId), true);
+            SyncPresetControls(TriggerEditorPresets.Find(selectedPresetCardId));
             UpdatePresetCardSelectionStyles();
             UpdatePresetChipAvailability();
         }
@@ -2155,6 +2207,10 @@ namespace ApexSenseBridgeTray
         {
             switch (preset.Id)
             {
+                case "mode:resistance": return "Loc_PaletteDescResistance";
+                case "mode:pulsation": return "Loc_PaletteDescPulsation";
+                case "mode:snap": return "Loc_PaletteDescSnap";
+                case "mode:bow": return "Loc_PaletteDescBow";
                 case "weapon:machinegun": return "Loc_TriggerPresetDescMachineGun";
                 case "weapon:rifle": return "Loc_TriggerPresetDescRifle";
                 case "weapon:smg": return "Loc_TriggerPresetDescSubmachineGun";
@@ -2170,89 +2226,141 @@ namespace ApexSenseBridgeTray
             }
         }
 
-        private static string PresetIconGeometryData(string id)
+        // Two layers share a fixed 40-unit artboard so the family keeps the
+        // same optical size and line weight at different display scales.
+        private static string[] PresetArtwork(string id)
         {
             switch (id)
             {
-                case "weapon:machinegun":
-                    return "M2,9 H15 V13 H12 V16 H9 V13 H5 L2,15 Z M15,10 H22 M18,12 V16 M5,16 L3,20 M10,16 V19";
-                case "weapon:rifle":
-                    return "M2,15 L14,7 H19 V10 H16 L7,17 H4 Z M19,8 H22 M17,14 L14,20";
-                case "weapon:smg":
-                    return "M5,8 H17 V12 H12 V15 H9 V12 H5 Z M17,9 H21 M11,15 V19";
-                case "weapon:lmg":
-                    return "M3,8 H19 V12 H15 V15 H12 V12 H7 Z M19,10 H22 M5,15 L2,20 M12,15 L14,20";
-                case "weapon:pistol":
-                    return "M4,8 H20 V12 H13 L12,16 H9 L9,12 H4 Z M9,12 L7,18";
-                case "weapon:shotgun":
-                    return "M2,14 L17,7 H21 V10 H19 L5,17 Z M4,19 L14,14";
-                case "weapon:sniperrifle":
-                    return "M2,12 H22 M12,4 V20 M7,17 L12,14 L17,17 M17,8 H18";
-                case "weapon:sword":
-                    return "M4,19 L17,6 M14,5 L19,10 M7,13 L11,17 M3,20 L5,18";
-                case "weapon:blade":
-                    return "M5,19 C8,11 14,6 21,4 C17,10 13,15 7,18 M4,19 L8,20";
-                case "weapon:dagger":
-                    return "M12,3 L15,11 L13,15 L12,13 L11,15 L9,11 Z M8,16 H16 M12,16 V21";
-                case "weapon:axe":
-                    return "M6,20 L16,6 M11,4 C16,5 20,8 20,11 C17,10 14,10 12,12 M9,16 L13,18";
-                default:
-                    return "M8,20 L16,8 M14,4 C18,4 21,8 19,12 C17,15 13,13 11,12 L8,8 C6,6 8,4 12,4";
+                case "weapon:machinegun": return new[] {
+                    "M2,15 H8 L11,12 H26 V14 H35 V17 H26 V20 H13 L10,27 H6 L8,20 H6 L2,22 Z M14,12 L16,8 H23 L25,12 Z",
+                    "M14,21 H24 V29 H14 Z M31,12 V10 H35 V12 Z M36,14 L40,12 V19 L36,17 Z",
+                    "M16,23 V27 M19,23 V27 M22,23 V27 M17,11 H22" };
+                case "weapon:rifle": return new[] {
+                    "M1,18 L9,15 H13 V13 H24 L26,15 H34 V17 H27 L24,20 H14 L12,26 H8 L10,20 L2,24 Z M17,13 V10 H23 V13 Z M29,15 V12 H31 V15 Z",
+                    "M16,21 H21 Q21,25 25,28 L21,31 Q17,28 16,21 Z M34,14 H39 V18 H34 Z",
+                    "M14,16 H21 M25,16 H29" };
+                case "weapon:smg": return new[] {
+                    "M2,14 H10 L13,11 H16 V14 H26 V12 H29 V15 H35 V19 H30 V22 H19 L17,29 H11 L12,21 H6 L2,24 Z M8,16 H4 V19 H8 Z",
+                    "M22,23 H27 L29,33 H24 Z M33,14 H38 V20 H33 Z",
+                    "M14,17 H18 M21,17 H27 M24,26 L25,30" };
+                case "weapon:lmg": return new[] {
+                    "M1,16 H9 L12,13 H27 V15 H37 V18 H28 V20 H12 L10,27 H6 L7,21 L1,23 Z M13,13 V9 H23 V13 H21 V11 H15 V13 Z M29,17 L35,29 H32 L28,22 L26,29 H23 L27,17 Z",
+                    "M13,24 A5.5,5.5 0 1 0 24,24 A5.5,5.5 0 1 0 13,24 Z M36,14 H39 V19 H36 Z",
+                    "M17,24 A1.5,1.5 0 1 0 20,24 A1.5,1.5 0 1 0 17,24 Z M13,16 H24" };
+                case "weapon:pistol": return new[] {
+                    "M7,10 H10 V12 H30 V10 H33 V12 H36 V19 H23 L21,24 H17 L15,31 H6 L10,20 H5 V16 L7,15 Z M17,20 V22 H20 L21,20 Z",
+                    "M7,13 H35 V16 H7 Z M11,22 H15 L13,29 H9 Z",
+                    "M10,14 L9,16 M13,14 L12,16 M16,14 L15,16 M25,18 H31" };
+                case "weapon:shotgun": return new[] {
+                    "M1,24 L10,19 H14 L18,16 H38 V19 H20 L17,22 H13 L11,25 L9,24 L3,30 Z M23,20 H35 V22 H23 Z",
+                    "M18,20 H30 V24 H18 Z M30,12 H37 V15 H30 Z M23,12 H29 V15 H23 Z",
+                    "M21,21 V23 M24,21 V23 M27,21 V23" };
+                case "weapon:sniperrifle": return new[] {
+                    "M1,20 L9,17 H25 V19 H36 V17 H39 V22 H36 V21 H23 L20,23 H13 L11,28 H8 L9,22 L2,25 Z M10,11 H14 V15 H10 Z M14,12 H22 L26,10 V16 L22,14 H14 Z M16,14 H19 V17 H16 Z",
+                    "M24,21 L29,30 H26 L23,25 L21,30 H18 Z M14,23 H18 V27 H14 Z M17,10 V8 H21 V10 Z",
+                    "M12,19 H20" };
+                case "weapon:sword": return new[] {
+                    "M11,24 L28,7 L36,4 L33,12 L16,29 Z M4,32 L10,26 L14,30 L8,36 L6,38 L2,34 Z",
+                    "M6,21 L9,19 L21,31 L19,34 Z M15,26 L33,8 L17,28 Z",
+                    "M7,30 L10,33 M10,27 L13,30" };
+                case "weapon:blade": return new[] {
+                    "M4,27 Q22,24 35,4 Q35,23 17,30 L12,31 Z M10,29 L15,32 L7,38 L3,34 Z",
+                    "M10,27 Q25,24 34,9 Q29,24 16,29 Z M8,24 L11,23 L18,33 L15,35 Z",
+                    "M7,33 L9,35" };
+                case "weapon:dagger": return new[] {
+                    "M20,2 L26,17 L22,23 H18 L14,17 Z M17,24 H23 V34 H17 Z",
+                    "M20,6 L24,17 L20,21 Z M10,21 H30 L29,25 L21,24 H18 L11,25 Z M16,34 H24 V37 H16 Z",
+                    "M17,29 L23,27 M17,32 L23,30" };
+                case "weapon:axe": return new[] {
+                    "M22,6 L26,4 Q30,10 37,9 Q37,20 28,24 Q28,17 20,15 L14,12 L17,7 Z M20,13 L24,16 L10,37 L5,34 Z",
+                    "M33,10 L37,9 Q37,20 28,24 L28,20 Q34,16 33,10 Z M7,31 L12,34 L10,37 L5,34 Z",
+                    "M19,10 L23,12 M11,28 L14,30" };
+                case "weapon:club": return new[] {
+                    "M6,32 L17,20 Q20,11 29,5 Q34,2 37,8 Q39,12 32,18 L22,25 L10,36 L8,38 L3,33 Z",
+                    "M15,22 L19,18 L25,24 L21,27 Z M23,11 L26,8 L34,16 L31,19 Z M4,31 L11,36 L8,39 L2,34 Z",
+                    "M25,16 L28,13 M11,29 L14,32" };
+                case "mode:resistance": return new[] {
+                    "M4,26 H10 V34 H4 Z M13,21 H19 V34 H13 Z M22,16 H28 V34 H22 Z M31,11 H37 V34 H31 Z",
+                    "M3,20 L25,5 L23,2 H33 L30,12 L27,8 L5,23 Z", "" };
+                case "mode:snap": return new[] {
+                    "M21,2 L7,23 H18 L14,38 L33,15 H22 L27,2 Z",
+                    "M4,10 L6,8 L12,14 L10,16 Z M2,27 L10,25 L11,28 L3,30 Z M29,25 L36,30 L34,33 L27,27 Z M32,11 L38,7 L39,10 L33,14 Z", "" };
+                case "mode:pulsation": return new[] {
+                    "M1,18 H8 L13,5 H16 L22,29 L26,12 H29 L33,19 H39 V22 H31 L28,18 L24,35 H20 L14,12 L10,22 H1 Z",
+                    "M3,27 H6 V31 H3 Z M9,27 H12 V31 H9 Z M30,5 H33 V9 H30 Z M36,5 H39 V9 H36 Z", "" };
+                case "mode:bow": return new[] {
+                    "M9,2 Q19,6 23,18 V22 Q19,34 9,38 L8,35 Q18,29 19,20 Q18,11 8,5 Z M9,4 L5,20 L9,36 H7 L3,20 L7,4 Z",
+                    "M2,18 H30 V14 L39,20 L30,26 V22 H2 Z", "" };
+                case "rhythm": return new[] {
+                    "M2,17 H6 V24 H2 Z M10,9 H14 V31 H10 Z M18,4 H22 V36 H18 Z M26,12 H30 V28 H26 Z M34,17 H38 V24 H34 Z", "", "" };
+                default: return new[] {
+                    "M3,11 L20,3 L37,11 L20,19 Z M3,26 L20,34 L37,26 V30 L20,38 L3,30 Z",
+                    "M3,17 L20,25 L37,17 V21 L20,29 L3,21 Z", "" };
             }
         }
 
-        private Border CreateWeaponPresetIconBadge(string id)
+        private static Border PresetBadge(string id)
         {
-            var badge = new Border
+            bool mode = !id.StartsWith("weapon:", StringComparison.Ordinal);
+            var art = PresetArtwork(id);
+            var canvas = new Canvas { Width = 40, Height = 40 };
+            for (int i = 0; i < art.Length; ++i)
             {
-                Width = 34, Height = 34, CornerRadius = new CornerRadius(8),
-                Background = PresetIconBg, Margin = new Thickness(0, 0, 9, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new Viewbox
+                if (art[i].Length == 0) continue;
+                var color = mode ? ModeAccent : PresetIconStroke;
+                canvas.Children.Add(new System.Windows.Shapes.Path
                 {
-                    Width = 24, Height = 24,
-                    Child = new System.Windows.Shapes.Path
-                    {
-                        Data = Geometry.Parse(PresetIconGeometryData(id)),
-                        Stroke = PresetIconStroke, StrokeThickness = 1.7,
-                        StrokeStartLineCap = PenLineCap.Round,
-                        StrokeEndLineCap = PenLineCap.Round,
-                        StrokeLineJoin = PenLineJoin.Round,
-                        Fill = Brushes.Transparent
-                    }
-                }
+                    Data = Geometry.Parse(art[i]),
+                    Fill = i == 0 ? TextBrush : i == 1 ? color : null,
+                    Stroke = i == 2 ? PresetIconBg : null,
+                    StrokeThickness = 1.65, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+                });
+            }
+            return new Border
+            {
+                Width = 39, Height = 39, CornerRadius = new CornerRadius(9),
+                Background = mode ? ModeChipBg : PresetIconBg,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new Viewbox { Width = 32, Height = 32, Child = canvas }
             };
-            return badge;
         }
 
-        private Border CreateWeaponPresetCard(TriggerEditorPreset preset, string name)
+        private void OnPresetBadgeChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            var item = e.NewValue as UserTriggerPreset;
+            ((Border)sender).Child = item == null ? null :
+                PresetBadge(item.BaseId ?? (item.Pattern?.Rhythm == null ? "pattern" : "rhythm"));
+        }
+
+        private Border CreatePresetCard(TriggerEditorPreset preset, string name)
         {
             var card = new Border
             {
                 Tag = preset.Id,
-                Width = 192, Height = 60,
-                Margin = new Thickness(0, 0, 6, 4),
-                CornerRadius = new CornerRadius(8),
+                Height = 54, Margin = new Thickness(3),
+                CornerRadius = new CornerRadius(10),
+                ToolTip = name + " · " + LocalizationManager.Get(PresetDescriptionKey(preset)),
                 BorderThickness = new Thickness(1),
                 BorderBrush = PresetCardBorder,
                 Background = PresetCardBg,
-                Padding = new Thickness(8, 5, 7, 5),
+                Padding = new Thickness(7, 2, 5, 2),
                 Cursor = Cursors.Hand
             };
             var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var badge = CreateWeaponPresetIconBadge(preset.Id);
+            var badge = PresetBadge(preset.Id);
             Grid.SetColumn(badge, 0);
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var title = MakeText(name, 11.2, TextBrush, FontWeights.SemiBold);
+            var title = MakeText(name, 12.5, TextBrush, FontWeights.SemiBold);
             title.TextTrimming = TextTrimming.CharacterEllipsis;
-            var desc = MakeText(LocalizationManager.Get(PresetDescriptionKey(preset)), 10.2, SoftTextBrush);
-            desc.TextWrapping = TextWrapping.Wrap;
-            desc.TextTrimming = TextTrimming.None;
-            desc.MaxHeight = 30;
+            var desc = MakeText(LocalizationManager.Get(PresetDescriptionKey(preset)), 11, SoftTextBrush);
+            desc.TextWrapping = TextWrapping.NoWrap;
+            desc.TextTrimming = TextTrimming.CharacterEllipsis;
+            desc.MaxHeight = 34;
             desc.Margin = new Thickness(0, 1, 0, 0);
-            desc.LineHeight = 12;
+            desc.LineHeight = 14;
             texts.Children.Add(title);
             texts.Children.Add(desc);
             Grid.SetColumn(texts, 1);
@@ -2266,7 +2374,7 @@ namespace ApexSenseBridgeTray
         }
 
         // Unified custom drag + double-click handling for weapon cards and
-        // the additional mode chips. A DoDragDrop from a WPF Popup was unreliable
+        // the additional mode cards. A DoDragDrop from a WPF Popup was unreliable
         // (and cards lost MouseMove as soon as the pointer left them), so the
         // pressed element captures the mouse and we hit-test the timeline in
         // main-window coordinates. Releasing over the timeline adds the preset
@@ -2280,7 +2388,7 @@ namespace ApexSenseBridgeTray
             var preset = TriggerEditorPresets.Find(id);
             if (preset == null) return;
             if (presetPreviewDebounceTimer != null) presetPreviewDebounceTimer.Stop();
-            if (preset.IsWeapon) SelectPresetCard(id);
+            SelectPresetCard(id);
             if (e.ClickCount == 2)
             {
                 ResetPresetDrag();
@@ -2367,6 +2475,7 @@ namespace ApexSenseBridgeTray
                 };
             }
             var preview = source.Clone();
+            preview.Rhythm = null;
             preview.Mode = 0x21;
             preview.Effects = new List<TriggerEffectItem>();
             preview.WeaponPresets = new List<TriggerWeaponPresetEffect>();
@@ -2375,8 +2484,8 @@ namespace ApexSenseBridgeTray
             preview.StartPercent = 0;
             preview.ClickPercent = 1;
             preview.MediumPercent = 0;
+            preview.NormalizedPower = false;
             preview.Frequency = 85;
-            var level = PresetLevelFromStrength(strengthPercent);
             if (preset.IsWeapon)
             {
                 var presetName = preset.Id.StartsWith("weapon:", StringComparison.OrdinalIgnoreCase)
@@ -2385,7 +2494,7 @@ namespace ApexSenseBridgeTray
                 {
                     Preset = presetName,
                     Level = 4,
-                    StartRaw = Clamp(preset.DefaultStartRaw, 0, 255),
+                    StartRaw = PresetStartRaw(preset),
                     StrengthPercent = Clamp(strengthPercent, 25, 150),
                     PeriodPercent = PresetHasFrequencyControl(preset)
                         ? Clamp(periodPercent, 25, 200) : 100
@@ -2396,90 +2505,52 @@ namespace ApexSenseBridgeTray
             {
                 preview.Effects.Add(new TriggerEffectItem
                 {
-                    PositionPercent = 60, Shape = 1,
+                    PositionPercent = ModeStart(preset), Shape = 1,
                     StrengthPercent = Clamp(strengthPercent, 25, 150)
                 });
                 return preview;
             }
-            // Continuous modes: mirror AddModePreset's native-equivalent pattern
-            // (default starts, no overlap trimming — this is a standalone audition).
-            var created = new List<TriggerVibrationSegment>();
-            var nativeStrength = PresetVibrationStrength[level];
-            if (preset.Kind == TriggerEditorPresetKind.Pulsation)
-            {
-                created.Add(new TriggerVibrationSegment
-                {
-                    StartPercent = 10, EndPercent = 100,
-                    MediumPercent = PresetVibrationMediumPercent[level], Frequency = 130
-                });
-            }
-            else if (preset.Kind == TriggerEditorPresetKind.Resistance)
-            {
-                const int firstZone = 1, lastZone = 9, span = lastZone - firstZone;
-                for (var zone = firstZone; zone <= lastZone; ++zone)
-                {
-                    var sectionStart = (int)Math.Round(10 + 90 * (double)(zone - firstZone) / 9.0);
-                    var sectionEnd = zone == lastZone
-                        ? 100
-                        : (int)Math.Round(10 + 90 * (double)(zone - firstZone + 1) / 9.0);
-                    if (sectionEnd <= sectionStart) sectionEnd = Math.Min(100, sectionStart + 1);
-                    var zoneStrength = 1 + ((nativeStrength - 1) * (zone - firstZone) + span / 2) / span;
-                    created.Add(new TriggerVibrationSegment
-                    {
-                        StartPercent = sectionStart, EndPercent = sectionEnd,
-                        MediumPercent = Clamp(40 * zoneStrength, 0, 400), Frequency = 85
-                    });
-                }
-            }
-            else
-            {
-                const double start = 10, end = 70;
-                const int steps = 8;
-                for (var step = 0; step < steps; ++step)
-                {
-                    var sectionStart = (int)Math.Round(start + (end - start) * step / steps);
-                    var sectionEnd = step == steps - 1
-                        ? (int)end
-                        : (int)Math.Round(start + (end - start) * (step + 1) / steps);
-                    if (sectionEnd <= sectionStart) sectionEnd = Math.Min(100, sectionStart + 1);
-                    var midpoint = (sectionStart + sectionEnd) / 2.0;
-                    var draw = ClampDouble((midpoint - start) / (end - start), 0.0, 1.0);
-                    created.Add(new TriggerVibrationSegment
-                    {
-                        StartPercent = sectionStart, EndPercent = sectionEnd,
-                        MediumPercent = Clamp((int)Math.Round(30.0 * nativeStrength * draw), 0, 400),
-                        Frequency = 85
-                    });
-                }
-                preview.Effects.Add(new TriggerEffectItem
-                {
-                    PositionPercent = 70, Shape = 1,
-                    StrengthPercent = PresetBowSnapStrengthPercent[level]
-                });
-            }
-            preview.VibrationSegments = created;
-            if (created.Count > 0)
-            {
-                preview.StartPercent = created[0].StartPercent;
-                preview.ClickPercent = created[0].EndPercent;
-                preview.MediumPercent = created[0].MediumPercent;
-                preview.Frequency = created[0].Frequency;
-            }
+            var band = MakeModeBand(preset, strengthPercent, null);
+            preview.VibrationSegments.Add(band);
+            preview.StartPercent = band.StartPercent;
+            preview.ClickPercent = band.EndPercent;
+            preview.MediumPercent = band.MediumPercent;
+            preview.NormalizedPower = band.NormalizedPower;
+            preview.Frequency = band.Frequency;
             return preview;
         }
 
-        private async Task PreviewPresetOnGamepadAsync(TriggerEditorPreset preset)
+        private async Task PreviewPresetOnGamepadAsync(TriggerEditorPreset preset, UserTriggerPreset pattern = null)
         {
-            if (preset == null || Busy || !EditorEditable) return;
+            if ((preset == null && pattern == null) || Busy || !EditorEditable) return;
             var version = ++presetPreviewVersion;
-            presetPreviewPresetId = preset.Id;
+            presetPreviewPresetId = preset == null ? "" : preset.Id;
+            var startRaw = (int)PresetStart.Value;
+            var frequencySetting = SliderPresetFrequency.Value;
             var strengthPercent = PresetStrengthPercentValue();
             var periodPercent = PresetHasFrequencyControl(preset)
                 ? PresetFrequencyPeriodPercent() : 100;
             TriggerKickdownProfile preview;
             try
             {
-                preview = BuildPresetPreviewProfile(preset, strengthPercent, periodPercent);
+                preview = pattern != null ? pattern.Pattern.ApplyTo(ReadEditorProfile())
+                    : BuildPresetPreviewProfile(preset, strengthPercent, periodPercent);
+                if (pattern?.Pattern?.VibrationOnly == true || sequence != null)
+                {
+                    // Hear the designed rhythm even if the target has a weapon train.
+                    preview.WeaponPresets.Clear();
+                    preview.Effects.Clear();
+                    preview.VibrationSegments.RemoveAll(b => !string.IsNullOrEmpty(b.Curve));
+                    if (preview.VibrationSegments.Count == 1)
+                    {
+                        var band = preview.VibrationSegments[0];
+                        preview.StartPercent = band.StartPercent;
+                        preview.ClickPercent = band.EndPercent;
+                        preview.MediumPercent = band.MediumPercent;
+                        preview.NormalizedPower = band.NormalizedPower;
+                        preview.Frequency = band.Frequency;
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -2561,11 +2632,10 @@ namespace ApexSenseBridgeTray
             UpdateEditorEnabledState();
             SetEditorStatus(string.Format(
                 LocalizationManager.Get("Loc_TriggerStudioPresetPreviewing"),
-                LocalizationManager.Get(preset.NameKey)));
-            if (version == presetPreviewVersion &&
-                (PresetStrengthPercentValue() != strengthPercent ||
-                 (PresetHasFrequencyControl(preset) &&
-                  PresetFrequencyPeriodPercent() != periodPercent)))
+                pattern != null ? pattern.Name : LocalizationManager.Get(preset.NameKey)));
+            if (preset != null && version == presetPreviewVersion &&
+                ((int)PresetStart.Value != startRaw || PresetStrengthPercentValue() != strengthPercent ||
+                 SliderPresetFrequency.Value != frequencySetting))
             {
                 // Sliders moved while a bridge stop or the start was in flight.
                 SchedulePresetPreviewRefresh();
@@ -2573,7 +2643,7 @@ namespace ApexSenseBridgeTray
             try
             {
                 AppLog.WriteLine("tray_detection.log",
-                    "[TriggerStudio] Preset preview: id='" + preset.Id + "' strength=" + strength +
+                    "[TriggerStudio] Preset preview: id='" + (preset == null ? "pattern" : preset.Id) + "' strength=" + strength +
                     " side=" + playbackSide + " game='" + (game ?? string.Empty) + "'");
             }
             catch { }
@@ -2662,11 +2732,11 @@ namespace ApexSenseBridgeTray
         private void SelectPresetCard(string id)
         {
             var preset = TriggerEditorPresets.Find(id);
-            if (preset == null || !preset.IsWeapon) return;
+            if (preset == null) return;
             if (selectedPresetCardId != id)
             {
                 selectedPresetCardId = id;
-                SyncPresetControls(preset, true);
+                SyncPresetControls(preset);
                 UpdatePresetCardSelectionStyles();
             }
             UpdatePresetChipAvailability();
@@ -2675,51 +2745,69 @@ namespace ApexSenseBridgeTray
         private void UpdatePresetCardSelectionStyles()
         {
             if (PresetWeaponsPanel == null) return;
-            foreach (var child in PresetWeaponsPanel.Children)
+            foreach (var panel in new[] { PresetWeaponsPanel, PresetModesPanel })
+            foreach (Border card in panel.Children)
             {
-                var card = child as Border;
-                if (card == null) continue;
-                var selected = string.Equals(card.Tag as string, selectedPresetCardId,
-                    StringComparison.OrdinalIgnoreCase);
+                bool selected = string.Equals((string)card.Tag, selectedPresetCardId, StringComparison.OrdinalIgnoreCase);
                 card.Background = selected ? PresetCardSelBg : PresetCardBg;
                 card.BorderBrush = selected ? PresetCardSelBorder : PresetCardBorder;
-                var grid = card.Child as Grid;
-                if (grid != null && grid.Children.Count > 0)
-                {
-                    var badge = grid.Children[0] as Border;
-                    if (badge != null) badge.Background = selected ? PresetIconSelBg : PresetIconBg;
-                    var viewbox = badge != null ? badge.Child as Viewbox : null;
-                    var path = viewbox != null ? viewbox.Child as System.Windows.Shapes.Path : null;
-                    if (path != null)
-                        path.Stroke = selected ? TextBrush : PresetIconStroke;
-                }
+                var badge = (Border)((Grid)card.Child).Children[0];
+                badge.Background = selected ? PresetIconSelBg : panel == PresetModesPanel ? ModeChipBg : PresetIconBg;
             }
         }
 
         private static bool PresetHasFrequencyControl(TriggerEditorPreset preset)
         {
-            return preset != null && preset.IsWeapon &&
-                   (preset.Id == "weapon:machinegun" || preset.Id == "weapon:rifle" ||
-                    preset.Id == "weapon:smg" || preset.Id == "weapon:lmg");
+            return preset != null && preset.IsWeapon && preset.Kind == TriggerEditorPresetKind.Pulsation;
         }
 
         private int PresetFrequencyPeriodPercent()
         {
-            var index = Clamp(presetPendingFrequency, 0, 2);
-            return index == 0 ? 150 : index == 1 ? 125 : 100;
+            return PeriodForRate(presetPendingFrequency);
         }
 
-        private void SyncPresetControls(TriggerEditorPreset preset, bool resetTravel)
+        private static int PeriodForRate(int rate) => 150 - 25 * Clamp(rate, 0, 2);
+
+        private static string RateLabel(int rate)
+        {
+            return LocalizationManager.Get(rate == 0 ? "Loc_TriggerStudioPresetFreqLow" :
+                rate == 1 ? "Loc_TriggerStudioPresetFreqMedium" : "Loc_TriggerStudioPresetFreqHigh");
+        }
+
+        private int PresetStartRaw(TriggerEditorPreset preset)
+        {
+            return preset.Id == selectedPresetCardId ? (int)PresetStart.Value : preset.DefaultStartRaw;
+        }
+
+        private int ModeStart(TriggerEditorPreset preset)
+        {
+            if (preset.Id == selectedPresetCardId) return (int)PresetStart.Value;
+            return preset.IsBand ? 10 : DefaultSnapPosition();
+        }
+
+        private void SyncPresetControls(TriggerEditorPreset preset, UserTriggerPreset saved = null)
         {
             if (preset == null || SliderPresetFrequency == null ||
                 SliderPresetStrength == null) return;
             updatingPresetControls = true;
             try
             {
-                SliderPresetFrequency.Value = 2;
-                SliderPresetStrength.Value = 100;
-                presetPendingFrequency = 2;
-                presetPendingStrength = 100;
+                presetPendingFrequency = saved == null ? 2 : saved.Rate;
+                presetPendingStrength = saved == null ? 100 : saved.Strength;
+                SliderPresetFrequency.Minimum = preset.IsBand ? 1 : 0;
+                SliderPresetFrequency.Maximum = preset.IsBand ? 180 : 2;
+                SliderPresetFrequency.Value = preset.IsBand ? (saved?.FrequencyHz ?? preset.DefaultHz) : presetPendingFrequency;
+                normalizedModePower = preset.IsBand && saved?.NormalizedPower == true;
+                SliderPresetStrength.Minimum = preset.IsBand ? 0 : 25;
+                SliderPresetStrength.Maximum = preset.IsBand ? 100 : 150;
+                SliderPresetStrength.TickFrequency = preset.IsBand ? 1 : 5;
+                SliderPresetStrength.Value = preset.IsBand && !normalizedModePower
+                    ? VibrationPower.Display(preset.LegacyMedium(presetPendingStrength), false, legacyBoost)
+                    : presetPendingStrength;
+                PresetStart.Minimum = preset.IsWeapon || preset.IsBand ? 0 : 1;
+                PresetStart.Maximum = preset.IsWeapon ? 255 : preset.IsBand ? 99 : 100;
+                PresetStart.Value = preset.IsWeapon ? (saved?.StartRaw ?? preset.DefaultStartRaw) :
+                    (saved?.ModeStart ?? (preset.IsBand ? 10 : DefaultSnapPosition()));
             }
             finally
             {
@@ -2733,8 +2821,11 @@ namespace ApexSenseBridgeTray
             if (!IsInitialized || updatingPresetControls) return;
             if (SliderPresetFrequency != null)
                 presetPendingFrequency = Clamp((int)Math.Round(SliderPresetFrequency.Value), 0, 2);
-            if (SliderPresetStrength != null)
-                presetPendingStrength = Clamp((int)Math.Round(SliderPresetStrength.Value), 25, 150);
+            if (sender == SliderPresetStrength && SliderPresetStrength != null)
+            {
+                normalizedModePower = TriggerEditorPresets.Find(selectedPresetCardId)?.IsBand == true;
+                presetPendingStrength = (int)Math.Round(SliderPresetStrength.Value);
+            }
             UpdatePresetSliderLabels();
             if (PresetPopup != null && PresetPopup.IsOpen &&
                 !string.IsNullOrEmpty(presetPreviewPresetId))
@@ -2743,10 +2834,12 @@ namespace ApexSenseBridgeTray
 
         private void UpdatePresetSliderLabels()
         {
-            if (SliderPresetFrequency == null || TxtPresetFrequencyValue == null ||
+            if (PresetStart == null || SliderPresetFrequency == null || TxtPresetFrequencyValue == null ||
                 SliderPresetStrength == null || TxtPresetStrengthValue == null) return;
             var preset = TriggerEditorPresets.Find(selectedPresetCardId);
-            var auto = PresetHasFrequencyControl(preset);
+            if (preset == null) return;
+            var auto = PresetHasFrequencyControl(preset) || preset.IsBand;
+            PresetStartValue.Text = (preset.IsWeapon ? Math.Round(PresetStart.Value * 100 / 255) : PresetStart.Value) + "%";
             // Keep the Frequency row in the layout for every preset (dimmed and
             // disabled for single-shot/melee) so selecting another card never
             // changes the window height or shifts the controls below.
@@ -2757,27 +2850,15 @@ namespace ApexSenseBridgeTray
             }
             SliderPresetFrequency.IsEnabled = auto && CanUseSnapPresets;
             var freq = Clamp(presetPendingFrequency, 0, 2);
-            TxtPresetFrequencyValue.Text = auto
-                ? LocalizationManager.Get(freq == 0
-                    ? "Loc_TriggerStudioPresetFreqLow"
-                    : freq == 1 ? "Loc_TriggerStudioPresetFreqMedium" : "Loc_TriggerStudioPresetFreqHigh")
-                : "—";
-            var strength = Clamp(presetPendingStrength, 25, 150);
+            TxtPresetFrequencyValue.Text = preset.IsBand ? Label("RhythmHz", (int)SliderPresetFrequency.Value) :
+                auto ? RateLabel(freq) : "—";
+            var strength = (int)Math.Round(SliderPresetStrength.Value);
             TxtPresetStrengthValue.Text = strength.ToString(CultureInfo.InvariantCulture) + "%";
         }
 
         private int PresetStrengthPercentValue()
         {
-            return Clamp(presetPendingStrength, 25, 150);
-        }
-
-        private static int PresetLevelFromStrength(int strengthPercent)
-        {
-            // Zero-based index for the preset tables (50/70/85/100% -> 0..3).
-            if (strengthPercent <= 60) return 0;
-            if (strengthPercent <= 78) return 1;
-            if (strengthPercent <= 92) return 2;
-            return 3;
+            return presetPendingStrength;
         }
 
         private bool CanUseSnapPresets
@@ -2789,7 +2870,7 @@ namespace ApexSenseBridgeTray
         {
             if (PresetModesPanel == null || PresetWeaponsPanel == null) return;
             var editable = EditorEditable && !Busy && HasEditorSelection && !isLoading;
-            foreach (var panel in new[] { PresetModesPanel, PresetWeaponsPanel })
+            foreach (var panel in new Panel[] { PresetModesPanel, PresetWeaponsPanel })
             {
                 foreach (var child in panel.Children)
                 {
@@ -2807,6 +2888,7 @@ namespace ApexSenseBridgeTray
             }
             if (BtnPresets != null)
                 BtnPresets.IsEnabled = EditorEditable && !Busy && HasEditorSelection && CanUseSnapPresets;
+            UpdatePaletteActions();
         }
 
         private void OnPresetHeaderMouseDown(object sender, MouseButtonEventArgs e)
@@ -2859,6 +2941,18 @@ namespace ApexSenseBridgeTray
         {
             if (e.Key == Key.Escape && PresetPopup != null && PresetPopup.IsOpen)
             {
+                if (sequence != null)
+                {
+                    OnRhythmBack(null, null);
+                    e.Handled = true;
+                    return;
+                }
+                if (PresetForm.IsVisible)
+                {
+                    OnCancelPreset(null, null);
+                    e.Handled = true;
+                    return;
+                }
                 EndPresetHeaderDrag();
                 ResetPresetDrag();
                 PresetPopup.IsOpen = false;
@@ -2869,6 +2963,12 @@ namespace ApexSenseBridgeTray
             if (e.Key != Key.Delete && e.Key != Key.Back) return;
             if (PresetPopup != null && PresetPopup.IsOpen) return;
             if (Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is PasswordBox) return;
+            if (RangePanel.IsKeyboardFocusWithin && activeRange != null)
+            {
+                OnRangeRemove(null, null);
+                e.Handled = true;
+                return;
+            }
             if (Busy || !EditorEditable || !SupportsVibrationSegments ||
                 vibrationSegments.Count == 0) return;
             e.Handled = true;
@@ -2891,6 +2991,8 @@ namespace ApexSenseBridgeTray
 
         private void OnPresetPopupClosed(object sender, EventArgs e)
         {
+            CloseRhythm();
+            PresetForm.Visibility = Visibility.Collapsed;
             // Covers every close path (✕, Esc, toggle, implicit popup close):
             // release any popup drag state and always restore the timeline's
             // transparent hit-test surface.
@@ -2934,18 +3036,17 @@ namespace ApexSenseBridgeTray
             var preset = TriggerEditorPresets.Find(id);
             if (preset == null) return;
             var strength = PresetStrengthPercentValue();
-            var level = PresetLevelFromStrength(strength);
             int added;
             if (preset.IsWeapon)
             {
                 var period = PresetHasFrequencyControl(preset)
                     ? PresetFrequencyPeriodPercent() : 100;
                 added = AddWeaponPresetEffect(preset, strength, period,
-                    preset.DefaultStartRaw, dropPercent);
+                    PresetStartRaw(preset), dropPercent);
             }
             else if (preset.Kind == TriggerEditorPresetKind.Snap)
                 added = AddSnapPresetClick(preset, strength, dropPercent);
-            else added = AddModePreset(preset, level, dropPercent);
+            else added = AddModePreset(preset, strength, dropPercent);
             if (added <= 0) return;
             editorDirty = true;
             UpdateEditorEnabledState();
@@ -2978,17 +3079,18 @@ namespace ApexSenseBridgeTray
             var startRaw = dropPercent.HasValue
                 ? Clamp((int)Math.Round(dropPercent.Value / 100.0 * 255.0), 0, 255)
                 : Clamp(defaultStartRaw, 0, 255);
-            weaponPresetItems.Add(new TriggerWeaponPresetEffect
+            var addedWeapon = new TriggerWeaponPresetEffect
             {
                 Preset = presetName,
                 Level = 4,
                 StartRaw = startRaw,
                 StrengthPercent = Clamp(strengthPercent, 25, 150),
                 PeriodPercent = Clamp(periodPercent, 25, 200)
-            });
+            };
+            weaponPresetItems.Add(addedWeapon);
             weaponPresetItems = weaponPresetItems
                 .OrderBy(item => item.StartRaw).ThenBy(item => item.Preset).ToList();
-            BuildEffectRows();
+            RebuildRanges(addedWeapon);
             SetEditorStatus(string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetAddedWeapon"),
                 LocalizationManager.Get(preset.NameKey),
                 (int)Math.Round(startRaw * 100.0 / 255.0), startRaw, strengthPercent));
@@ -3006,177 +3108,54 @@ namespace ApexSenseBridgeTray
                 SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioEffectLimit"));
                 return 0;
             }
-            var position = dropPercent.HasValue ? Clamp(dropPercent.Value, 1, 100) : DefaultSnapPosition();
+            var position = Clamp(dropPercent ?? ModeStart(preset), 1, 100);
             var strength = Clamp(strengthPercent, 25, 150);
-            effectItems.Add(new TriggerEffectItem
+            var addedClick = new TriggerEffectItem
             {
                 PositionPercent = position,
                 Shape = 1, // "Выстрел" = Apex6ImpactShape{}, identical to native Weapon burst
                 StrengthPercent = strength
-            });
+            };
+            effectItems.Add(addedClick);
             effectItems = effectItems.OrderBy(item => item.PositionPercent)
                 .ThenBy(item => item.Shape).ToList();
-            BuildEffectRows();
+            RebuildRanges(addedClick);
             SetEditorStatus(string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetAddedEffect"),
                 LocalizationManager.Get(preset.NameKey), position, strength));
             return 1;
         }
 
-        // Native Feedback/Vibration/Bow modes from Controller Test. Their drive
-        // curves are reproduced with editable vibration sections:
-        //  * vibration 0x26: 130 Hz, zones 1-9, amplitude 10*level -> medium 50*level%
-        //  * resistance 0x21: zones 1-9 ramping 1..level, amplitude 8*zoneStrength
-        //    -> medium 40*zoneStrength%; frequency 85 Hz
-        //  * bow 0x22: linear ramp over zones 1-7 (10.2%..70.6%) amplitude 6*level*draw
-        //    -> medium 30*level*draw%; plus Snap at the end with bow snap strength.
-        private int AddModePreset(TriggerEditorPreset preset, int level, int? dropPercent)
+        // Keep the entire drive curve on one resizable timeline section.
+        private TriggerVibrationSegment MakeModeBand(TriggerEditorPreset preset, int strength, int? dropPercent)
         {
-            if (!SupportsVibrationSegments)
+            bool bow = preset.Kind == TriggerEditorPresetKind.Bow;
+            bool normalized = preset.Id == selectedPresetCardId && normalizedModePower;
+            int start = Clamp(dropPercent ?? ModeStart(preset), 0, 99);
+            return new TriggerVibrationSegment
             {
-                SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioPresetNeedsFeedback"));
-                return 0;
-            }
-            var strength = PresetVibrationStrength[level];
-            var created = new List<TriggerVibrationSegment>();
-            if (preset.Kind == TriggerEditorPresetKind.Pulsation)
-            {
-                var start = dropPercent.HasValue ? Clamp(dropPercent.Value, 0, 99) : 10;
-                created.Add(new TriggerVibrationSegment
-                {
-                    StartPercent = start,
-                    EndPercent = 100,
-                    MediumPercent = PresetVibrationMediumPercent[level],
-                    Frequency = 130
-                });
-            }
-            else if (preset.Kind == TriggerEditorPresetKind.Resistance)
-            {
-                var start = dropPercent.HasValue ? Clamp(dropPercent.Value, 0, 99) : 10;
-                start = Clamp(start, 0, 99);
-                const int firstZone = 1, lastZone = 9, span = lastZone - firstZone;
-                for (var zone = firstZone; zone <= lastZone; ++zone)
-                {
-                    var sectionStart = (int)Math.Round(start + (100 - start) * (double)(zone - firstZone) / 9.0);
-                    var sectionEnd = zone == lastZone
-                        ? 100
-                        : (int)Math.Round(start + (100 - start) * (double)(zone - firstZone + 1) / 9.0);
-                    if (sectionEnd <= sectionStart) sectionEnd = Math.Min(100, sectionStart + 1);
-                    if (sectionStart >= 100) { sectionStart = 99; sectionEnd = 100; }
-                    var zoneStrength = 1 + ((strength - 1) * (zone - firstZone) + span / 2) / span;
-                    created.Add(new TriggerVibrationSegment
-                    {
-                        StartPercent = sectionStart,
-                        EndPercent = sectionEnd,
-                        MediumPercent = Clamp(40 * zoneStrength, 0, 400),
-                        Frequency = 85
-                    });
-                }
-            }
-            else // Bow: Controller Test zones 1..7 -> 26..180 (~10.2%..70.6%), linear draw ramp.
-            {
-                var start = dropPercent.HasValue ? Clamp(dropPercent.Value, 0, 40) : 10;
-                var end = start + 60;
-                const int steps = 8;
-                for (var step = 0; step < steps; ++step)
-                {
-                    var sectionStart = start + (int)Math.Round(60.0 * step / steps);
-                    var sectionEnd = step == steps - 1 ? end : start + (int)Math.Round(60.0 * (step + 1) / steps);
-                    if (sectionEnd <= sectionStart) sectionEnd = Math.Min(100, sectionStart + 1);
-                    var midpoint = (sectionStart + sectionEnd) / 2.0;
-                    var draw = ClampDouble((midpoint - start) / 60.0, 0.0, 1.0);
-                    created.Add(new TriggerVibrationSegment
-                    {
-                        StartPercent = sectionStart,
-                        EndPercent = sectionEnd,
-                        MediumPercent = Clamp((int)Math.Round(30.0 * strength * draw), 0, 400),
-                        Frequency = 85
-                    });
-                }
-            }
-            if (created.Count == 0) return 0;
-            // The preset replaces overlapping old sections in its range, so the
-            // native-equivalent pattern is actually heard; keep at most 16 total.
-            var surviving = TrimSegmentsForPreset(vibrationSegments, created);
-            var remaining = Math.Max(0, 16 - created.Count);
-            if (surviving.Count > remaining) surviving = surviving.Take(remaining).ToList();
-            vibrationSegments = surviving;
-            vibrationSegments.AddRange(created);
-            vibrationSegments = vibrationSegments
-                .OrderBy(segment => segment.StartPercent)
-                .ThenBy(segment => segment.EndPercent)
-                .ToList();
-            selectedVibrationSegmentIndex = Math.Max(0, vibrationSegments.IndexOf(created[0]));
-            RebuildVibrationSegmentSelector();
-            LoadSelectedVibrationSegmentIntoSliders();
-            UpdateVibrationSegmentButtons();
-            if (preset.Kind == TriggerEditorPresetKind.Bow && effectItems.Count < 8)
-            {
-                // Native bow snap at zone 7 end (~70.6%) with bow snap strength min(8,level+3).
-                effectItems.Add(new TriggerEffectItem
-                {
-                    PositionPercent = 70,
-                    Shape = 1, // concrete time-point of the bow release: same native impact click
-                    StrengthPercent = PresetBowSnapStrengthPercent[level]
-                });
-                effectItems = effectItems.OrderBy(item => item.PositionPercent).ToList();
-                BuildEffectRows();
-            }
-            if (created.Count == 1)
-            {
-                var item = created[0];
-                SetEditorStatus(string.Format(
-                    LocalizationManager.Get("Loc_TriggerStudioPresetAddedVibration"),
-                    LocalizationManager.Get(preset.NameKey),
-                    item.StartPercent, item.EndPercent, item.MediumPercent, item.Frequency));
-            }
-            else
-            {
-                SetEditorStatus(string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetAdded"),
-                    LocalizationManager.Get(preset.NameKey)));
-            }
-            return created.Count;
+                Curve = preset.Id.Substring("mode:".Length),
+                StartPercent = start, EndPercent = bow ? Math.Min(start + 60, 100) : 100,
+                MediumPercent = normalized ? strength : preset.LegacyMedium(strength),
+                NormalizedPower = normalized,
+                Frequency = preset.Id == selectedPresetCardId ? (int)SliderPresetFrequency.Value : preset.DefaultHz
+            };
         }
 
-        private static List<TriggerVibrationSegment> TrimSegmentsForPreset(
-            IEnumerable<TriggerVibrationSegment> existing,
-            IEnumerable<TriggerVibrationSegment> created)
+        private int AddModePreset(TriggerEditorPreset preset, int strength, int? dropPercent)
         {
-            var remaining = existing.ToList();
-            foreach (var added in created)
+            if (!SupportsVibrationSegments) return 0;
+            var added = MakeModeBand(preset, strength, dropPercent);
+            if (BandCount >= 16)
             {
-                var next = new List<TriggerVibrationSegment>();
-                foreach (var segment in remaining)
-                {
-                    if (segment.EndPercent <= added.StartPercent ||
-                        segment.StartPercent >= added.EndPercent)
-                    {
-                        next.Add(segment);
-                        continue;
-                    }
-                    if (segment.StartPercent < added.StartPercent)
-                    {
-                        next.Add(new TriggerVibrationSegment
-                        {
-                            StartPercent = segment.StartPercent,
-                            EndPercent = added.StartPercent,
-                            MediumPercent = segment.MediumPercent,
-                            Frequency = segment.Frequency
-                        });
-                    }
-                    if (segment.EndPercent > added.EndPercent)
-                    {
-                        next.Add(new TriggerVibrationSegment
-                        {
-                            StartPercent = added.EndPercent,
-                            EndPercent = segment.EndPercent,
-                            MediumPercent = segment.MediumPercent,
-                            Frequency = segment.Frequency
-                        });
-                    }
-                }
-                remaining = next;
+                SetEditorStatus(Label("BandLimit"));
+                return 0;
             }
-            return remaining;
+            modeBands.Add(added);
+            RebuildRanges(added);
+            UpdateVibrationSegmentButtons();
+            SetEditorStatus(string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetAdded"),
+                LocalizationManager.Get(preset.NameKey)));
+            return 1;
         }
 
         private void PopulateEditor(TriggerKickdownProfile profile)
@@ -3189,18 +3168,16 @@ namespace ApexSenseBridgeTray
                 var weapon = profile.Mode == 0x25;
                 editorVibrationMode = profile.Mode;
                 BandPanel.Visibility = weapon ? Visibility.Collapsed : Visibility.Visible;
-                TxtEffectsTitle.Text = LocalizationManager.Get(weapon
-                    ? "Loc_TriggerStudioWeaponEffectsTitle"
-                    : "Loc_TriggerStudioEffectsTitle");
-                TxtEffectsHint.Text = LocalizationManager.Get(weapon
-                    ? "Loc_TriggerStudioWeaponEffectsHint"
-                    : "Loc_TriggerStudioEffectsHint");
                 SliderStart.Value = weapon ? 0 : Clamp(profile.StartPercent, 0, 99);
                 SliderEnd.Value = weapon ? 100 : Clamp(profile.ClickPercent, 1, 100);
                 if (SliderStart.Value >= SliderEnd.Value)
                     SliderStart.Value = Math.Max(0, SliderEnd.Value - 1);
-                SliderMedium.Value = weapon ? 0 : Clamp(profile.MediumPercent, 0, 400);
-                SliderVibrationBoost.Value = Clamp(profile.VibrationBoostPercent, 100, 1000);
+                legacyBoost = Clamp(profile.VibrationBoostPercent, 100, 1000);
+                fixedMedium = profile.MediumPercent;
+                fixedNormalized = profile.NormalizedPower;
+                SliderMedium.Value = weapon ? 0 : VibrationPower.Display(fixedMedium, fixedNormalized,
+                    legacyBoost, profile.Mode, profile.Frequency);
+                hadSharedRhythm = profile.Rhythm != null;
                 SliderFrequency.Value = weapon ? 85 : Clamp(profile.Frequency, 1, 180);
                 InitializeVibrationSegments(profile);
                 effectItems = new List<TriggerEffectItem>();
@@ -3215,7 +3192,7 @@ namespace ApexSenseBridgeTray
                     foreach (var presetItem in profile.WeaponPresets.OrderBy(item => item.StartRaw))
                         weaponPresetItems.Add(presetItem.Clone());
                 }
-                BuildEffectRows();
+                RebuildRanges();
             }
             finally
             {
@@ -3235,6 +3212,21 @@ namespace ApexSenseBridgeTray
         private void OnEditorValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (isLoading || !IsInitialized) return;
+            if (sender == SliderMedium)
+            {
+                // Commit the new unit only for an intentional strength edit.
+                int power = (int)Math.Round(SliderMedium.Value);
+                if (SupportsVibrationSegments && SelectedBand != null)
+                {
+                    SelectedBand.MediumPercent = power;
+                    SelectedBand.NormalizedPower = true;
+                }
+                else
+                {
+                    fixedMedium = power;
+                    fixedNormalized = true;
+                }
+            }
             if (sender == SliderEnd && SliderEnd.Value <= SliderStart.Value)
             {
                 isLoading = true;
@@ -3255,6 +3247,22 @@ namespace ApexSenseBridgeTray
             editorDirty = true;
             UpdateValueLabels();
             UpdateTriggerVisual();
+        }
+
+        private void OnBandPressOnly(object sender, RoutedEventArgs e)
+        {
+            if (isLoading || !EditorEditable || Busy) return;
+            CaptureSlidersIntoSelectedSegment();
+            editorDirty = true;
+            RefreshSelectedVibrationSegmentText();
+            UpdateTriggerVisual();
+        }
+
+        private void OnGlobalChanged(object sender, RoutedEventArgs e)
+        {
+            if (isLoading || !IsLoaded) return;
+            editorDirty = true;
+            SetEditorStatus(Label(ChkGlobal.IsChecked == true ? "GlobalHint" : "GlobalOff"));
         }
 
         private void OnNameChanged(object sender, TextChangedEventArgs e)
@@ -3285,295 +3293,7 @@ namespace ApexSenseBridgeTray
             TxtStartValue.Text = ((int)Math.Round(SliderStart.Value)).ToString(CultureInfo.InvariantCulture) + "%";
             TxtEndValue.Text = ((int)Math.Round(SliderEnd.Value)).ToString(CultureInfo.InvariantCulture) + "%";
             TxtMediumValue.Text = ((int)Math.Round(SliderMedium.Value)).ToString(CultureInfo.InvariantCulture) + "%";
-            TxtVibrationBoostValue.Text = ((int)Math.Round(SliderVibrationBoost.Value)).ToString(CultureInfo.InvariantCulture) + "%";
             TxtFrequencyValue.Text = ((int)Math.Round(SliderFrequency.Value)).ToString(CultureInfo.InvariantCulture) + " Hz";
-        }
-
-        private void OnAddEffectClick(object sender, RoutedEventArgs e)
-        {
-            if (Busy || !EditorEditable) return;
-            if (effectItems.Count >= 8)
-            {
-                SetEditorStatus(LocalizationManager.Get("Loc_TriggerStudioEffectLimit"));
-                return;
-            }
-            int position;
-            if (IsWeaponEditor)
-            {
-                if (effectItems.Count == 0)
-                {
-                    position = selectedRecorded != null
-                        ? selectedRecorded.DefaultWeaponPositionPercent
-                        : 50;
-                }
-                else
-                {
-                    position = Clamp(effectItems.Max(item => item.PositionPercent) + 10, 1, 100);
-                }
-            }
-            else
-            {
-                position = effectItems.Count == 0
-                    ? Clamp((int)Math.Round(SliderEnd.Value), 1, 100)
-                    : Clamp(effectItems.Max(item => item.PositionPercent) + 10, 1, 100);
-            }
-            effectItems.Add(new TriggerEffectItem
-            {
-                PositionPercent = position,
-                Shape = IsWeaponEditor ? 1 : 0,
-                StrengthPercent = 100
-            });
-            effectItems = effectItems.OrderBy(item => item.PositionPercent).ToList();
-            editorDirty = true;
-            BuildEffectRows();
-            UpdateEditorEnabledState();
-            UpdateTriggerVisual();
-        }
-
-        private void BuildEffectRows()
-        {
-            if (EffectsPanel == null) return;
-            EffectsPanel.Children.Clear();
-            for (var index = 0; index < effectItems.Count; ++index)
-            {
-                var item = effectItems[index];
-                var grid = new Grid { Margin = new Thickness(0, 2, 0, 2), Height = 28 };
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
-
-                var number = MakeText((index + 1).ToString(CultureInfo.InvariantCulture), 11, MutedBrush);
-                number.HorizontalAlignment = HorizontalAlignment.Center;
-                number.VerticalAlignment = VerticalAlignment.Center;
-                Grid.SetColumn(number, 0);
-                grid.Children.Add(number);
-
-                var positionSlider = new Slider
-                {
-                    Minimum = 1, Maximum = 100, TickFrequency = 1, IsSnapToTickEnabled = true,
-                    Value = Clamp(item.PositionPercent, 1, 100),
-                    Style = (Style)FindResource("EffectSlider"),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 6, 0)
-                };
-                Grid.SetColumn(positionSlider, 1);
-                grid.Children.Add(positionSlider);
-
-                var positionValue = MakeText(
-                    Clamp(item.PositionPercent, 1, 100).ToString(CultureInfo.InvariantCulture) + "%",
-                    11.5, TextBrush, FontWeights.SemiBold);
-                positionValue.HorizontalAlignment = HorizontalAlignment.Right;
-                positionValue.VerticalAlignment = VerticalAlignment.Center;
-                Grid.SetColumn(positionValue, 2);
-                grid.Children.Add(positionValue);
-
-                var preset = new ComboBox
-                {
-                    ItemsSource = presetNames,
-                    SelectedIndex = Clamp(item.Shape, 0, presetNames.Length - 1),
-                    Style = (Style)FindResource("StudioCombo"),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(4, 0, 6, 0)
-                };
-                Grid.SetColumn(preset, 3);
-                grid.Children.Add(preset);
-
-                var strengthSlider = new Slider
-                {
-                    Minimum = 0, Maximum = 200, TickFrequency = 5, IsSnapToTickEnabled = true,
-                    Value = Clamp(item.StrengthPercent, 0, 200),
-                    Style = (Style)FindResource("EffectSlider"),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 6, 0)
-                };
-                Grid.SetColumn(strengthSlider, 4);
-                grid.Children.Add(strengthSlider);
-
-                var strengthValue = MakeText(
-                    Clamp(item.StrengthPercent, 0, 200).ToString(CultureInfo.InvariantCulture) + "%",
-                    11.5, TextBrush, FontWeights.SemiBold);
-                strengthValue.HorizontalAlignment = HorizontalAlignment.Right;
-                strengthValue.VerticalAlignment = VerticalAlignment.Center;
-                Grid.SetColumn(strengthValue, 5);
-                grid.Children.Add(strengthValue);
-
-                var remove = new Button
-                {
-                    Content = "\u2715",
-                    Style = (Style)FindResource("StudioRemoveButton"),
-                    Width = 24, Height = 24,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    ToolTip = LocalizationManager.Get("Loc_TriggerStudioRemoveEffect")
-                };
-                Grid.SetColumn(remove, 6);
-                grid.Children.Add(remove);
-
-                positionSlider.ValueChanged += (s, args) =>
-                {
-                    if (isLoading) return;
-                    item.PositionPercent = Clamp((int)Math.Round(positionSlider.Value), 1, 100);
-                    positionValue.Text = item.PositionPercent.ToString(CultureInfo.InvariantCulture) + "%";
-                    editorDirty = true;
-                    UpdateTriggerVisual();
-                };
-                preset.SelectionChanged += (s, args) =>
-                {
-                    if (isLoading) return;
-                    item.Shape = Clamp(preset.SelectedIndex, 0, presetNames.Length - 1);
-                    editorDirty = true;
-                    UpdateTriggerVisual();
-                };
-                strengthSlider.ValueChanged += (s, args) =>
-                {
-                    if (isLoading) return;
-                    item.StrengthPercent = Clamp((int)Math.Round(strengthSlider.Value), 0, 200);
-                    strengthValue.Text = item.StrengthPercent.ToString(CultureInfo.InvariantCulture) + "%";
-                    editorDirty = true;
-                    UpdateTriggerVisual();
-                };
-                remove.Click += (s, args) =>
-                {
-                    if (isLoading || Busy) return;
-                    effectItems.Remove(item);
-                    editorDirty = true;
-                    BuildEffectRows();
-                    UpdateEditorEnabledState();
-                    UpdateTriggerVisual();
-                };
-
-                EffectsPanel.Children.Add(grid);
-            }
-            for (var weaponIndex = 0; weaponIndex < weaponPresetItems.Count; ++weaponIndex)
-            {
-                AddNativeWeaponPresetRow(effectItems.Count + weaponIndex + 1, weaponPresetItems[weaponIndex]);
-            }
-            TxtNoEffects.Text = LocalizationManager.Get(IsWeaponEditor
-                ? "Loc_TriggerStudioWeaponNoEffects"
-                : "Loc_TriggerStudioNoEffects");
-            TxtNoEffects.Visibility = effectItems.Count == 0 && weaponPresetItems.Count == 0
-                ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        // Row in the Effects list for a detailed native Controller-Test weapon
-        // preset: name, level 1..4, start position (raw 0..255 shown as %) and
-        // remove. Rendered 1:1 by the engine's makeApex6WeaponPreset table.
-        private void AddNativeWeaponPresetRow(int rowNumber, TriggerWeaponPresetEffect item)
-        {
-            var grid = new Grid { Margin = new Thickness(0, 2, 0, 2), Height = 28 };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(115) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
-
-            var number = MakeText(rowNumber.ToString(CultureInfo.InvariantCulture), 11, MutedBrush);
-            number.HorizontalAlignment = HorizontalAlignment.Center;
-            number.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(number, 0);
-            grid.Children.Add(number);
-
-            var preset = TriggerEditorPresets.All.FirstOrDefault(candidate =>
-                candidate.IsWeapon && string.Equals(candidate.Id, "weapon:" + item.Preset,
-                    StringComparison.OrdinalIgnoreCase));
-            var displayName = preset != null
-                ? LocalizationManager.Get(preset.NameKey)
-                : item.Preset;
-            var name = MakeText("\u25C6 " + displayName, 10.5, ClickBrush, FontWeights.SemiBold);
-            name.VerticalAlignment = VerticalAlignment.Center;
-            name.TextTrimming = TextTrimming.CharacterEllipsis;
-            name.ToolTip = string.Format(LocalizationManager.Get("Loc_TriggerStudioPresetAddedWeaponHint"),
-                displayName, item.StrengthPercent);
-            Grid.SetColumn(name, 1);
-            grid.Children.Add(name);
-
-            var posSlider = new Slider
-            {
-                Minimum = 0, Maximum = 100, TickFrequency = 1, IsSnapToTickEnabled = true,
-                Value = ClampDouble(item.StartRaw * 100.0 / 255.0, 0.0, 100.0),
-                Style = (Style)FindResource("EffectSlider"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 5, 0),
-                ToolTip = LocalizationManager.Get("Loc_TriggerStudioPresetPositionHint")
-            };
-            Grid.SetColumn(posSlider, 2);
-            grid.Children.Add(posSlider);
-
-            var posValueText = MakeText(
-                string.Format(CultureInfo.InvariantCulture, "{0}%",
-                    (int)Math.Round(item.StartRaw * 100.0 / 255.0)),
-                11, TextBrush, FontWeights.SemiBold);
-            posValueText.HorizontalAlignment = HorizontalAlignment.Right;
-            posValueText.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(posValueText, 3);
-            grid.Children.Add(posValueText);
-
-            var strengthSlider = new Slider
-            {
-                Minimum = 25, Maximum = 150, TickFrequency = 5, IsSnapToTickEnabled = true,
-                Value = Clamp(item.StrengthPercent, 25, 150),
-                Style = (Style)FindResource("EffectSlider"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 5, 0),
-                ToolTip = LocalizationManager.Get("Loc_TriggerStudioPresetStrengthHint")
-            };
-            Grid.SetColumn(strengthSlider, 4);
-            grid.Children.Add(strengthSlider);
-
-            var strengthValueText = MakeText(
-                Clamp(item.StrengthPercent, 25, 150).ToString(CultureInfo.InvariantCulture) + "%",
-                11, TextBrush, FontWeights.SemiBold);
-            strengthValueText.HorizontalAlignment = HorizontalAlignment.Right;
-            strengthValueText.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(strengthValueText, 5);
-            grid.Children.Add(strengthValueText);
-
-            var remove = new Button
-            {
-                Content = "\u2715",
-                Style = (Style)FindResource("StudioRemoveButton"),
-                Width = 24, Height = 24,
-                VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = LocalizationManager.Get("Loc_TriggerStudioRemoveEffect")
-            };
-            Grid.SetColumn(remove, 6);
-            grid.Children.Add(remove);
-
-            posSlider.ValueChanged += (s, args) =>
-            {
-                if (isLoading) return;
-                var raw = Clamp((int)Math.Round(posSlider.Value / 100.0 * 255.0), 0, 255);
-                if (raw == item.StartRaw) return;
-                item.StartRaw = raw;
-                posValueText.Text = string.Format(CultureInfo.InvariantCulture, "{0}%",
-                    (int)Math.Round(raw * 100.0 / 255.0));
-                editorDirty = true;
-                UpdateTriggerVisual();
-            };
-            strengthSlider.ValueChanged += (s, args) =>
-            {
-                if (isLoading) return;
-                var strength = Clamp((int)Math.Round(strengthSlider.Value), 25, 150);
-                item.StrengthPercent = strength;
-                strengthValueText.Text = strength.ToString(CultureInfo.InvariantCulture) + "%";
-                editorDirty = true;
-                UpdateTriggerVisual();
-            };
-            remove.Click += (s, args) =>
-            {
-                if (isLoading || Busy) return;
-                weaponPresetItems.Remove(item);
-                editorDirty = true;
-                BuildEffectRows();
-                UpdateEditorEnabledState();
-                UpdateTriggerVisual();
-            };
-            EffectsPanel.Children.Add(grid);
         }
 
         private TriggerKickdownProfile ReadEditorProfile()
@@ -3596,7 +3316,7 @@ namespace ApexSenseBridgeTray
                 ? TriggerGameDetector.NormalizeProcessName(settings.TriggerStudioGameProcess)
                 : selectedRecorded.GameProcess;
             var existing = profiles.FindMatch(game, selectedRecorded.Side, selectedRecorded.Mode,
-                selectedRecorded.Mask, selectedRecorded.Packed);
+                selectedRecorded.Mask, selectedRecorded.Packed, selectedRecorded.BytesDisplay);
             var result = new TriggerKickdownProfile
             {
                 Id = existing != null ? existing.Id : string.Empty,
@@ -3615,9 +3335,19 @@ namespace ApexSenseBridgeTray
             return result;
         }
 
+        // Older profiles applied this multiplier to clicks and built-in modes
+        // too. Keep it intact when editing the selected zone's strength.
+        private int legacyBoost = 100;
+        private int fixedMedium;
+        private bool fixedNormalized;
+        private bool hadSharedRhythm;
+
         private void ApplyBandFields(TriggerKickdownProfile profile)
         {
-            profile.VibrationBoostPercent = Clamp((int)Math.Round(SliderVibrationBoost.Value), 100, 1000);
+            profile.Global = ChkGlobal.IsChecked == true;
+            profile.Rhythm = null;
+            profile.VibrationBoostPercent = legacyBoost;
+            profile.NormalizedPower = false;
             profile.VibrationSegmentsSpecified = true;
             profile.WeaponPresets = weaponPresetItems
                 .OrderBy(item => item.StartRaw).ThenBy(item => item.Preset)
@@ -3631,16 +3361,27 @@ namespace ApexSenseBridgeTray
                 profile.VibrationSegments = new List<TriggerVibrationSegment>();
                 return;
             }
-            if (profile.Mode == 0x21 && vibrationSegments.Count > 0)
+            if (profile.Mode == 0x21 && BandCount > 0)
             {
                 CaptureSlidersIntoSelectedSegment();
-                var first = vibrationSegments[0];
+                profile.VibrationSegments = vibrationSegments.Concat(modeBands)
+                    .OrderBy(b => b.StartPercent).ThenBy(b => b.EndPercent)
+                    .Select(b => b.Clone()).ToList();
+                // Retain the timing of legacy shared rhythms across adjacent zones.
+                // New independent sequences restart at each zone boundary.
+                if (vibrationSegments.Count == 1 || (hadSharedRhythm && vibrationSegments.Count > 1 &&
+                    vibrationSegments.All(b => b.Rhythm != null &&
+                        b.Rhythm.Encode() == vibrationSegments[0].Rhythm?.Encode())))
+                {
+                    profile.Rhythm = vibrationSegments[0].Rhythm?.Clone();
+                    foreach (var band in profile.VibrationSegments) band.Rhythm = null;
+                }
+                var first = profile.VibrationSegments[0];
                 profile.StartPercent = Clamp(first.StartPercent, 0, 99);
                 profile.ClickPercent = Clamp(first.EndPercent, 1, 100);
-                profile.MediumPercent = Clamp(first.MediumPercent, 0, 400);
+                profile.MediumPercent = first.MediumPercent;
+                profile.NormalizedPower = first.NormalizedPower;
                 profile.Frequency = Clamp(first.Frequency, 1, 180);
-                profile.VibrationSegments = vibrationSegments
-                    .Select(segment => segment.Clone()).ToList();
                 return;
             }
             if (profile.Mode == 0x21)
@@ -3658,22 +3399,37 @@ namespace ApexSenseBridgeTray
             profile.ClickPercent = Clamp((int)Math.Round(SliderEnd.Value), 1, 100);
             if (profile.StartPercent >= profile.ClickPercent)
                 profile.StartPercent = Math.Max(0, profile.ClickPercent - 1);
-            profile.MediumPercent = Clamp((int)Math.Round(SliderMedium.Value), 0, 400);
+            profile.MediumPercent = fixedMedium;
+            profile.NormalizedPower = fixedNormalized;
             profile.Frequency = Clamp((int)Math.Round(SliderFrequency.Value), 1, 180);
             profile.VibrationSegments = new List<TriggerVibrationSegment>();
         }
 
         // ---------- Save / delete ----------
 
+        private bool TryUpsertProfile(TriggerStudioProfiles updated, TriggerKickdownProfile profile)
+        {
+            var conflict = updated.GlobalConflict(profile);
+            if (conflict != null)
+            {
+                SetEditorStatus(Label("GlobalConflict", conflict.Game, conflict.Name));
+                return false;
+            }
+            updated.Upsert(profile);
+            return true;
+        }
+
         private void OnSaveClick(object sender, RoutedEventArgs e)
         {
             if (Busy || !EditorEditable) return;
             var profile = ReadEditorProfile();
             if (profile == null) return;
-            profiles.Upsert(profile);
+            var updated = profiles.Copy();
+            if (!TryUpsertProfile(updated, profile)) return;
             try
             {
-                profiles.Save(TriggerStudioPaths.ProfilesPath);
+                updated.Save(TriggerStudioPaths.ProfilesPath);
+                profiles = updated;
             }
             catch (Exception ex)
             {
@@ -3707,8 +3463,7 @@ namespace ApexSenseBridgeTray
             {
                 OnLeftTabChanged(null, null);
             }
-            var items = profiles.ForGame(saved.Game);
-            var target = items.FirstOrDefault(item =>
+            var target = ModifiedList.Items.OfType<TriggerKickdownProfile>().FirstOrDefault(item =>
                 string.Equals(item.Id, saved.Id, StringComparison.OrdinalIgnoreCase));
             isLoading = true;
             ModifiedList.SelectedItem = target;
@@ -3731,7 +3486,7 @@ namespace ApexSenseBridgeTray
             else if (selectedRecorded != null)
             {
                 profile = profiles.FindMatch(selectedRecorded.GameProcess, selectedRecorded.Side,
-                    selectedRecorded.Mode, selectedRecorded.Mask, selectedRecorded.Packed);
+                    selectedRecorded.Mode, selectedRecorded.Mask, selectedRecorded.Packed, selectedRecorded.BytesDisplay);
             }
             if (profile == null)
             {
@@ -3797,23 +3552,25 @@ namespace ApexSenseBridgeTray
                             continue;
                         var customTuning = settings.GetGameTuning(custom.Normalized) ??
                                            settings.GetGameTuning(custom.Title);
-                        if (customTuning != null)
-                        {
-                            resolvedGame = custom.Title;
-                            return customTuning;
-                        }
+                        resolvedGame = custom.Title;
+                        return customTuning;
                     }
                 }
                 if (!string.IsNullOrWhiteSpace(process))
                 {
+                    var learned = monitorService?.FindLearnedTriggerGame(process);
+                    if (learned != null)
+                    {
+                        resolvedGame = learned.GameTitle;
+                        return settings.GetGameTuning(learned.GameNormalized) ??
+                               settings.GetGameTuning(learned.GameTitle);
+                    }
                     var direct = settings.GetGameTuning(process);
                     if (direct == null && !string.IsNullOrWhiteSpace(stem))
                         direct = settings.GetGameTuning(stem);
-                    if (direct != null)
-                    {
-                        resolvedGame = process;
-                        return direct;
-                    }
+                    // An unrelated running game must not affect a selected profile.
+                    resolvedGame = process;
+                    return direct;
                 }
                 if (monitorService != null)
                 {
@@ -3841,15 +3598,8 @@ namespace ApexSenseBridgeTray
         private int ResolvePlaybackTriggerStrength(string gameProcess, out string resolvedGame)
         {
             var tuning = ResolvePlaybackGameTuning(gameProcess, out resolvedGame);
-            if (tuning != null)
-                return Math.Max(0, Math.Min(200, tuning.TriggerStrengthPercent));
-            int strength = 100;
-            try
-            {
-                strength = settings.GetControllerCalibration("apex6").TriggerStrengthPercent;
-            }
-            catch { }
-            return Math.Max(0, Math.Min(200, strength));
+            return tuning != null ? tuning.TriggerStrengthPercent :
+                settings?.GetControllerCalibration("apex6").TriggerStrengthPercent ?? 100;
         }
 
         private async void OnPlayClick(object sender, RoutedEventArgs e)
@@ -3865,7 +3615,7 @@ namespace ApexSenseBridgeTray
                                     !timelineDrafts.ContainsKey(DraftKey(selectedRecorded)) &&
                                     profiles.FindMatch(selectedRecorded.GameProcess, selectedRecorded.Side,
                                         selectedRecorded.Mode, selectedRecorded.Mask,
-                                        selectedRecorded.Packed) == null;
+                                        selectedRecorded.Packed, selectedRecorded.BytesDisplay) == null;
 
             var hadBridge = SessionActive || (sessionManager != null && sessionManager.IsSessionActive);
             if (hadBridge || (sessionManager != null && sessionManager.IsBusy))
@@ -4150,7 +3900,7 @@ namespace ApexSenseBridgeTray
             if (selectedRecorded != null)
             {
                 var saved = profiles.FindMatch(selectedRecorded.GameProcess, selectedRecorded.Side,
-                    selectedRecorded.Mode, selectedRecorded.Mask, selectedRecorded.Packed);
+                    selectedRecorded.Mode, selectedRecorded.Mask, selectedRecorded.Packed, selectedRecorded.BytesDisplay);
                 if (saved != null)
                 {
                     saved.Name = string.IsNullOrWhiteSpace(TxtName.Text) ? saved.Name : TxtName.Text.Trim();
@@ -4181,8 +3931,8 @@ namespace ApexSenseBridgeTray
             if (width < 40) return;
             canvas.Children.Clear();
             var trackWidth = Math.Max(20.0, width - 10.0);
-            const double trackY = 38.0;
-            const double trackHeight = 20.0;
+            const double trackY = TimelineTrackY;
+            const double trackHeight = TimelineTrackHeight;
             var totalHeight = canvas.Height;
 
             var track = new Rectangle
@@ -4240,8 +3990,10 @@ namespace ApexSenseBridgeTray
                 var profile = CurrentVisualProfile();
                 if (profile != null)
                 {
-                    var bands = profile.VibrationSegments != null &&
-                                (profile.VibrationSegments.Count > 0 || profile.VibrationSegmentsSpecified)
+                    // Named modes have their own lanes and independent drag handles.
+                    var bands = SupportsVibrationSegments ? vibrationSegments :
+                        profile.VibrationSegments != null &&
+                        (profile.VibrationSegments.Count > 0 || profile.VibrationSegmentsSpecified)
                         ? profile.VibrationSegments
                         : new List<TriggerVibrationSegment>
                         {
@@ -4319,76 +4071,6 @@ namespace ApexSenseBridgeTray
                         }
                     }
 
-                    var positions = (profile.Effects ?? new List<TriggerEffectItem>())
-                        .Select(item => Clamp(item.PositionPercent, 1, 100))
-                        .OrderBy(position => position)
-                        .ToList();
-                    for (var index = 0; index < positions.Count; ++index)
-                    {
-                        var effectX = trackWidth * positions[index] / 100.0;
-                        var marker = new Line
-                        {
-                            X1 = effectX, X2 = effectX,
-                            Y1 = 22, Y2 = trackY + trackHeight + 8,
-                            Stroke = ClickBrush, StrokeThickness = 3,
-                            StrokeStartLineCap = PenLineCap.Round,
-                            StrokeEndLineCap = PenLineCap.Round
-                        };
-                        canvas.Children.Add(marker);
-                    }
-                    var nativePresets = profile.WeaponPresets ?? new List<TriggerWeaponPresetEffect>();
-                    foreach (var nativePreset in nativePresets)
-                    {
-                        var nativeX = trackWidth * Clamp(nativePreset.StartRaw, 0, 255) / 255.0;
-                        var nativeMarker = new Line
-                        {
-                            X1 = nativeX, X2 = nativeX,
-                            Y1 = 17, Y2 = trackY + trackHeight + 8,
-                            Stroke = NativePresetBrush, StrokeThickness = 2.5,
-                            StrokeDashArray = new DoubleCollection { 2.5, 1.5 },
-                            StrokeStartLineCap = PenLineCap.Round,
-                            StrokeEndLineCap = PenLineCap.Round
-                        };
-                        canvas.Children.Add(nativeMarker);
-                        var diamond = new Rectangle
-                        {
-                            Width = 7, Height = 7,
-                            Fill = NativePresetBrush,
-                            RenderTransform = new RotateTransform(45),
-                            RenderTransformOrigin = new Point(0.5, 0.5)
-                        };
-                        Canvas.SetLeft(diamond, nativeX - 3.5);
-                        Canvas.SetTop(diamond, 9);
-                        canvas.Children.Add(diamond);
-                    }
-                    if (positions.Count > 0)
-                    {
-                        string clickText;
-                        if (positions.Count == 1)
-                        {
-                            clickText = LocalizationManager.Get(weaponMode
-                                            ? "Loc_TriggerStudioShot"
-                                            : "Loc_TriggerStudioLegendClick") + " " +
-                                        positions[0].ToString(CultureInfo.InvariantCulture) + "%";
-                        }
-                        else
-                        {
-                            clickText = LocalizationManager.Get(weaponMode
-                                            ? "Loc_TriggerStudioShots"
-                                            : "Loc_TriggerStudioEffectsLabel") + ": " +
-                                        string.Join(", ", positions.Select(position =>
-                                            position.ToString(CultureInfo.InvariantCulture))) + "%";
-                        }
-                        var label = MakeText(clickText, 11.5, ClickBrush, FontWeights.SemiBold);
-                        label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                        var firstX = trackWidth * positions[0] / 100.0;
-                        var labelX = Math.Min(Math.Max(2.0, firstX - label.DesiredSize.Width / 2.0),
-                            width - label.DesiredSize.Width - 2.0);
-                        Canvas.SetLeft(label, labelX);
-                        Canvas.SetTop(label, 3);
-                        canvas.Children.Add(label);
-                    }
-
                     if (!weaponMode)
                     {
                         for (var bandIndex = 0; bandIndex < bands.Count; ++bandIndex)
@@ -4416,12 +4098,21 @@ namespace ApexSenseBridgeTray
                                 bandTextValue = string.Format(CultureInfo.InvariantCulture,
                                     LocalizationManager.Get("Loc_TriggerStudioVibrationSegmentTimelineFormat"),
                                     band.StartPercent, band.EndPercent,
-                                    band.MediumPercent, band.Frequency);
+                                    BandPower(band), DisplayFrequency(band));
                             }
+                            if (!string.IsNullOrEmpty(band.Curve))
+                                bandTextValue = CurveTitle(band) + band.StartPercent + "–" + band.EndPercent + "%";
                             var bandText = MakeText(bandTextValue, bands.Count > 4 ? 10.5 : 11.5,
                                 VibrationSegmentBrush(bandIndex));
                             bandText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                             var bandLeft = trackWidth * Clamp(band.StartPercent, 0, 100) / 100.0;
+                            if (bands.Count > 1)
+                            {
+                                bandText.TextTrimming = TextTrimming.CharacterEllipsis;
+                                bandText.TextWrapping = TextWrapping.NoWrap;
+                                bandText.MaxWidth = Math.Max(1, trackWidth * (band.EndPercent - band.StartPercent) / 100.0 - 4);
+                                bandText.Measure(new Size(bandText.MaxWidth, double.PositiveInfinity));
+                            }
                             var bandX = Math.Min(Math.Max(2.0, bandLeft),
                                 width - bandText.DesiredSize.Width - 2.0);
                             Canvas.SetLeft(bandText, bandX);
@@ -4476,6 +4167,7 @@ namespace ApexSenseBridgeTray
             // Keep the timeline itself as the single mouse target so section
             // click/drag and cursor updates work anywhere over the track.
             foreach (UIElement child in canvas.Children) child.IsHitTestVisible = false;
+            DrawRanges();
             RefreshTracksIfNeeded();
         }
 

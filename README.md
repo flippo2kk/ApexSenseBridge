@@ -1,4 +1,4 @@
-# ApexSenseBridge Extended 1.2.6
+# ApexSenseBridge Extended 1.2.7
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -8,13 +8,12 @@ APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptic
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
-**ApexSenseBridge Extended 1.2.6** is an **unreleased local main-branch build** of this fork by
+**ApexSenseBridge Extended 1.2.7** is a release of this fork by
 [flippo2kk](https://github.com/flippo2kk/ApexSenseBridge-Extended), built on the upstream
-ApexSenseBridge 1.2.0 by ReynArts. It adds **settings editing for learned executables** —
-the same detail panel as certified games, with changes reflected in the **Certified games**
-tab — and lets you **add your own game** with a title and executable and configure the same
-per-game settings; custom games participate in exact-path detection.
-The latest public GitHub release is **1.2.5**; **1.2.6 is a local build not uploaded to GitHub releases**.
+ApexSenseBridge 1.2.0 by ReynArts. It brings a redesigned Trigger Effect Studio
+and charging-dock editor, personal and global trigger presets, independently
+editable vibration rhythms, a game-specific trigger peak limit and automatic
+two-color game RGB gradients on APEX 6 Pro.
 It builds on the fork features from earlier releases: automatic controller-model handoff in
 a forced manual bridge, two independent centre touchpad contacts, the charging-dock
 move-all tool and animation-safe editor sync, **automatic portable updates**, app-themed
@@ -25,7 +24,7 @@ input, DualSense audio routing, Trigger Effect Editor, charging-dock presets and
 in-bridge gamepad diagnostics. The familiar PlayStation-blue theme is unchanged;
 only the word **Extended** in the app header gets a brighter PlayStation-blue
 gradient. Updates are checked against this fork's GitHub releases. See
-[What's new in 1.2.6](#whats-new-in-126), [What's new in 1.2.5](#whats-new-in-125), [What's new in 1.2.4](#whats-new-in-124), [What's new in 1.2.3](#whats-new-in-123), [What's new in 1.2.2](#whats-new-in-122),
+[What's new in 1.2.7](#whats-new-in-127), [What's new in 1.2.6](#whats-new-in-126), [What's new in 1.2.5](#whats-new-in-125), [What's new in 1.2.4](#whats-new-in-124), [What's new in 1.2.3](#whats-new-in-123), [What's new in 1.2.2](#whats-new-in-122),
 [What's new in 1.2.1](#whats-new-in-121) and [What's new in ApexSenseBridge Extended 1.2.0](#whats-new-in-apexsensebridge-extended-120).
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
@@ -55,7 +54,7 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge Extended 1.2.4](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
+[Download ApexSenseBridge Extended 1.2.7](https://github.com/flippo2kk/ApexSenseBridge-Extended/releases/latest) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
@@ -71,6 +70,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.7](#whats-new-in-127)
 - [What's new in 1.2.6](#whats-new-in-126)
 - [What's new in 1.2.5](#whats-new-in-125)
 - [What's new in 1.2.4](#whats-new-in-124)
@@ -101,10 +101,23 @@ content instead of being folded down. See
 
 ---
 
+## What's New in 1.2.7
+
+- Redesigned Trigger Effect Studio with personal presets, editable travel ranges,
+  per-zone rhythm and frequency, global matching and press-only effects.
+- Transfer trigger profiles between games by executable name or EXE selection.
+- Redesigned charging-dock editor with gradient and frame tools, plus a live
+  image/GIF import preview with positioning, zoom and sampling filters.
+- Automatic two-color game RGB gradients and a peak-based trigger vibration
+  limit on APEX 6 Pro, including per-game tuning and preview.
+- Improved trigger profile matching, effect timing and compatibility with
+  existing presets.
+
+See [the full 1.2.7 release notes](RELEASE_NOTES_1.2.7.md).
+
 ## What's New in 1.2.6
 
-**1.2.6** is a local unreleased build (not uploaded to GitHub releases; latest
-public release is 1.2.5). It fixes Trigger Effect Studio: after opening and closing
+**1.2.6** fixes Trigger Effect Studio: after opening and closing
 the «Пресеты» window, vibration sections can again be dragged, resized, clicked and
 deleted on the timeline. The preset drag cleanup used to set the timeline Canvas
 background to `null`, while all timeline children are `IsHitTestVisible=false`, so
@@ -554,8 +567,8 @@ The Tray can record the actual trigger effects a game sends and turn them into
 per-game, editable trigger profiles. Open **Редактор эффектов триггера** from a
 game's **Параметры** page in the game list.
 
-- **Record from the game.** **Записать телеметрию** starts the bridge if needed;
-  reproduce the action in the game and stop. Only trigger effects on the
+- **Record from the game.** **Записать** starts the bridge if needed.
+  Reproduce the action in the game and stop. Only trigger effects on the
   trigger(s) physically pressed during the recording are listed, with the game
   process, effect ID bytes, type, zone range and strength. The history contains
   only recorded effects; saved triggers live in **Игры и триггеры**.
@@ -566,11 +579,11 @@ game's **Параметры** page in the game list.
   native vibration or pulse train, with editable range, strength level and
   frequency taken from the recording. Moving the start or end by a percent
   shifts the band/range instead of changing the effect's character.
-- **Preview faithfully, on one trigger or both.** **Воспроизвести на контроллере**
+- **Preview on one trigger or both.** **Воспроизвести**
   plays the raw recorded bytes while nothing is edited, and the edited custom
-  effect after an edit or with a saved profile. With **Применять к обоим
-  триггерам** off, the preview plays only on the recorded/edited trigger side;
-  with it on, it plays on L + R. Playing stops an active bridge; **Стоп** leaves
+  effect after an edit or with a saved profile. With **Оба триггера** off,
+  the preview plays only on the recorded/edited trigger side.
+  With it on, it plays on L + R. Playing stops an active bridge. **Стоп** leaves
   it off.
 - **Timeline, tracks and multi-track playback.** **Редактировать все записанные
   эффекты** opens the recording timeline in order with each effect's checkbox
@@ -580,12 +593,14 @@ game's **Параметры** page in the game list.
   profiles for every recorded effect of the game.
 - **Per-game profiles and import/export.** Profiles are matched by game,
   trigger side, effect mode and raw effect ID (or to both triggers of the game
-  with **Применять к обоим триггерам**), and apply after the bridge restarts.
-  **Восстановить эффекты триггера** removes the game's profiles and returns the
-  original game effects. In **Игры и триггеры**, **Экспорт игры / Экспорт всех**
-  save a `.ini` config for the selected game or all games; **Импорт в игру /
-  Импорт всех** load such a config into the selected game or into the games
-  named in the file (affected games are replaced as a whole).
+  with **Оба триггера**), and apply after the bridge restarts.
+  **Вернуть исходные эффекты** removes the game's profiles.
+  Under **Игры и триггеры**, **Экспорт игры** lets you change the process
+  name in the exported INI while keeping the original profiles intact.
+  **Импорт в игру** suggests the process from the file. Enter a new process
+  name or choose an EXE to add a game without recording. For a multi-game INI,
+  choose the source game first. Replacing an existing game replaces its whole
+  set of effects. **Экспорт всех** and **Импорт всех** preserve game names.
 
 The engine options behind the studio are `--trigger-log`,
 `--trigger-profiles`, `--trigger-game`, `--bytes`, `--trigger-profile` and
@@ -610,12 +625,18 @@ The engine options behind the studio are `--trigger-log`,
 - **🔁 The virtual DualSense survives a controller power cycle (APEX 4 and APEX 5).** Switching the controller off, letting it sleep or unplugging it no longer ends the session: the game keeps a connected DualSense with neutral input and its button prompts do not flip. Validated on real hardware on the APEX 5; not yet validated on the APEX 4. See [Disconnection Recovery](#disconnection-recovery).
 - **🛠️ Far more robust automatic activation.** Elevated and anti-cheat protected games are no longer taken for closed, which made the virtual DualSense reconnect in a loop ([#67](https://github.com/ReynArts/ApexSenseBridge/issues/67)). Repeated start failures of the same game pause automatic starts instead of looping, an engine that stops unexpectedly after becoming ready is retried after 10 s and paused the same way ([#53](https://github.com/ReynArts/ApexSenseBridge/issues/53), [#54](https://github.com/ReynArts/ApexSenseBridge/issues/54), [#55](https://github.com/ReynArts/ApexSenseBridge/issues/55), [#59](https://github.com/ReynArts/ApexSenseBridge/issues/59)), and Grand Theft Auto V Enhanced is no longer matched to the original game.
 - **🎚️ Per-game tuning and reset buttons.** Every tuning slider has a reset button, and a game's detail pane can override trigger strength, vibration strength and (APEX 4/5) the haptic threshold for that game only. The running game is resolved even in a manual bridge, so its tuning applies live when the game starts; nonzero per-game trigger/vibration strength enables that channel even when the global sliders are 0 or the global vibration switch is off.
-- **🔊 Vibration boost in Trigger Effect Studio.** Custom trigger profiles have a **«Усиление вибрации» / Vibration boost** slider (100–1000%, default 100%, saved as `vibration_boost`). It is a multiplier for medium vibration and clicks (100% as configured, 1000% = ×10); the Feedback medium baseline is doubled, so medium 35% + 1000% gives 70/96 while medium 80% reaches 96/96 — the Medium slider remains a real strength control. For user Feedback/Bow below 85 Hz the band is rendered as an 85 Hz carrier amplitude-modulated at the selected rate: lower frequency pulses slower but is not weaker (11 Hz gives 11 strong pulses per second); ≥85 Hz keeps the plain sine. Native Vibration/Rhythm are unchanged. Trigger positions, frequency and trigger strength are untouched; preview and bridge both honour it.
+- **Vibration strength.** Set zone strength from 0 to 100%. A 100% step at full strength reaches the continuous drive limit (96) before controller calibration. A 50% step at full strength reaches 48. New settings include the percent sign in the profile, for example `medium=100%`. Older bare numbers retain their exact original gain until you edit that strength. Changing other parameters does not convert them. Clicks and weapon effects keep their separate controls. Below 85 Hz, Feedback and Bow use an 85 Hz carrier modulated at the selected rate.
 - **🎯 Full-press band and multi-stage recordings.** A custom band whose end is 100% stays active at the fully pressed position (255) for Feedback and Bow draw; a band ending below 100% still stops before the end. GTA 6 braking sends two distinct Feedback effects on the left trigger (zones 7–9 strength 2, then zones 6–9 strength 3) — the recorder keeps both stages separately and the status notes that they are not duplicates; a right-trigger entry is the gas effect if that trigger was pressed during recording.
 - **🎚️ Click strength 0–200%: above 100% extends the pulse.** At 100% a custom click already hits the 127 amplitude ceiling (drive 127). Instead of flattening 200% to the same waveform, custom Feedback/Weapon/Bow clicks with drive >127 now stretch hold/release timing up to 2×: 100% is the old maximum with normal length, 200% has the same 127 peak but a ~2× longer pulse (energy ≥1.5×) — so the current 200% is actually stronger than the old 200%. Native presets are unchanged. Per-game trigger strength >100% boosts the continuous band towards 127 (was capped at 96): GTA 6 GAS medium 85% + boost 150% → 25.5 at strength 100%, 51 at 200%; its click at 127 stays at the hardware maximum.
 - **🧩 Multiple vibration sections on the trigger travel (Feedback profiles).** Trigger Effect Studio now has a **«Участки вибрации» / Vibration sections** row with a section picker, **«+ Участок» / "+ Section"** and **«Удалить» / "Remove"** (up to 16 sections, 16-colour palette; >4 sections use compact `start–end%` labels). Each section has its own colour, its **number centred inside the segment** on the trigger bar and mini timeline, and coloured labels; the dropdown shows a coloured dot and text in the same colour as the timeline segment. **Drag a section on the trigger timeline**: click to select, drag its middle to move it left/right keeping its width, drag the white edge handles to change start/end (sliders sync; after release sections re-sort left-to-right). **+ Section copies the previous section's length**: 30–60 → 60–90, 60–100 → 20–60 (placed before if there is no room after). A boundary belongs to the following section and 100% includes full press (255); overlapping sections play the stronger one. Saved as `vibration_segments=30:60:100:100;60:100:180:130` (`start:end:medium:frequency`); profiles without the key keep the legacy single band. Requires Tray restart for the new UI; save the profile and restart the bridge for the game.
 - **📣 Update prompt shows the release highlights from GitHub.** The update check reads the new template at the start of the release (API body, or the `/releases/latest` HTML when the API is unavailable): `Новое:` bullets get a blue **NEW!** badge, `Исправления:` bullets a yellow **FIX!** badge; the body text stays light and uncoloured, rows have no coloured background, and the list scrolls (max height 240, wheel + scrollbar; up to 12). Also supports `## Новое` / `## Исправления`, `New:`/`Fixes:`, and the old `## Главное в обновлении` + `- NEW!`/`- FIX!` format. Use `RELEASE_TEMPLATE.md`; the update icon is now a download arrow. The main-window update banner opens this prompt before downloading.
-- **🎛️ Controller-Test presets in Trigger Effect Studio — reference-style card palette.** The **«Пресеты»** popup now has Trigger Mode → Regular, twelve weapon cards with icons and descriptions, **Trigger Frequency** (automatic weapons only: Low/Medium/High = period ×1.5/×1.25/×1.0) and **Strength 25–150%** (100% = native max). No Trigger Travel slider: drag a card onto the timeline to set its start (raw 0..255), or double-click for the native test start (pistol/shotgun/dagger 50, sniper 178, others 80); position and strength are editable in the effect row. Stored as `weapon_presets=name:4:startRaw:strengthPercent:periodPercent`; native trains, sniper echo and multi-segment impacts render 1:1 with `makeApex6WeaponPreset`. Selecting a weapon card or an additional mode with a single click immediately auditions that preset on the gamepad (the Frequency row stays in place, dimmed for single-shot/melee presets, so the window height never changes). The preset window is draggable by its title bar, has a close button (Esc), stays open after adding and uses custom mouse-capture drag/drop onto the timeline. The last vibration section can be deleted via the row button, Del/Backspace, or right-click → Delete section (explicit empty `vibration_segments=` persists as silence). The old “+ Add effect” button was removed.
+- **🎛️ Trigger presets in Trigger Effect Studio.** Open **Presets** on an editable trigger. The built-in tab contains twelve weapons and four additional modes. Tune strength (25–150%), weapon start position and automatic fire rate. A single click on a built-in card previews it on the controller and stops the bridge. Double-click or use **Add to timeline** to add it at the configured position, or drag it to the desired point.
+- **Edit travel ranges.** Drag either edge to resize a lane, or its middle to move it. Select a lane to adjust its strength, change its click shape or remove it. Select a machine gun, light machine gun, rifle or SMG to change the firing rate between low, medium and high. Single impacts fire once at the start on a press. Moving past a custom end stops the impact. Resistance, pulsation and bow use separate lanes with adjustable frequency (1–180 Hz). Snap uses a single click. Adding a mode preserves existing vibration zones. Overlapping vibration sections use the stronger drive, and a custom rhythm controls only ordinary vibration zones. Save the profile and restart the bridge after editing.
+- **Personal presets.** Choose **Create preset** to save one tuned effect or the entire trigger from the editor, including vibration sections, clicks, weapons and gain. **My presets** lets you preview, edit or delete saved items. To update a whole trigger, edit the timeline and check the replacement option when editing the preset. Applying a whole trigger replaces the draft effects and keeps the destination game, trigger side and matching keys. Save the profile to keep changes. Presets are shared between games in `%LOCALAPPDATA%\ApexSenseBridge\trigger_presets.json`. Deleting a preset leaves existing profiles intact.
+- **Press only / Только при нажатии.** Select an individual vibration zone or a preset on the timeline and enable this checkbox to suppress it on the return stroke. Holding within the zone keeps continuous effects playing. Release the trigger fully before pressing again. The option is off by default. The profile stores a trailing `:down` on each marked zone, click or weapon. Use the ± buttons or arrow keys for fine adjustments.
+- **Global / Глобально.** Select a recording or saved profile, enable Global, save and restart the bridge. Only an identical 11-byte trigger command on the recorded side can activate this mapping. With both triggers selected, either side can receive the same command. A matching local game profile takes priority. Automatic sessions use the detected executable, and manual sessions use the editor selection. Clear Global, save and restart to return to a game-specific mapping.
+- **Custom vibration for APEX 6 Pro.** Select a Feedback zone on the timeline and drag its handles to set the travel range. Draw strength and frequency separately on the graph. Right-click a bar to select it for precise adjustment. Each zone can have 2–16 steps of 24–480 ms, with optional repeat and smoothing. Zero strength inserts a pause. Choose **Templates → Steady** to return to a fixed vibration. Try **Engine** for a repeating eight-step pattern. Full presets and profile transfers keep independent zone rhythms. Existing profiles with a shared rhythm still use their original timing until you change an individual zone. Save the profile and restart the bridge to apply in game.
+- The optional INI entry `vibration_rhythm=88:1:0;100:74;0:52;68:94;0:65` stores step duration in milliseconds, loop and smooth flags, followed by pairs of level (0–100% of zone strength) and frequency (1–180 Hz). Both the tray and the bridge must support this entry for timed effects.
 - **🐞 New report window.** **Settings** > **Send a report** offers Bug, Feature or improvement, Unsupported game and Download the logs. Reports can attach the full logs, and be sent anonymously without a GitHub account.
 - **📚 Manual-fix notes in the Tray.** The game catalogue (over 225 games) keeps each manual-fix game's PCGamingWiki workaround note, with the tools and links it names, shown in the interface language. See [What does "Manual fix" mean?](#what-does-manual-fix-mean).
 - **⚠️ Competing engine warning.** The bridge prints a warning at startup when Flydigi X-Haptics (`XHaptics.exe`, `x-haptic-engine-fusion.exe`) is running, because it can write haptic frames to the same controller. Nothing is stopped or blocked.
@@ -876,15 +897,18 @@ Its manual session can be stopped from the home toggle or tray.
 
 The home page shows session phase, owner (Tray or Playnite), game, controller,
 profile and refusal/stop reason. Per-model controller-feel settings live in Tray
-preferences: trigger strength (0–200% on APEX 6 Pro, 0–100% on APEX 4/5),
-grip vibration strength (0–200%) and audio-haptic threshold (0–95%). They apply
-on the next Tray session, except trigger and grip strength, which also apply at
-once to a running Tray session; a setting of 100% preserves original strength
-and 0% mutes the effect.
-On APEX 6 Pro, values above 100% boost trigger and grip vibrations in proportion
-to the setting, with a gradual transition near the existing output limits. The
-controller tests use the saved global APEX 6 Pro strengths. The perceived
-strength varies with the game effect.
+preferences. Trigger strength ranges from 0 to 200% on APEX 6 Pro and 0 to 100% on APEX 4/5, grip vibration from 0 to
+200% and audio-haptic threshold from 0 to 95%. Trigger and grip settings apply
+immediately to a running Tray session.
+
+On APEX 6 Pro the trigger slider limits vibration peaks. With a 50% limit, a
+40% effect stays at 40% and a 90% effect plays at 50%. The limit also applies
+to recorded effects, previews and mixed triggers. A game's setting in Learned
+executables replaces the global limit even when higher. Returning the game to
+default settings restores the global limit. Zero mutes trigger vibration.
+At 100% the peak matches the editor’s full continuous drive (96). Above 100%
+gain increases and the peak limit rises linearly to 127 at 200%. Both trigger
+channels share the same limit after mixing. Grip gain is independent.
 Standard rumble is not gated by the audio threshold.
 On APEX 4/5, values above 100% amplify existing rumble and audio-derived grip
 vibrations, saturating at the existing 255 motor-command limit. Gain does not
@@ -958,6 +982,37 @@ threshold is fixed at 0. General Tray preferences remain editable without a
 controller. Existing strength/rumble preferences migrate without being reset;
 subsequent edits affect only the selected model. Playnite keeps its independent
 settings.
+
+#### Apex 6 Pro automatic game gradients
+
+With DualSense RGB sync enabled, three alternating non-black game colors
+(A → B → A, less than two seconds between changes) start a two-color
+gradient on the controller. The first color stays solid until the repeat
+confirms the pair, avoiding a flash of the second color. If the second
+color is a single change, it appears after a two-second wait. A third
+distinct color takes effect immediately. The effect uses the Tray brightness
+and firmware speed 100. The firmware controls the timing and blends the colors.
+Continued alternation requires no further color writes. A third color or
+black ends the gradient immediately, with normal fallback rules for black.
+After two seconds without a transition, the last game color stays solid.
+Repeated reports of the same color do not extend the timer. The bridge log
+records `Apex 6 Pro game gradient on` and `off` when switching modes.
+
+#### Apex 6 Pro two-color gradient test
+
+An Apex 6 Pro (device type 150) accepted a red/blue
+LGHT gradient at speed 0 and returned the exact bytes. The colors still
+faded into each other over time. Speed 0 did not freeze a red left half and
+a blue right half on this unit.
+
+To reproduce on Windows, build the optional `Apex6GradientPreview` target
+and run `Apex6GradientPreview.exe --preview` from a writable directory.
+Keep the controller connected and on the same profile for 60 seconds.
+The tool saves the original lighting in `apex6-gradient-slot-N.bin`,
+writes the gradient, then restores the original and checks the result.
+If interrupted, use `--restore` in the same directory with the
+same controller and profile. It only replaces the matching test effect.
+Use `--read` to inspect the current mode without writing a lighting block.
 
 ### Audio Routing
 

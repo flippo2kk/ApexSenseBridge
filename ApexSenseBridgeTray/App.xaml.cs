@@ -165,7 +165,8 @@ namespace ApexSenseBridgeTray
                 InitializeNotifyIcon();
                 dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
                 lightbarIdleService = new LightbarIdleService(settings, gameListService, learningService, GetLightbarRunningGameTitle);
-                sessionManager.SetRunningGameTitleProvider(GetLightbarRunningGameTitle);
+                sessionManager.SetRunningGameTitleProvider(GetLightbarRunningGameTitle,
+                    () => LocalizationManager.Get("Loc_ManualBridgeGameTitle"));
                 lightbarIdleService.Start();
                 FirmwareUpdateGuard.StateChanged += OnFirmwareUpdateModeChanged;
                 FirmwareUpdateGuard.Start();

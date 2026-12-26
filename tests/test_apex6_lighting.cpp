@@ -22,6 +22,17 @@ int main() {
     assert(parsed->brightness && *parsed->brightness == 80);
     assert(!parsed->vibration);
 
+    const auto gradient = buildTwoColorGradientRam({255, 0, 0}, {0, 0, 255}, 25, 0, false);
+    const std::vector<std::uint8_t> expectedGradient{
+        0x1D, 0x00, 0x83, 0xB2, 0x4C, 0x47, 0x48, 0x54, 0x02, 0x00, 0x0B, 0x00, 0x00, 0x00, 0x3C, 0x01,
+        0x03, 0x19, 0x00, 0x02, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x1C, 0x02};
+    assert(gradient == expectedGradient);
+    const auto effect = parseLightingRam(gradient);
+    assert(effect && effect->mode == kLightingGradient && effect->brightness == 25 && !effect->vibration);
+    const auto moving = buildTwoColorGradientRam({1, 2, 3}, {4, 5, 6}, 100, 50, true);
+    assert(moving[18] == 50 && moving[20] == 1 && moving[25] == 6);
+    assert(parseLightingRam(moving) && parseLightingRam(moving)->vibration);
+
     const auto green = buildSolidLightingRam(0, 255, 0, 80, false);
     const std::vector<std::uint8_t> expectedGreen{
         0x18, 0x00, 0x33, 0x9D, 0x4C, 0x47, 0x48, 0x54, 0x02, 0x00, 0x06, 0x00, 0x00, 0x00, 0x37, 0x01,

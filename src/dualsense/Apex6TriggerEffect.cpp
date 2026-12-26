@@ -165,10 +165,12 @@ Apex6ImpactShape stretchBurstShape(Apex6ImpactShape shape, double scale) noexcep
 }
 
 void startBurst(Apex6TriggerRenderState& state, const Apex6ImpactShape& shape,
-                unsigned drive) noexcept {
+                unsigned drive, double from = 0, double to = kAxisRange) noexcept {
     const unsigned total = apex6ImpactTotalSamples(shape);
     if (drive == 0 || total == 0) return;
     state.burstShape = shape;
+    state.burstFrom = from;
+    state.burstTo = to;
     state.burstDrive = static_cast<std::uint8_t>((std::min)(drive, kMaximumBurstDrive));
     state.burstElapsed = 0;
     state.burstLength = static_cast<std::uint16_t>((std::min)(total, 65535U));
@@ -179,14 +181,14 @@ void startBurst(Apex6TriggerRenderState& state, const Apex6ImpactShape& shape,
 // peak at the 127 amplitude limit, so they extend the click time instead.
 void startCustomClickBurst(Apex6TriggerRenderState& state,
                            const Apex6ImpactShape& shape,
-                           unsigned drive) noexcept {
+                           unsigned drive, double from = 0, double to = kAxisRange) noexcept {
     Apex6ImpactShape burstShape = shape;
     if (drive > kMaximumDrive) {
         const double scale = (std::min)(
             2.0, static_cast<double>(drive) / static_cast<double>(kMaximumDrive));
         burstShape = stretchBurstShape(shape, scale);
     }
-    startBurst(state, burstShape, drive);
+    startBurst(state, burstShape, drive, from, to);
 }
 
 bool crossedBreakPoint(Apex6TriggerRenderState& state, double position,
@@ -544,13 +546,13 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
     const auto applyVibrationBoost = [](Apex6KickdownCustomization custom) {
         const double boost = (std::clamp)(custom.vibrationBoost, 1.0, 10.0);
         if (boost <= 1.0) return custom;
-        custom.mediumDrive = (std::max)(0.0, custom.mediumDrive) * boost;
+        if (!custom.normalizedPower) custom.mediumDrive = (std::max)(0.0, custom.mediumDrive) * boost;
         custom.clickDrive = (std::max)(0.0, custom.clickDrive) * boost;
         for (auto& effect : custom.effects) {
             effect.drive = (std::max)(0.0, effect.drive) * boost;
         }
         for (auto& band : custom.vibrationBands) {
-            band.mediumDrive = (std::max)(0.0, band.mediumDrive) * boost;
+            if (!band.normalizedPower) band.mediumDrive = (std::max)(0.0, band.mediumDrive) * boost;
         }
         return custom;
     };
@@ -589,7 +591,7 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
         const double mediumPercent = (std::clamp)(custom.mediumDrive * 10.0, 0.0, 300.0);
         const unsigned level = static_cast<unsigned>((std::clamp)(
             std::lround(mediumPercent / 300.0 * 8.0), 1L, 8L));
-        custom.mediumDrive = static_cast<double>(level) * kApex6TriggerBowDrivePerLevel;
+        if (!custom.normalizedPower) custom.mediumDrive = static_cast<double>(level) * kApex6TriggerBowDrivePerLevel;
         custom.frequency = (std::clamp)(custom.frequency, 1.0, 255.0);
         custom.restoreNative = false;
         custom.clickDrive = (std::clamp)(custom.clickDrive, 0.0, 255.0);
@@ -609,7 +611,7 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
         const double startPosition = startPercent * static_cast<double>(kAxisRange) / 100.0;
         const double endPosition = endPercent * static_cast<double>(kAxisRange) / 100.0;
         const double mediumPercent = (std::clamp)(custom.mediumDrive * 10.0, 0.0, 300.0);
-        const unsigned level = static_cast<unsigned>((std::clamp)(
+        const unsigned level = custom.normalizedPower ? 8U : static_cast<unsigned>((std::clamp)(
             std::lround(mediumPercent / 300.0 * 8.0), 1L, 8L));
         std::array<std::uint8_t, kZoneCount> strengths{};
         unsigned first = kZoneCount;
@@ -635,6 +637,11 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
         const double frequency = (std::clamp)(custom.frequency, 1.0, 255.0);
         Apex6TriggerEffect effect{};
         effect.zoneStrengths = strengths;
+        // Keep the native zone edges and pulse waveform. Only override their peak.
+        if (custom.normalizedPower) {
+            effect.custom.normalizedPower = custom.normalizedPower;
+            effect.custom.mediumDrive = custom.mediumDrive / level;
+        }
         effect.startZone = static_cast<std::uint8_t>(first);
         effect.endZone = static_cast<std::uint8_t>(last);
         if (frequency <= static_cast<double>(kApex6TriggerPulseTrainMaximumFrequency)) {
@@ -669,12 +676,12 @@ Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
     Apex6TriggerEffect effect{};
     effect.type = Apex6TriggerType::Feedback;
     effect.custom = applyVibrationBoost(customization);
-    // Feedback's medium band was under-scaled (35% used to be 3.5 of 96).
-    // Double its baseline so a low medium is audible at moderate boost and the
-    // medium slider retains useful range at high boost.
-    effect.custom.mediumDrive *= 2.0;
-    for (auto& band : effect.custom.vibrationBands) {
-        band.mediumDrive *= 2.0;
+    // Integer values keep the historical doubled baseline and boost. Explicit
+    // percentages already refer to the full continuous drive, before step levels.
+    auto& custom = effect.custom;
+    if (!custom.normalizedPower) custom.mediumDrive *= 2.0;
+    for (auto& band : custom.vibrationBands) {
+        if (!band.normalizedPower) band.mediumDrive *= 2.0;
     }
     effect.restoreNativeFeedback = false;
     effect.custom.enabled = true;
@@ -693,14 +700,19 @@ bool applyApex6TriggerCustomProfiles(
                         (static_cast<std::uint32_t>(bytes[4]) << 8U) |
                         (static_cast<std::uint32_t>(bytes[5]) << 16U) |
                         (static_cast<std::uint32_t>(bytes[6]) << 24U);
-    for (unsigned pass = 0; pass < 2; ++pass) {
-        const bool wantAny = pass != 0;
+    // A game's exact and catch-all mappings take priority. Global mappings
+    // always match the complete recorded command, including the frequency.
+    for (unsigned pass = 0; pass < 3; ++pass) {
         for (const auto& profile : profiles) {
-            if (profile.matchAnyFeedback != wantAny) continue;
+            if (profile.globalEffect) {
+                if (pass != 2 || *profile.globalEffect != bytes) continue;
+            } else {
+                if (pass != (profile.matchAnyFeedback ? 1U : 0U)) continue;
+                if (profile.mode != bytes[0]) continue;
+                if (!profile.matchAnyFeedback &&
+                    (profile.mask != mask || profile.packed != packed)) continue;
+            }
             if (!profile.matchAnyFeedback && profile.side && *profile.side != side) continue;
-            if (profile.mode != bytes[0]) continue;
-            if (!profile.matchAnyFeedback &&
-                (profile.mask != mask || profile.packed != packed)) continue;
             if (profile.customization.restoreNative) {
                 effect.custom = profile.customization;
                 effect.restoreNativeFeedback = true;
@@ -790,8 +802,10 @@ bool parseTriggerEffectList(const std::string& value,
                 if (partSeparator == std::string::npos) break;
                 partOffset = partSeparator + 1;
             }
-            if (parts.size() != 2 && parts.size() != 3) {
-                error = "effect must be position:shape[:strength]";
+            const bool pressOnly = !parts.empty() && parts.back() == "down";
+            if (pressOnly) parts.pop_back();
+            if (parts.size() < 2 || parts.size() > 4) {
+                error = "effect must be position:shape[:strength[:end]]";
                 return false;
             }
             unsigned long position = 0;
@@ -805,12 +819,20 @@ bool parseTriggerEffectList(const std::string& value,
                 return false;
             }
             unsigned long strength = 100;
-            if (parts.size() == 3 &&
+            if (parts.size() >= 3 &&
                 (!parseTriggerProfileUnsigned(parts[2], strength) || strength > 200)) {
                 error = "invalid effect strength";
                 return false;
             }
             Apex6CustomEffect effect{};
+            unsigned long end = 100;
+            if (parts.size() == 4 && (!parseTriggerProfileUnsigned(parts[3], end) ||
+                                      end > 100 || end <= position)) {
+                error = "invalid effect end";
+                return false;
+            }
+            effect.pressOnly = pressOnly;
+            effect.endPercent = static_cast<double>(end);
             effect.positionPercent = (std::clamp)(position, 1UL, 100UL);
             effect.shape = *shape;
             effect.drive = (std::clamp)(strength, 0UL, 200UL) / 100.0 *
@@ -819,6 +841,47 @@ bool parseTriggerEffectList(const std::string& value,
         }
         if (separator == std::string::npos) break;
         offset = separator + 1;
+    }
+    return true;
+}
+
+// step duration (ms):loop:smooth;level (%):Hz;...  Each render block is 8 ms.
+bool parseVibrationRhythm(const std::string& value, Apex6VibrationRhythm& result) {
+    Apex6VibrationRhythm rhythm;
+    std::istringstream input(value);
+    char separator;
+    unsigned loop, smooth;
+    if (!(input >> rhythm.stepMs >> separator) || separator != ':' ||
+        !(input >> loop >> separator) || separator != ':' || !(input >> smooth) ||
+        rhythm.stepMs < 24 || rhythm.stepMs > 480 || rhythm.stepMs % 8 != 0 ||
+        loop > 1 || smooth > 1) return false;
+    rhythm.loop = loop != 0;
+    rhythm.smooth = smooth != 0;
+    while (input >> separator) {
+        Apex6VibrationRhythm::Step step{};
+        if (separator != ';' || rhythm.steps.size() >= 16 ||
+            !(input >> step.level >> separator) || separator != ':' ||
+            !(input >> step.frequency) || step.level > 100 ||
+            step.frequency < 1 || step.frequency > 180) return false;
+        rhythm.steps.push_back(step);
+    }
+    if (!input.eof() || rhythm.steps.size() < 2) return false;
+    result = std::move(rhythm);
+    return true;
+}
+
+bool parseVibrationStrength(const std::string& value, double& drive,
+                            bool& normalizedPower) {
+    unsigned long number = 0;
+    if (!value.empty() && value.back() == '%') {
+        if (!parseTriggerProfileUnsigned(value.substr(0, value.size() - 1), number) || number > 100)
+            return false;
+        normalizedPower = true;
+        drive = number * kApex6TriggerNativeMaximumDrive / 100.0;
+    } else {
+        if (!parseTriggerProfileUnsigned(value, number) || number > 400) return false;
+        normalizedPower = false;
+        drive = number / 100.0 * kApex6TriggerFeedbackKickdownMediumDrive;
     }
     return true;
 }
@@ -832,12 +895,24 @@ bool parseVibrationBandList(const std::string& value,
     std::size_t offset = 0;
     while (offset <= trimmed.size()) {
         const auto separator = trimmed.find(';', offset);
-        const auto item = trimTriggerProfileValue(trimmed.substr(
+        auto item = trimTriggerProfileValue(trimmed.substr(
             offset, separator == std::string::npos ? std::string::npos : separator - offset));
         if (!item.empty()) {
             if (bands.size() >= 16) {
                 error = "too many vibration segments (maximum 16)";
                 return false;
+            }
+            Apex6VibrationBand band{};
+            // Optional per-zone sequence. Pipes protect the outer list's semicolons.
+            const auto marker = item.find('@');
+            if (marker != std::string::npos) {
+                auto encoded = item.substr(marker + 1);
+                item.resize(marker);
+                std::replace(encoded.begin(), encoded.end(), '|', ';');
+                if (!parseVibrationRhythm(encoded, band.rhythm)) {
+                    error = "invalid vibration segment rhythm";
+                    return false;
+                }
             }
             std::vector<std::string> parts;
             std::size_t partOffset = 0;
@@ -849,25 +924,31 @@ bool parseVibrationBandList(const std::string& value,
                 if (partSeparator == std::string::npos) break;
                 partOffset = partSeparator + 1;
             }
-            if (parts.size() != 4) {
-                error = "vibration segment must be start:end:medium:frequency";
+            const bool pressOnly = !parts.empty() && parts.back() == "down";
+            if (pressOnly) parts.pop_back();
+            if (parts.size() != 4 && parts.size() != 5) {
+                error = "vibration segment must be start:end:medium:frequency[:curve]";
                 return false;
             }
-            unsigned long start = 0, end = 0, medium = 0, frequency = 0;
+            unsigned long start = 0, end = 0, frequency = 0;
             if (!parseTriggerProfileUnsigned(parts[0], start) || start > 99 ||
                 !parseTriggerProfileUnsigned(parts[1], end) || end < 1 || end > 100 ||
                 start >= end ||
-                !parseTriggerProfileUnsigned(parts[2], medium) || medium > 400 ||
+                !parseVibrationStrength(parts[2], band.mediumDrive, band.normalizedPower) ||
                 !parseTriggerProfileUnsigned(parts[3], frequency) ||
                 frequency < 1 || frequency > 255) {
                 error = "invalid vibration segment";
                 return false;
             }
-            Apex6VibrationBand band{};
+            if (parts.size() == 5) {
+                if (parts[4] == "resistance") band.curve = Apex6VibrationBand::Curve::Resistance;
+                else if (parts[4] == "bow") band.curve = Apex6VibrationBand::Curve::Bow;
+                else if (parts[4] == "pulsation") band.curve = Apex6VibrationBand::Curve::Pulse;
+                else { error = "invalid vibration curve"; return false; }
+            }
+            band.pressOnly = pressOnly;
             band.startPercent = static_cast<double>(start);
             band.endPercent = static_cast<double>(end);
-            band.mediumDrive = static_cast<double>(medium) / 100.0 *
-                               kApex6TriggerFeedbackKickdownMediumDrive;
             band.frequency = static_cast<double>(frequency);
             bands.push_back(band);
         }
@@ -903,15 +984,19 @@ bool parseWeaponPresetList(const std::string& value,
                 if (partSeparator == std::string::npos) break;
                 partOffset = partSeparator + 1;
             }
-            if (parts.size() < 3 || parts.size() > 5) {
-                error = "weapon preset must be name:level:start[:strength:period]";
+            const bool pressOnly = !parts.empty() && parts.back() == "down";
+            if (pressOnly) parts.pop_back();
+            if (parts.size() < 3 || parts.size() > 6) {
+                error = "weapon preset must be name:level:start[:strength:period[:end]]";
                 return false;
             }
             const auto preset = apex6WeaponPresetFromName(parts[0]);
-            unsigned long level = 0, start = 0, strength = 0, period = 0;
+            unsigned long level = 0, start = 0, strength = 0, period = 0, end = 255;
             if (!preset ||
                 !parseTriggerProfileUnsigned(parts[1], level) || level < 1 || level > 4 ||
                 !parseTriggerProfileUnsigned(parts[2], start) || start > 255 ||
+                (parts.size() == 6 && (!parseTriggerProfileUnsigned(parts[5], end) ||
+                                       end <= start || end > 255)) ||
                 (parts.size() >= 4 &&
                  (!parseTriggerProfileUnsigned(parts[3], strength) ||
                   strength > 200)) ||
@@ -922,9 +1007,11 @@ bool parseWeaponPresetList(const std::string& value,
                 return false;
             }
             Apex6WeaponPresetSetting setting{};
+            setting.pressOnly = pressOnly;
             setting.preset = static_cast<std::uint8_t>(*preset);
             setting.level = static_cast<std::uint8_t>(level);
             setting.start = static_cast<std::uint8_t>(start);
+            setting.end = static_cast<std::uint8_t>(end);
             setting.strengthPercent = static_cast<std::uint8_t>(strength);
             setting.periodPercent = static_cast<std::uint8_t>(period);
             presets.push_back(setting);
@@ -950,6 +1037,7 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
     }
 
     Apex6TriggerCustomProfile current{};
+    std::string effectId;
     bool inSection = false;
     bool hasData = false;
     std::string line;
@@ -961,6 +1049,21 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
             current.mode != 0x25 && current.mode != 0x26 && current.mode != 0x27) {
             if (pendingError.empty()) pendingError = "mode must be a supported trigger effect type";
         }
+        if (current.globalEffect) {
+            std::istringstream inputId(effectId);
+            for (auto& byte : *current.globalEffect) {
+                unsigned value;
+                if (!(inputId >> std::hex >> value) || value > 255) {
+                    pendingError = "invalid global effect ID";
+                    break;
+                }
+                byte = static_cast<std::uint8_t>(value);
+            }
+            std::string extra;
+            if (inputId >> extra || current.globalEffect->front() != current.mode)
+                pendingError = "invalid global effect ID";
+        }
+        effectId.clear();
         if (current.mask == 0 && !current.matchAnyFeedback) {
             if (pendingError.empty()) pendingError = "mask is required";
         }
@@ -1033,7 +1136,11 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
         } else if (key == "name") {
             current.name = value;
         } else if (key == "effect_id") {
-            // Display metadata owned by the Tray; matching uses side/mask/packed.
+            effectId = value;
+        } else if (key == "global") {
+            if (value == "1") current.globalEffect.emplace();
+            else if (value == "0") current.globalEffect.reset();
+            else pendingError = "invalid global flag";
         } else if (key == "match") {
             const auto lower = lowerTriggerProfileKey(value);
             if (lower == "any" || lower == "all" || lower == "both" || lower == "feedback") {
@@ -1070,6 +1177,10 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
             } else {
                 current.customization.vibrationBoost = static_cast<double>(number) / 100.0;
             }
+        } else if (key == "vibration_rhythm") {
+            if (!parseVibrationRhythm(value, current.customization.vibrationRhythm) &&
+                pendingError.empty())
+                pendingError = "invalid vibration_rhythm on line " + std::to_string(lineNumber);
         } else if (key == "vibration_segments" || key == "vibration_bands") {
             std::string bandError;
             if (!parseVibrationBandList(value, current.customization.vibrationBands,
@@ -1085,7 +1196,11 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
                 if (pendingError.empty())
                     pendingError = presetError + " on line " + std::to_string(lineNumber);
             }
-        } else if (key == "start" || key == "click" || key == "end" || key == "medium" ||
+        } else if (key == "medium") {
+            if (!parseVibrationStrength(value, current.customization.mediumDrive,
+                                       current.customization.normalizedPower) && pendingError.empty())
+                pendingError = "invalid medium on line " + std::to_string(lineNumber);
+        } else if (key == "start" || key == "click" || key == "end" ||
                    key == "burst" || key == "frequency") {
             if (!parseTriggerProfileUnsigned(value, number)) {
                 if (pendingError.empty()) pendingError = "invalid " + key + " on line " + std::to_string(lineNumber);
@@ -1095,9 +1210,6 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
                 current.customization.startPercent = (std::clamp)(number, 0UL, 99UL);
             } else if (key == "click" || key == "end") {
                 current.customization.clickPercent = (std::clamp)(number, 1UL, 100UL);
-            } else if (key == "medium") {
-                current.customization.mediumDrive = (std::clamp)(number, 0UL, 400UL) / 100.0 *
-                                                    kApex6TriggerFeedbackKickdownMediumDrive;
             } else if (key == "burst") {
                 current.customization.clickDrive = (std::clamp)(number, 0UL, 200UL) / 100.0 *
                                                    kApex6TriggerFeedbackKickdownBurstDrive;
@@ -1123,9 +1235,11 @@ std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
 std::array<std::int8_t, 8> renderApex6TriggerEffect(
     const Apex6TriggerEffect& effect, std::uint8_t position,
     Apex6TriggerRenderState& state,
-    std::optional<std::uint64_t> sampleOffset) noexcept {
+    std::optional<std::uint64_t> sampleOffset, int peakLimit) noexcept {
     std::array<std::int8_t, 8> output{};
     Envelope envelope;
+    const auto* rhythm = &effect.custom.vibrationRhythm;
+    unsigned vibrationSlot = 0;
     double rhythmDrive = effect.rhythm.drive;
     // Detailed native weapon presets overlaid on a custom Feedback profile:
     // Impact presets use the shared burst state (incl. multi-segment waveforms
@@ -1135,6 +1249,18 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
     double nativeTrainDrive = 0.0;
     state.burstInFrame = false;
     const double current = position;
+    // Ignore sensor jitter while holding. Once released, a partial squeeze
+    // cannot retrigger a down-only layer until the trigger reaches rest.
+    const bool atRest = current < kApex6TriggerContinuousReleasePosition;
+    if (atRest) {
+        state.pressPeak = 0;
+        state.returning = false;
+    } else {
+        state.pressPeak = (std::max)(state.pressPeak, position);
+        if (position + 4 <= state.pressPeak) state.returning = true;
+    }
+    if (state.burstLength && (current < state.burstFrom || current > state.burstTo))
+        state.burstLength = 0;
 
     switch (effect.type) {
     case Apex6TriggerType::Off:
@@ -1153,24 +1279,54 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
                 // boundary; if two overlap, the stronger one is heard.
                 double bandAmplitude = 0.0;
                 double bandFrequency = effect.custom.frequency;
+                unsigned bandIndex = 0;
                 for (const auto& band : effect.custom.vibrationBands) {
+                    if (bandIndex >= 16) break;
+                    const auto bowBit = 1U << (16 + bandIndex++);
                     const double bandStart =
                         (std::clamp)(band.startPercent, 0.0, 100.0) *
                         static_cast<double>(kAxisRange) / 100.0;
                     const double bandEnd =
                         (std::clamp)(band.endPercent, 0.0, 100.0) *
                         static_cast<double>(kAxisRange) / 100.0;
+                    if (band.pressOnly) {
+                        if (atRest) state.customEffectArmed |= bowBit;
+                        if (state.returning || (bandEnd < kAxisRange &&
+                            current < bandEnd && state.pressPeak >= bandEnd)) continue;
+                    }
                     // "End vibration" at 100% includes the fully pressed 255;
                     // sections ending below 100% stop before the end.
                     const bool inside = current >= bandStart &&
                         (current < bandEnd ||
                          (bandEnd >= static_cast<double>(kAxisRange) &&
                           current <= static_cast<double>(kAxisRange)));
-                    if (!inside) continue;
-                    const double amplitude = (std::max)(0.0, band.mediumDrive);
+                    using Curve = Apex6VibrationBand::Curve;
+                    if (band.curve == Curve::Bow) {
+                        if (current <= (std::max)(bandStart, bandEnd - kApex6TriggerFeedbackKickdownRearmMargin))
+                            state.customEffectArmed |= bowBit;
+                        if (state.hasPreviousPosition && state.previousPosition < bandEnd &&
+                            current >= bandEnd && (state.customEffectArmed & bowBit)) {
+                            state.customEffectArmed &= ~bowBit;
+                            startCustomClickBurst(state, apex6KickdownClickShapeForId(1),
+                                static_cast<unsigned>((std::clamp)(band.mediumDrive * 127.0 / 48.0, 0.0, 255.0)));
+                        }
+                    }
+                    if (!inside || bandEnd <= bandStart) continue;
+                    double amplitude = (std::max)(0.0, band.mediumDrive);
+                    const double travel = (current - bandStart) / (bandEnd - bandStart);
+                    if (band.curve == Curve::Resistance)
+                        amplitude *= (std::min)(1.0, (1.0 + std::floor(travel * 9.0)) / 9.0);
+                    if (band.curve == Curve::Bow)
+                        amplitude *= travel;
                     if (amplitude > bandAmplitude) {
                         bandAmplitude = amplitude;
                         bandFrequency = band.frequency;
+                        // Built-in modes have their own rate. Only ordinary
+                        // vibration zones follow a user-drawn sequence.
+                        const bool ownRhythm = !band.rhythm.steps.empty();
+                        vibrationSlot = ownRhythm ? bandIndex : 0;
+                        rhythm = band.curve != Curve::Flat ? nullptr :
+                            (ownRhythm ? &band.rhythm : &effect.custom.vibrationRhythm);
                     }
                 }
                 envelope.amplitude = bandAmplitude;
@@ -1207,22 +1363,28 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
                 }
                 const double effectRearm =
                     (std::max)(0.0, earliest - kApex6TriggerFeedbackKickdownRearmMargin);
-                if (current <= effectRearm) state.customEffectArmed = 0xFFFFFFFFU;
+                if (current <= effectRearm) state.customEffectArmed |= 0xFFU;
                 for (std::size_t index = 0; index < count; ++index) {
                     const auto& item = effect.custom.effects[index];
                     const double trigger = (std::clamp)(item.positionPercent, 0.0, 100.0) *
                                            static_cast<double>(kAxisRange) / 100.0;
-                    if (trigger <= 0.0) continue;
+                    if (trigger <= 0.0 || (item.pressOnly && state.returning)) continue;
                     const std::uint32_t bit = 1U << index;
+                    if (item.pressOnly && atRest) state.customEffectArmed |= bit;
+                    const double limit = item.endPercent * kAxisRange / 100.0;
+                    if (limit < kAxisRange && current <= (std::max)(0.0,
+                            trigger - kApex6TriggerFeedbackKickdownRearmMargin))
+                        state.customEffectArmed |= bit;
                     if (!state.hasPreviousPosition ||
                         (state.customEffectArmed & bit) == 0 ||
                         static_cast<double>(state.previousPosition) >= trigger ||
-                        current < trigger) {
+                        current < trigger || current > limit) {
                         continue;
                     }
                     state.customEffectArmed &= ~bit;
                     startCustomClickBurst(state, apex6KickdownClickShapeForId(item.shape),
-                                          static_cast<unsigned>((std::clamp)(item.drive, 0.0, 255.0)));
+                                          static_cast<unsigned>((std::clamp)(item.drive, 0.0, 255.0)),
+                                          limit < kAxisRange ? trigger : 0.0, limit);
                 }
             } else {
                 const double rearm =
@@ -1237,7 +1399,15 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
             // same makeApex6WeaponPreset table/waveforms/drives. Impact presets
             // (pistol, shotgun, sniper echo, sword...) use the shared burst
             // path; train presets (machinegun/rifle/smg/lmg) use Rhythm state.
+            unsigned slot = 0, playingSlot = 0;
             for (const auto& setting : effect.custom.weaponPresets) {
+                if (slot >= 8) break;
+                ++slot;
+                const auto bit = 1U << (7 + slot);
+                if (setting.pressOnly) {
+                    if (atRest) state.customEffectArmed |= bit;
+                    if (state.returning || state.pressPeak > setting.end) continue;
+                }
                 auto native = makeApex6WeaponPreset(
                     static_cast<Apex6WeaponPreset>(setting.preset),
                     setting.level, setting.start);
@@ -1264,30 +1434,30 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
                         (std::max)(minPeriod, (std::min)(scaledPeriod, 65535U)));
                 }
                 if (native.type == Apex6TriggerType::Rhythm) {
+                    if (setting.pressOnly && atRest) continue;
                     const double from = native.rhythm.activeFrom;
-                    const double to = native.rhythm.activeTo;
-                    const bool inside = current >= from && current <= to;
-                    const double margin = kApex6TriggerRhythmReleaseMargin;
-                    const bool staying = current + margin >= from &&
-                                         current <= to + margin;
-                    if (!state.trainActive && inside) {
-                        state.trainActive = true;
-                        state.trainElapsed = 0;
-                    } else if (state.trainActive && !staying) {
-                        state.trainActive = false;
-                    }
-                    if (state.trainActive) {
+                    const bool legacyMargin = setting.end == kAxisRange && state.trainSlot == slot &&
+                        current + kApex6TriggerRhythmReleaseMargin >= from;
+                    if ((current >= from || legacyMargin) && current <= setting.end) {
+                        playingSlot = slot;
                         nativeTrainShape = native.rhythm;
                         nativeTrain = &nativeTrainShape;
                         nativeTrainDrive = native.rhythm.drive;
                     }
                 } else if (native.type == Apex6TriggerType::Impact) {
-                    if (crossedBreakPoint(state, current,
-                                          native.rearmPosition, native.triggerPosition)) {
-                        startBurst(state, native.impact, native.impactDrive);
+                    const auto trigger = (std::max)(1U, static_cast<unsigned>(native.triggerPosition));
+                    if (current <= native.rearmPosition) state.customEffectArmed |= bit;
+                    if (state.hasPreviousPosition && (state.customEffectArmed & bit) &&
+                        state.previousPosition < trigger && current >= trigger && current <= setting.end) {
+                        state.customEffectArmed &= ~bit;
+                        startBurst(state, native.impact, native.impactDrive,
+                                   setting.end < kAxisRange ? trigger : 0, setting.end);
                     }
                 }
             }
+            if (state.trainSlot != playingSlot) state.trainElapsed = 0;
+            state.trainSlot = playingSlot;
+            state.trainActive = playingSlot != 0;
             break;
         }
         // Baseline is the game's own Feedback effect: zone strength drives the
@@ -1322,8 +1492,8 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
             }
         }
         if (effect.frequency == 0) break;
-        envelope.amplitude = kApex6TriggerVibrationDrivePerLevel * levelCurve(
-                             zoneLevel(effect.zoneStrengths, current));
+        envelope.amplitude = (effect.custom.normalizedPower ? effect.custom.mediumDrive :
+            kApex6TriggerVibrationDrivePerLevel) * levelCurve(zoneLevel(effect.zoneStrengths, current));
         envelope.frequency = effect.frequency;
         break;
     case Apex6TriggerType::Weapon: {
@@ -1403,7 +1573,9 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
                       (level > 0.0 || zoneLevel(effect.zoneStrengths, current - margin) > 0.0 ||
                        zoneLevel(effect.zoneStrengths, current + margin) > 0.0);
             inside = level > 0.0 && current >= kApex6TriggerContinuousReleasePosition;
-            rhythmDrive = inside || (state.trainActive && staying) ? pulseTrainDrive(level) : 0.0;
+            const double drive = effect.custom.normalizedPower
+                ? effect.custom.mediumDrive * level : pulseTrainDrive(level);
+            rhythmDrive = inside || (state.trainActive && staying) ? drive : 0.0;
         }
         if (!state.trainActive && inside) {
             state.trainActive = true;
@@ -1454,13 +1626,42 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
 
     state.previousPosition = position;
     state.hasPreviousPosition = true;
+    // The local clock runs while the trigger is in an active vibration zone,
+    // including silent steps. Leaving the zone rearms one-shot patterns.
+    if (state.vibrationSlot != vibrationSlot) {
+        state.vibrationSlot = vibrationSlot;
+        state.vibrationElapsed = 0;
+    }
+    const bool sequenced = rhythm && effect.custom.enabled && effect.type == Apex6TriggerType::Feedback &&
+                           !rhythm->steps.empty() && rhythm->stepMs > 0;
+    if (!sequenced || envelope.amplitude <= 0.0 ||
+        current < kApex6TriggerContinuousReleasePosition) {
+        state.vibrationElapsed = 0;
+    } else {
+        const auto& sequence = *rhythm;
+        const auto duration = sequence.stepMs * sequence.steps.size();
+        if (state.vibrationElapsed >= duration) {
+            envelope.amplitude = 0.0;
+        } else {
+            const auto index = state.vibrationElapsed / sequence.stepMs;
+            const auto& a = sequence.steps[index];
+            const auto& b = index + 1 < sequence.steps.size() ? sequence.steps[index + 1]
+                : sequence.loop ? sequence.steps.front() : a;
+            const double fraction = sequence.smooth
+                ? static_cast<double>(state.vibrationElapsed % sequence.stepMs) / sequence.stepMs : 0.0;
+            envelope.amplitude *= ((1.0 - fraction) * a.level + fraction * b.level) / 100.0;
+            envelope.frequency = (1.0 - fraction) * a.frequency + fraction * b.frequency;
+            state.vibrationElapsed += static_cast<unsigned>(output.size());
+            if (sequence.loop && state.vibrationElapsed >= duration) state.vibrationElapsed = 0;
+        }
+    }
     const bool useLowFrequencyCarrier =
         effect.custom.enabled &&
         (effect.type == Apex6TriggerType::Feedback ||
          effect.type == Apex6TriggerType::Bow) &&
         envelope.frequency > 0.0 &&
         envelope.frequency < kApex6TriggerCarrierFrequency;
-    if (envelope.continuous && sampleOffset) {
+    if (envelope.continuous && sampleOffset && !sequenced) {
         state.phase = std::fmod(static_cast<double>(*sampleOffset % 1000U) *
                                envelope.frequency / 1000.0, 1.0);
         if (useLowFrequencyCarrier) {
@@ -1472,9 +1673,11 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
     if (envelope.continuous && current < kApex6TriggerContinuousReleasePosition) {
         envelope.amplitude = 0.0;
     }
+    // Cap the envelope before synthesis to keep the carrier sinusoidal.
+    const double maximum = std::clamp(peakLimit, 0, static_cast<int>(kNativeDrive));
     const double target = std::isfinite(envelope.amplitude)
-        ? (std::clamp)(envelope.amplitude, 0.0, static_cast<double>(kNativeDrive)) : 0.0;
-    double rampStart = state.hasAmplitude ? state.amplitude : target;
+        ? (std::clamp)(envelope.amplitude, 0.0, maximum) : 0.0;
+    double rampStart = state.hasAmplitude ? (std::min)(state.amplitude, maximum) : target;
     for (std::size_t index = 0; index < output.size(); ++index) {
         if (state.burstLength != 0) {
             output[index] = burstSample(state);

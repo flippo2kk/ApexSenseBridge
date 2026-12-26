@@ -3321,6 +3321,15 @@ namespace ApexSenseBridgeTray
             finally { extendedVibrationConfirmed = false; }
         }
 
+        private void ConfigureTriggerStrength(Slider slider, TextBlock label)
+        {
+            slider.Maximum = TraySettings.MaximumTriggerStrength(lastControllerStatus);
+            bool limit = lastControllerStatus == "apex6";
+            label.SetResourceReference(TextBlock.TextProperty, limit ? "Loc_TriggerLimit" : "Loc_TriggerStrength");
+            if (limit) slider.SetResourceReference(FrameworkElement.ToolTipProperty, "Loc_TriggerLimitHint");
+            else slider.ClearValue(FrameworkElement.ToolTipProperty);
+        }
+
         private void UpdateGameTuningPanel()
         {
             var game = SelectedGame;
@@ -3329,7 +3338,7 @@ namespace ApexSenseBridgeTray
             updatingGameTuning = true;
             try
             {
-                SliderGameTrigger.Maximum = TraySettings.MaximumTriggerStrength(lastControllerStatus);
+                ConfigureTriggerStrength(SliderGameTrigger, GameTriggerLabel);
                 PnlGameThresholdRow.Visibility = lastControllerStatus == "apex6" ? Visibility.Collapsed : Visibility.Visible;
                 PnlGameTuningSliders.Visibility = tuning != null ? Visibility.Visible : Visibility.Collapsed;
                 if (tuning != null)
@@ -4291,7 +4300,7 @@ namespace ApexSenseBridgeTray
             bool canEdit = calibration != null;
             var displayed = calibration ?? new ControllerCalibration();
             updatingEffectSettings = true;
-            SliderTriggerStrength.Maximum = TraySettings.MaximumTriggerStrength(lastControllerStatus);
+            ConfigureTriggerStrength(SliderTriggerStrength, TriggerStrengthLabel);
             SliderTriggerStrength.Value = displayed.TriggerStrengthPercent;
             SliderVibrationStrength.Value = displayed.VibrationStrengthPercent;
             SliderApex4GyroStrength.Value = displayed.GyroStrengthPercent;

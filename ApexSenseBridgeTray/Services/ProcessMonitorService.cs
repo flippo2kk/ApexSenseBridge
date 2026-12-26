@@ -62,6 +62,23 @@ namespace ApexSenseBridgeTray.Services
             get { lock (sessionStateLock) return preparedLaunch.IsActive; }
         }
 
+        // Recorded profiles only contain the executable name. Never guess when
+        // different learned games use the same filename in different folders.
+        internal LearnedExecutableBinding FindLearnedTriggerGame(string executable)
+        {
+            if (learningService == null || string.IsNullOrWhiteSpace(executable)) return null;
+            LearnedExecutableBinding match = null;
+            foreach (var binding in learningService.GetBindings())
+            {
+                if (!string.Equals(binding.Executable, executable, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (match != null && !string.Equals(match.GameNormalized, binding.GameNormalized,
+                                                     StringComparison.OrdinalIgnoreCase)) return null;
+                match = binding;
+            }
+            return match;
+        }
+
         // Manual bridge startup can happen while the game is already in the
         // background. Find its main window so the Tray can replay a window-size
         // transition and refresh controller haptics once the game is active.
@@ -818,7 +835,7 @@ namespace ApexSenseBridgeTray.Services
                         int exitCode;
                         if (!sessionManager.StartSession(
                                 game.Title, game.Profile, settings,
-                                apexProfileSlot, out error, out exitCode))
+                                apexProfileSlot, out error, out exitCode, Path.GetFileName(exePath)))
                         {
                             ScheduleStartRetry(game, pid, exitCode, error);
                             return;

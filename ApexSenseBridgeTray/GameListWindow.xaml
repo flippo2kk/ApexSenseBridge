@@ -837,7 +837,7 @@
                                                 <StackPanel>
                                                     <DockPanel>
                                                         <TextBlock x:Name="TxtGameTrigger" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
-                                                        <TextBlock Text="{DynamicResource Loc_TriggerStrength}" Style="{StaticResource RowLabel}"/>
+                                                        <TextBlock x:Name="GameTriggerLabel" Text="{DynamicResource Loc_TriggerStrength}" Style="{StaticResource RowLabel}"/>
                                                     </DockPanel>
                                                     <Slider x:Name="SliderGameTrigger" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="100"
                                                             TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnGameTuningChanged" Margin="0,4,0,10"/>
@@ -1427,7 +1427,7 @@
                                                         <Button x:Name="BtnResetTrigger" Style="{StaticResource BtnResetDefault}" DockPanel.Dock="Right" Margin="10,0,0,0" Tag="Trigger"
                                                                 ToolTip="{DynamicResource Loc_ResetToDefault}" Click="OnResetEffectClick"/>
                                                         <TextBlock x:Name="TxtTriggerStrength" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
-                                                        <TextBlock Text="{DynamicResource Loc_TriggerStrength}" Style="{StaticResource RowLabel}"/>
+                                                        <TextBlock x:Name="TriggerStrengthLabel" Text="{DynamicResource Loc_TriggerStrength}" Style="{StaticResource RowLabel}"/>
                                                     </DockPanel>
                                                     <Slider x:Name="SliderTriggerStrength" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnEffectSettingChanged" Margin="0,4,0,0"/>
                                                 </StackPanel>

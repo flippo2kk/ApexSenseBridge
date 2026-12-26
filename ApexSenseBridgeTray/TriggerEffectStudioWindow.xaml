@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource Loc_TriggerStudioTitle}"
         Icon="Resources/app.ico"
-        Height="900" Width="1160"
+        Height="868" Width="1180" MinWidth="1060" MinHeight="620" UseLayoutRounding="True"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         WindowStyle="None"
         Background="#060A16"
         FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif">
@@ -16,22 +16,152 @@
                 <ResourceDictionary Source="/ApexSenseBridgeTray;component/Themes/ConsoleTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
+            <Style TargetType="ScrollBar">
+                <Style.Triggers>
+                    <Trigger Property="Orientation" Value="Vertical">
+                        <Setter Property="Width" Value="10"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ScrollBar">
+                                    <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+                                        <Track.DecreaseRepeatButton>
+                                            <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0"/>
+                                        </Track.DecreaseRepeatButton>
+                                        <Track.Thumb>
+                                            <Thumb>
+                                                <Thumb.Template>
+                                                    <ControlTemplate TargetType="Thumb">
+                                                        <Border Background="#46618C" Margin="2,0" CornerRadius="3"/>
+                                                    </ControlTemplate>
+                                                </Thumb.Template>
+                                            </Thumb>
+                                        </Track.Thumb>
+                                        <Track.IncreaseRepeatButton>
+                                            <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0"/>
+                                        </Track.IncreaseRepeatButton>
+                                    </Track>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="StudioHeading" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="15"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Foreground" Value="#F3F7FF"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+            </Style>
+            <Style x:Key="StudioAction" TargetType="Button" BasedOn="{StaticResource BtnSecondary}">
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Padding" Value="6,5"/>
+                <Setter Property="MinHeight" Value="36"/>
+                <Setter Property="Margin" Value="3"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Frame" CornerRadius="8" Background="{TemplateBinding Background}"
+                                    Padding="{TemplateBinding Padding}" BorderBrush="#354C72" BorderThickness="1">
+                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Frame" Property="Background" Value="#275AC2"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Frame" Property="Background" Value="#143274"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value=".44"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="StudioProfile" TargetType="ListBoxItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Margin" Value="0,0,0,6"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="Row" Background="#141F37" BorderBrush="#263553"
+                                    BorderThickness="1" CornerRadius="9" Padding="11,10">
+                                <ContentPresenter/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Row" Property="Background" Value="#1C3052"/>
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Row" Property="Background" Value="#193767"/>
+                                    <Setter TargetName="Row" Property="BorderBrush" Value="#508FFF"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="StudioFieldLabel" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="FontSize" Value="13"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
             <Style x:Key="StudioValueLabel" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="FontSize" Value="13.5"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="Foreground" Value="White"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
                 <Setter Property="HorizontalAlignment" Value="Right"/>
             </Style>
+            <Style x:Key="BandSlider" TargetType="Slider" BasedOn="{StaticResource EffectSlider}">
+                <Setter Property="IsMoveToPointEnabled" Value="True"/>
+                <Setter Property="Focusable" Value="True"/>
+                <Setter Property="Foreground" Value="#20BFB3"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Margin" Value="8,0"/>
+                <Setter Property="LargeChange" Value="10"/>
+                <Style.Triggers>
+                    <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter Property="Foreground" Value="#64F3D8"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="BandStep" TargetType="RepeatButton">
+                <Setter Property="Width" Value="24"/>
+                <Setter Property="Height" Value="23"/>
+                <Setter Property="Delay" Value="370"/>
+                <Setter Property="Interval" Value="65"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Foreground" Value="#C2D6F4"/>
+                <Setter Property="FontSize" Value="15"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RepeatButton">
+                            <Border x:Name="Box" CornerRadius="6" Background="#243657">
+                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Box" Property="Background" Value="#385480"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Box" Property="Background" Value="#1C67C9"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Box" Property="Opacity" Value=".35"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="StudioSmallText" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="11"/>
-                <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Foreground" Value="#A7B7D3"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
             </Style>
             <Style x:Key="StudioListBox" TargetType="ListBox">
@@ -81,14 +211,14 @@
             </Style>
             <Style x:Key="StudioTab" TargetType="RadioButton">
                 <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-                <Setter Property="FontSize" Value="11.5"/>
+                <Setter Property="FontSize" Value="13"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="Cursor" Value="Hand"/>
-                <Setter Property="Margin" Value="0,0,8,0"/>
+                <Setter Property="Margin" Value="2"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="RadioButton">
-                            <Border x:Name="pill" CornerRadius="10" Padding="11,6"
+                            <Border x:Name="pill" CornerRadius="8" Padding="8,9"
                                     Background="{DynamicResource ControlBackground}"
                                     BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -216,12 +346,12 @@
     </Window.Resources>
 
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
 
     <Border Style="{StaticResource ConsoleWindowFrameFlat}" MouseLeftButtonDown="OnWindowDrag">
         <Grid>
-            <Grid Margin="26,18,26,16">
+            <Grid Margin="22,18,22,12">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -243,8 +373,8 @@
                             <Path Data="M 3,12 L 7,12 L 10,5 L 14,19 L 17,12 L 21,12" Style="{StaticResource IconPath}" Width="17" Height="17"/>
                         </Border>
                         <StackPanel>
-                            <TextBlock Text="{DynamicResource Loc_TriggerStudioTitle}" FontSize="17" FontWeight="SemiBold" Foreground="White"/>
-                            <TextBlock Text="{DynamicResource Loc_TriggerStudioSubtitle}" FontSize="11.5"
+                            <TextBlock Text="{DynamicResource Loc_TriggerStudioTitle}" FontSize="21" FontWeight="SemiBold" Foreground="White"/>
+                            <TextBlock Text="{DynamicResource Loc_TriggerStudioSubtitle}" FontSize="13"
                                        Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
                         </StackPanel>
                     </StackPanel>
@@ -253,8 +383,8 @@
                 <!-- Body -->
                 <Grid Grid.Row="1">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="350"/>
-                        <ColumnDefinition Width="18"/>
+                        <ColumnDefinition Width="356"/>
+                        <ColumnDefinition Width="16"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
@@ -266,14 +396,14 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
 
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                            <UniformGrid Grid.Row="0" Columns="2" Margin="-2,0,-2,16">
                                 <RadioButton x:Name="TabRecord" Content="{DynamicResource Loc_TriggerStudioTabRecord}"
                                              GroupName="StudioTabs" Style="{StaticResource StudioTab}"
                                              IsChecked="True" Checked="OnLeftTabChanged"/>
                                 <RadioButton x:Name="TabModified" Content="{DynamicResource Loc_TriggerStudioTabGames}"
                                              GroupName="StudioTabs" Style="{StaticResource StudioTab}"
                                              Checked="OnLeftTabChanged"/>
-                            </StackPanel>
+                            </UniformGrid>
 
                             <Grid Grid.Row="1">
                                 <!-- Recording tab -->
@@ -286,15 +416,15 @@
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                                    <WrapPanel Grid.Row="0" Margin="0,0,0,8">
                                         <Button x:Name="BtnRecord" Content="{DynamicResource Loc_TriggerStudioRecordStart}"
-                                                Style="{StaticResource BtnPrimary}" Click="OnRecordStartClick" Padding="12,7" FontSize="12"/>
+                                                Style="{StaticResource StudioAction}" Background="#2268D4" Click="OnRecordStartClick" Padding="12,7" FontSize="12"/>
                                         <Button x:Name="BtnStop" Content="{DynamicResource Loc_TriggerStudioRecordStop}"
-                                                Style="{StaticResource BtnSecondary}" Click="OnRecordStopClick" Padding="12,7" FontSize="12"
+                                                Style="{StaticResource StudioAction}" Click="OnRecordStopClick" Padding="12,7" FontSize="12"
                                                 Margin="8,0,0,0" IsEnabled="False"/>
                                         <TextBlock x:Name="TxtRecordTimer" Text="00:00" Style="{StaticResource StudioValueLabel}"
-                                                   Margin="10,0,0,0" Foreground="{DynamicResource TextMuted}"/>
-                                    </StackPanel>
+                                                   Margin="10,0,0,0" Foreground="#A5CAFF"/>
+                                    </WrapPanel>
 
                                     <TextBlock x:Name="TxtRecordStatus" Grid.Row="1" Text="{DynamicResource Loc_TriggerStudioRecordHint}"
                                                Style="{StaticResource StudioSmallText}" Margin="0,0,0,8"/>
@@ -308,7 +438,7 @@
                                             BorderThickness="1" CornerRadius="8" Padding="6" Margin="0,0,0,8">
                                         <ListBox x:Name="EffectList" Style="{StaticResource StudioListBox}"
                                                  BorderThickness="0" Background="Transparent"
-                                                 SelectionChanged="OnRecordedSelectionChanged" MinHeight="300">
+                                                 SelectionChanged="OnRecordedSelectionChanged" ItemContainerStyle="{StaticResource StudioProfile}">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <StackPanel Margin="4,6">
@@ -348,7 +478,7 @@
                                                 Style="{StaticResource BtnSecondary}" Padding="8,4" FontSize="11"
                                                 Click="OnTimelineBackClick" Margin="0,0,8,0"/>
                                         <TextBlock Text="{DynamicResource Loc_TriggerStudioTimelineTitle}"
-                                                   Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
+                                                   Style="{StaticResource StudioHeading}" Margin="0" VerticalAlignment="Center"/>
                                     </DockPanel>
                                     <TextBlock Grid.Row="1" Text="{DynamicResource Loc_TriggerStudioTimelineHint}"
                                                Style="{StaticResource StudioSmallText}" Margin="0,0,0,6"/>
@@ -356,7 +486,7 @@
                                             BorderThickness="1" CornerRadius="8" Padding="6" Margin="0,0,0,8">
                                         <ListBox x:Name="TimelineList" Style="{StaticResource StudioListBox}"
                                                  BorderThickness="0" Background="Transparent"
-                                                 SelectionChanged="OnTimelineSelectionChanged" MinHeight="300">
+                                                 SelectionChanged="OnTimelineSelectionChanged">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <Grid Margin="4,6">
@@ -402,60 +532,66 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-
-                                    <TextBlock Grid.Row="0" Text="{DynamicResource Loc_TriggerStudioGameLabel}"
-                                               Style="{StaticResource StudioFieldLabel}" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="GameCombo" Grid.Row="0" Style="{StaticResource StudioCombo}"
-                                              Height="30" Margin="0,20,0,8" SelectionChanged="OnGameSelectionChanged"/>
-
-                                    <Button x:Name="BtnRestore" Grid.Row="1" Content="{DynamicResource Loc_TriggerStudioRestore}"
-                                            Style="{StaticResource BtnSecondary}" Click="OnRestoreClick"
-                                            Padding="10,6" FontSize="11" Margin="0,0,0,8"
-                                            ToolTip="{DynamicResource Loc_TriggerStudioRestoreHint}"/>
-
-                                    <Border Grid.Row="2" Background="#0C1428" BorderBrush="{DynamicResource CardBorder}"
-                                            BorderThickness="1" CornerRadius="8" Padding="6" Margin="0,0,0,8">
-                                        <ListBox x:Name="ModifiedList" Style="{StaticResource StudioListBox}"
-                                                 BorderThickness="0" Background="Transparent"
-                                                 SelectionChanged="OnModifiedSelectionChanged" MinHeight="260">
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel Margin="4,6">
-                                                        <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource TextPrimary}"
-                                                                   FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                                        <TextBlock Text="{Binding DisplayDetail}" Foreground="{DynamicResource TextMuted}"
-                                                                   FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
-                                    </Border>
-
-                                    <WrapPanel Grid.Row="3" Margin="0,0,0,6">
-                                        <Button x:Name="BtnExportGame" Content="{DynamicResource Loc_TriggerStudioExportGame}"
-                                                Style="{StaticResource BtnSecondary}" Click="OnExportGameClick"
-                                                Padding="9,5" FontSize="11" Margin="0,0,6,4"
-                                                ToolTip="{DynamicResource Loc_TriggerStudioExportGameHint}"/>
-                                        <Button x:Name="BtnExportAll" Content="{DynamicResource Loc_TriggerStudioExportAll}"
-                                                Style="{StaticResource BtnSecondary}" Click="OnExportAllClick"
-                                                Padding="9,5" FontSize="11" Margin="0,0,0,4"
-                                                ToolTip="{DynamicResource Loc_TriggerStudioExportAllHint}"/>
-                                    </WrapPanel>
-                                    <WrapPanel Grid.Row="4" Margin="0,0,0,6">
-                                        <Button x:Name="BtnImportGame" Content="{DynamicResource Loc_TriggerStudioImportGame}"
-                                                Style="{StaticResource BtnSecondary}" Click="OnImportGameClick"
-                                                Padding="9,5" FontSize="11" Margin="0,0,6,4"
-                                                ToolTip="{DynamicResource Loc_TriggerStudioImportGameHint}"/>
-                                        <Button x:Name="BtnImportAll" Content="{DynamicResource Loc_TriggerStudioImportAll}"
-                                                Style="{StaticResource BtnSecondary}" Click="OnImportAllClick"
-                                                Padding="9,5" FontSize="11" Margin="0,0,0,4"
-                                                ToolTip="{DynamicResource Loc_TriggerStudioImportAllHint}"/>
-                                    </WrapPanel>
-
-                                    <StackPanel Grid.Row="5">
-                                        <TextBlock x:Name="TxtGamesStatus" Style="{StaticResource StudioSmallText}"
-                                                   Text="{DynamicResource Loc_TriggerStudioGamesHint}"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc_TriggerStudioGameLabel}"
+                                                   Style="{StaticResource StudioFieldLabel}" Margin="1,0,0,7"/>
+                                        <ComboBox x:Name="GameCombo" Style="{StaticResource StudioCombo}" FontSize="14"
+                                                  Height="38" SelectionChanged="OnGameSelectionChanged"/>
                                     </StackPanel>
+                                    <DockPanel Grid.Row="1" Margin="1,18,1,10">
+                                        <Border DockPanel.Dock="Right" CornerRadius="6" Background="#22395C" Padding="9,2">
+                                            <TextBlock Text="{Binding ElementName=ModifiedList,Path=Items.Count}"
+                                                       Foreground="#A5CAFF" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <TextBlock Text="{DynamicResource Loc_TriggerStudioProfiles}" Style="{StaticResource StudioHeading}"/>
+                                    </DockPanel>
+                                    <ListBox x:Name="ModifiedList" Grid.Row="2" Style="{StaticResource StudioListBox}"
+                                             ItemContainerStyle="{StaticResource StudioProfile}" Padding="0" BorderThickness="0"
+                                             Background="Transparent" SelectionChanged="OnModifiedSelectionChanged">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel ToolTip="{Binding DisplayDetail}">
+                                                    <Border DockPanel.Dock="Left" VerticalAlignment="Center" CornerRadius="7"
+                                                            Background="#183966" MinWidth="36" Padding="6,8" Margin="0,0,11,0">
+                                                        <TextBlock Text="{Binding TriggerLabel}" Foreground="#98CCFF"
+                                                                   FontSize="13" TextAlignment="Center" FontWeight="Bold"/>
+                                                    </Border>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding DisplayName}" Foreground="White" FontSize="14"
+                                                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding TriggerSummary}" Foreground="#B4C7E6"
+                                                                   FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <Button x:Name="BtnRestore" Grid.Row="3" Content="{DynamicResource Loc_TriggerStudioRestore}"
+                                            Style="{StaticResource StudioAction}" Click="OnRestoreClick"
+                                            Background="Transparent" Foreground="#C3D0E7" Margin="0,8,0,12"
+                                            ToolTip="{DynamicResource Loc_TriggerStudioRestoreHint}"/>
+                                    <Border Grid.Row="4" BorderBrush="#293959" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource Loc_TriggerStudioTransfer}" Style="{StaticResource StudioHeading}"/>
+                                            <UniformGrid Columns="2" Margin="-3,7,-3,6">
+                                                <Button x:Name="BtnImportGame" Content="{DynamicResource Loc_TriggerStudioImportGame}"
+                                                        Style="{StaticResource StudioAction}" Background="#2268D4" Click="OnImportGameClick"
+                                                        ToolTip="{DynamicResource Loc_TriggerStudioImportGameHint}"/>
+                                                <Button x:Name="BtnExportGame" Content="{DynamicResource Loc_TriggerStudioExportGame}"
+                                                        Style="{StaticResource StudioAction}" Click="OnExportGameClick"
+                                                        ToolTip="{DynamicResource Loc_TriggerStudioExportGameHint}"/>
+                                                <Button x:Name="BtnImportAll" Content="{DynamicResource Loc_TriggerStudioImportAll}"
+                                                        Style="{StaticResource StudioAction}" Click="OnImportAllClick"
+                                                        ToolTip="{DynamicResource Loc_TriggerStudioImportAllHint}"/>
+                                                <Button x:Name="BtnExportAll" Content="{DynamicResource Loc_TriggerStudioExportAll}"
+                                                        Style="{StaticResource StudioAction}" Click="OnExportAllClick"
+                                                        ToolTip="{DynamicResource Loc_TriggerStudioExportAllHint}"/>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock x:Name="TxtGamesStatus" Grid.Row="5" Style="{StaticResource StudioSmallText}"
+                                               Text="{DynamicResource Loc_TriggerStudioGamesHint}" MaxHeight="50"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativeSource={RelativeSource Self},Path=Text}"/>
                                 </Grid>
                             </Grid>
                         </Grid>
@@ -475,15 +611,16 @@
 
                             <DockPanel Grid.Row="0" Margin="0,0,0,6">
                                 <TextBlock x:Name="TxtSelectedEffect" DockPanel.Dock="Right"
-                                           Style="{StaticResource StudioSmallText}" VerticalAlignment="Center"
-                                           MaxWidth="440" TextAlignment="Right"/>
+                                           Style="{StaticResource StudioHeading}" Foreground="#90BDFF" VerticalAlignment="Center"
+                                           MaxWidth="400" TextTrimming="CharacterEllipsis" TextAlignment="Right"/>
                                 <TextBlock Text="{DynamicResource Loc_TriggerStudioVisualTitle}"
-                                           Style="{StaticResource SectionTitle}" Margin="0"/>
+                                           Style="{StaticResource StudioHeading}" Margin="0"/>
                             </DockPanel>
 
-                            <Border x:Name="SingleVisualBorder" Grid.Row="1" Background="#0A1022" BorderBrush="{DynamicResource CardBorder}"
+                            <StackPanel Grid.Row="1">
+                            <Border x:Name="SingleVisualBorder" Background="#0A1022" BorderBrush="{DynamicResource CardBorder}"
                                     BorderThickness="1" CornerRadius="10" Padding="10,6" Margin="0,0,0,8">
-                                <Canvas x:Name="TriggerBarCanvas" Height="118" SizeChanged="OnTriggerBarSizeChanged"
+                                <Canvas x:Name="TriggerBarCanvas" Height="80" SizeChanged="OnTriggerBarSizeChanged" Focusable="True"
                                         Background="Transparent" ClipToBounds="True" AllowDrop="True"
                                         DragOver="OnTriggerTimelineDragOver"
                                         Drop="OnTriggerTimelineDrop"
@@ -495,7 +632,7 @@
                                         LostMouseCapture="OnTriggerTimelineLostMouseCapture"/>
                             </Border>
 
-                            <Border x:Name="MultiTrackBorder" Grid.Row="1" Background="#0A1022"
+                            <Border x:Name="MultiTrackBorder" Background="#0A1022"
                                     BorderBrush="{DynamicResource CardBorder}"
                                     BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,8"
                                     Visibility="Collapsed">
@@ -510,6 +647,51 @@
                                     </ScrollViewer>
                                 </StackPanel>
                             </Border>
+
+                                <StackPanel x:Name="RangePanel" Visibility="Collapsed" Margin="10,0,10,8">
+                                    <ScrollViewer x:Name="RangeScroll" MaxHeight="99" HorizontalScrollBarVisibility="Disabled"
+                                                  VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly">
+                                        <Canvas x:Name="RangeCanvas" Height="33" Background="Transparent" ClipToBounds="True" Focusable="True"
+                                                SizeChanged="OnRangeSize" MouseMove="OnRangeMove" MouseLeave="OnRangeLeave"
+                                                MouseLeftButtonDown="OnRangeDown" MouseLeftButtonUp="OnRangeUp"
+                                                MouseRightButtonDown="OnRangeMenu" LostMouseCapture="OnRangeLost"
+                                                ToolTip="{DynamicResource Loc_PaletteRangeHint}"/>
+                                    </ScrollViewer>
+                                    <Border x:Name="RangeTools" CornerRadius="7" Background="#15233C" Padding="9,3" Margin="0,5,0,0">
+                                        <DockPanel>
+                                            <Button x:Name="RangeRemove" Content="{DynamicResource Loc_PaletteDelete}" DockPanel.Dock="Right"
+                                                    Style="{StaticResource StudioAction}" MinHeight="26" Padding="9,2" Foreground="#FFAFBA"
+                                                    Click="OnRangeRemove"/>
+                                            <StackPanel Margin="0,3,14,3" MinWidth="148">
+                                                <ComboBox x:Name="RangeShape" Style="{StaticResource StudioCombo}" Height="27" Width="140"
+                                                          SelectionChanged="OnRangeShape" Margin="0,0,12,0"/>
+                                                <TextBlock x:Name="RangeName" Style="{StaticResource StudioFieldLabel}" Margin="0"
+                                                           MaxWidth="154" TextTrimming="CharacterEllipsis" Foreground="#FFD494"/>
+                                                <CheckBox x:Name="ChkRangePressOnly" Style="{StaticResource StudioCheck}" Margin="0,4,0,0"
+                                                          Content="{DynamicResource Loc_PalettePressOnly}" Click="OnRangePressOnly"
+                                                          ToolTip="{DynamicResource Loc_PalettePressHint}"/>
+                                            </StackPanel>
+                                            <UniformGrid Rows="1">
+                                                <DockPanel Margin="0,0,8,0">
+                                                    <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetStrength}" Style="{StaticResource StudioFieldLabel}"/>
+                                                    <TextBlock x:Name="RangeLevelValue" DockPanel.Dock="Right" Width="43"
+                                                               Style="{StaticResource StudioValueLabel}"/>
+                                                    <Slider x:Name="RangeLevel" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True"
+                                                            Style="{StaticResource EffectSlider}" Margin="7,0,2,0" ValueChanged="OnRangeLevel"/>
+                                                </DockPanel>
+                                                <DockPanel x:Name="RangeFrequencyPanel" Margin="4,0,8,0" Visibility="Collapsed">
+                                                    <TextBlock Text="{DynamicResource Loc_PaletteRate}" Style="{StaticResource StudioFieldLabel}"/>
+                                                    <TextBlock x:Name="RangeFrequencyValue" DockPanel.Dock="Right" MinWidth="52"
+                                                               Style="{StaticResource StudioValueLabel}"/>
+                                                    <Slider x:Name="RangeFrequency" Minimum="0" Maximum="2" TickFrequency="1"
+                                                            SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True"
+                                                            Style="{StaticResource EffectSlider}" Margin="7,0,6,0" ValueChanged="OnRangeFrequency"/>
+                                                </DockPanel>
+                                            </UniformGrid>
+                                        </DockPanel>
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
 
                             <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="2,0,0,8">
                                 <Border Width="12" Height="12" CornerRadius="3" Background="#552E6BFF" Margin="0,0,5,0"/>
@@ -531,7 +713,8 @@
                             </StackPanel>
 
                             <!-- Editor -->
-                            <Grid x:Name="EditorPanel" Grid.Row="3">
+                            <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Grid x:Name="EditorPanel" Margin="0,2,6,0">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
@@ -550,20 +733,40 @@
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioNameLabel}"
                                                Style="{StaticResource StudioFieldLabel}"/>
-                                    <TextBox x:Name="TxtName" Grid.Row="0" Grid.Column="1" Style="{StaticResource StudioTextBox}"
-                                             Height="28" VerticalAlignment="Center" TextChanged="OnNameChanged"/>
+                                    <DockPanel Grid.Row="0" Grid.Column="1">
+                                        <Button x:Name="BtnPresets" DockPanel.Dock="Right"
+                                                Content="{DynamicResource Loc_TriggerStudioPresets}"
+                                                Style="{StaticResource BtnSecondary}" Padding="10,4" FontSize="11"
+                                                Margin="0" Click="OnPresetsClick"
+                                                ToolTip="{DynamicResource Loc_TriggerStudioPresetsHint}"/>
+                                        <CheckBox x:Name="ChkGlobal" DockPanel.Dock="Right" Margin="0,0,12,0"
+                                                  Style="{StaticResource StudioCheck}" VerticalAlignment="Center"
+                                                  Content="{DynamicResource Loc_PaletteGlobal}" Click="OnGlobalChanged"
+                                                  ToolTip="{DynamicResource Loc_PaletteGlobalHint}" ToolTipService.ShowOnDisabled="True"/>
+                                        <CheckBox x:Name="ChkApplyBoth" DockPanel.Dock="Right"
+                                                  Content="{DynamicResource Loc_TriggerStudioApplyBoth}"
+                                                  Style="{StaticResource StudioCheck}" Margin="12,0,12,0" ToolTip="{DynamicResource Loc_TriggerStudioBothTriggersNote}"
+                                                  VerticalAlignment="Center" Checked="OnApplyBothChanged" Unchecked="OnApplyBothChanged"/>
+                                        <TextBox x:Name="TxtName" Style="{StaticResource StudioTextBox}"
+                                                 Height="32" FontSize="13" VerticalAlignment="Center" TextChanged="OnNameChanged"/>
+                                    </DockPanel>
                                     <TextBlock x:Name="TxtGameInfo" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
                                                Style="{StaticResource StudioSmallText}" VerticalAlignment="Center"/>
                                 </Grid>
 
-                                <StackPanel Grid.Row="1">
+                                <Border x:Name="BandContainer" Grid.Row="1" Background="#141F37" BorderBrush="#263553" BorderThickness="1" Padding="14,10,14,12" CornerRadius="10">
+                                <StackPanel>
                                 <Grid x:Name="VibrationSegmentsBar" Margin="0,0,0,4" Visibility="Collapsed">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
+                                    <CheckBox x:Name="ChkBandPressOnly" Grid.Column="4" Margin="12,0,0,0" VerticalAlignment="Center"
+                                              Content="{DynamicResource Loc_PalettePressOnly}" Click="OnBandPressOnly"
+                                              Style="{StaticResource StudioCheck}" ToolTip="{DynamicResource Loc_PalettePressHint}"/>
                                     <TextBlock Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioVibrationSegments}"
                                                Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
                                     <ComboBox x:Name="CboVibrationSegments" Grid.Column="1" Style="{StaticResource StudioCombo}"
@@ -571,12 +774,14 @@
                                               ToolTip="{DynamicResource Loc_TriggerStudioVibrationSegmentsHint}">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Ellipse Width="9" Height="9" Fill="{Binding Brush}"
-                                                             Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}"
-                                                               FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                </StackPanel>
+                                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Width="9" Height="9" Fill="{Binding Brush}"
+                                                                 Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}"
+                                                                   FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Viewbox>
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
@@ -588,119 +793,185 @@
                                             Style="{StaticResource BtnSecondary}" Padding="8,0" FontSize="11" Height="26"
                                             Margin="4,0,0,0" Click="OnRemoveVibrationSegmentClick"/>
                                 </Grid>
-                                <Grid x:Name="BandPanel" Margin="0,0,0,2">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="205"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="62"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="29"/>
-                                        <RowDefinition Height="29"/>
-                                        <RowDefinition Height="29"/>
-                                        <RowDefinition Height="29"/>
-                                    </Grid.RowDefinitions>
-
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioStart}"
-                                               Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
-                                    <Slider x:Name="SliderStart" Grid.Row="0" Grid.Column="1" Style="{StaticResource EffectSlider}"
-                                            Minimum="0" Maximum="99" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="TxtStartValue" Grid.Row="0" Grid.Column="2" Text="65%"
-                                               Style="{StaticResource StudioValueLabel}"/>
-
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioEnd}"
-                                               Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
-                                    <Slider x:Name="SliderEnd" Grid.Row="1" Grid.Column="1" Style="{StaticResource EffectSlider}"
-                                            Minimum="1" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="TxtEndValue" Grid.Row="1" Grid.Column="2" Text="80%"
-                                               Style="{StaticResource StudioValueLabel}"/>
-
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioMedium}"
-                                               Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
-                                    <Slider x:Name="SliderMedium" Grid.Row="2" Grid.Column="1" Style="{StaticResource EffectSlider}"
-                                            Minimum="0" Maximum="400" TickFrequency="5" IsSnapToTickEnabled="True"
-                                            ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="TxtMediumValue" Grid.Row="2" Grid.Column="2" Text="100%"
-                                               Style="{StaticResource StudioValueLabel}"/>
-
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioFrequency}"
-                                               Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
-                                    <Slider x:Name="SliderFrequency" Grid.Row="3" Grid.Column="1" Style="{StaticResource EffectSlider}"
-                                            Minimum="1" Maximum="180" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="TxtFrequencyValue" Grid.Row="3" Grid.Column="2" Text="85 Hz"
-                                               Style="{StaticResource StudioValueLabel}"/>
-
-                                </Grid>
-                                <Grid x:Name="VibrationBoostPanel" Margin="0,2,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="205"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="62"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioVibrationBoost}"
-                                               Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"
-                                               ToolTip="{DynamicResource Loc_TriggerStudioVibrationBoostHint}"/>
-                                    <Slider x:Name="SliderVibrationBoost" Grid.Column="1" Style="{StaticResource EffectSlider}"
-                                            Minimum="100" Maximum="1000" TickFrequency="25" IsSnapToTickEnabled="True"
-                                            ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"
-                                            ToolTip="{DynamicResource Loc_TriggerStudioVibrationBoostHint}"/>
-                                    <TextBlock x:Name="TxtVibrationBoostValue" Grid.Column="2" Text="100%"
-                                               Style="{StaticResource StudioValueLabel}"/>
-                                </Grid>
-                                </StackPanel>
-
-                                <StackPanel Grid.Row="2" Margin="0,6,0,0">
-                                    <DockPanel Margin="0,0,0,4">
-                                        <Button x:Name="BtnPresets" DockPanel.Dock="Right"
-                                                Content="{DynamicResource Loc_TriggerStudioPresets}"
-                                                Style="{StaticResource BtnSecondary}" Padding="10,4" FontSize="11"
-                                                Margin="0,0,6,0" Click="OnPresetsClick"
-                                                ToolTip="{DynamicResource Loc_TriggerStudioPresetsHint}"/>
-                                        <CheckBox x:Name="ChkApplyBoth" DockPanel.Dock="Right"
-                                                  Content="{DynamicResource Loc_TriggerStudioApplyBoth}"
-                                                  Style="{StaticResource StudioCheck}" Margin="0,0,12,0"
-                                                  VerticalAlignment="Center" Checked="OnApplyBothChanged" Unchecked="OnApplyBothChanged"/>
-                                        <TextBlock x:Name="TxtEffectsTitle" Text="{DynamicResource Loc_TriggerStudioEffectsTitle}"
-                                                   Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
-                                    </DockPanel>
-
-                                    <Grid Margin="2,0,0,2">
+                                <StackPanel x:Name="BandPanel">
+                                    <Grid x:Name="FixedBandFields" Margin="0,0,0,2">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="24"/>
-                                            <ColumnDefinition Width="130"/>
-                                            <ColumnDefinition Width="42"/>
-                                            <ColumnDefinition Width="190"/>
-                                            <ColumnDefinition Width="100"/>
-                                            <ColumnDefinition Width="42"/>
-                                            <ColumnDefinition Width="26"/>
+                                            <ColumnDefinition Width="155"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="62"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="1" Text="{DynamicResource Loc_TriggerStudioEffectPosition}"
-                                                   Style="{StaticResource StudioSmallText}" FontSize="10.5"/>
-                                        <TextBlock Grid.Column="3" Text="{DynamicResource Loc_TriggerStudioEffectCharacter}"
-                                                   Style="{StaticResource StudioSmallText}" FontSize="10.5" Margin="4,0,0,0"/>
-                                        <TextBlock Grid.Column="4" Text="{DynamicResource Loc_TriggerStudioEffectStrength}"
-                                                   Style="{StaticResource StudioSmallText}" FontSize="10.5"/>
-                                    </Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="32"/>
+                                            <RowDefinition Height="32"/>
+                                        </Grid.RowDefinitions>
 
-                                    <ScrollViewer x:Name="EffectsScroll" MaxHeight="120"
-                                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                        <StackPanel x:Name="EffectsPanel"/>
-                                    </ScrollViewer>
-                                    <TextBlock x:Name="TxtNoEffects" Text="{DynamicResource Loc_TriggerStudioNoEffects}"
-                                               Style="{StaticResource StudioSmallText}" Margin="0,6,0,2" Visibility="Collapsed"/>
-                                    <TextBlock x:Name="TxtEffectsHint" Text="{DynamicResource Loc_TriggerStudioEffectsHint}"
-                                               Style="{StaticResource StudioSmallText}" Margin="0,4,0,0"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioStart}"
+                                                   Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
+                                        <DockPanel Grid.Row="0" Grid.Column="1" Visibility="{Binding Visibility, ElementName=SliderStart}">
+                                            <RepeatButton Style="{StaticResource BandStep}" Content="−" Command="Slider.DecreaseSmall"
+                                                          CommandTarget="{Binding ElementName=SliderStart}"/>
+                                            <RepeatButton DockPanel.Dock="Right" Style="{StaticResource BandStep}" Content="+" Command="Slider.IncreaseSmall"
+                                                          CommandTarget="{Binding ElementName=SliderStart}"/>
+                                            <Slider x:Name="SliderStart" Style="{StaticResource BandSlider}" SmallChange="1"
+                                                Minimum="0" Maximum="99" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="TxtStartValue" Grid.Row="0" Grid.Column="2" Text="65%"
+                                                   Style="{StaticResource StudioValueLabel}"/>
+
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioEnd}"
+                                                   Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
+                                        <DockPanel Grid.Row="1" Grid.Column="1" Visibility="{Binding Visibility, ElementName=SliderEnd}">
+                                            <RepeatButton Style="{StaticResource BandStep}" Content="−" Command="Slider.DecreaseSmall"
+                                                          CommandTarget="{Binding ElementName=SliderEnd}"/>
+                                            <RepeatButton DockPanel.Dock="Right" Style="{StaticResource BandStep}" Content="+" Command="Slider.IncreaseSmall"
+                                                          CommandTarget="{Binding ElementName=SliderEnd}"/>
+                                            <Slider x:Name="SliderEnd" Style="{StaticResource BandSlider}" SmallChange="1"
+                                                Minimum="1" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="TxtEndValue" Grid.Row="1" Grid.Column="2" Text="80%"
+                                                   Style="{StaticResource StudioValueLabel}"/>
+
+                                    </Grid>
+                                    <Grid Margin="0,0,0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="155"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="62"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioMedium}"
+                                                   Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
+                                        <DockPanel Grid.Column="1" Visibility="{Binding Visibility, ElementName=SliderMedium}">
+                                            <RepeatButton Style="{StaticResource BandStep}" Content="−" Command="Slider.DecreaseSmall"
+                                                          CommandTarget="{Binding ElementName=SliderMedium}"/>
+                                            <RepeatButton DockPanel.Dock="Right" Style="{StaticResource BandStep}" Content="+" Command="Slider.IncreaseSmall"
+                                                          CommandTarget="{Binding ElementName=SliderMedium}"/>
+                                            <Slider x:Name="SliderMedium" ToolTip="{DynamicResource Loc_TriggerStudioPowerHint}" Style="{StaticResource BandSlider}" SmallChange="1" Foreground="#538EFF"
+                                                Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="TxtMediumValue" Grid.Column="2" Text="100%"
+                                                   Style="{StaticResource StudioValueLabel}"/>
+                                    </Grid>
+                                    <Grid x:Name="FixedFrequency" Margin="0,0,0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="155"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="62"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="FrequencyLabel" Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioFrequency}"
+                                                   Style="{StaticResource StudioFieldLabel}" Margin="0,0,8,0"/>
+                                        <DockPanel Grid.Column="1" Visibility="{Binding Visibility, ElementName=SliderFrequency}">
+                                            <RepeatButton Style="{StaticResource BandStep}" Content="−" Command="Slider.DecreaseSmall"
+                                                          CommandTarget="{Binding ElementName=SliderFrequency}"/>
+                                            <RepeatButton DockPanel.Dock="Right" Style="{StaticResource BandStep}" Content="+" Command="Slider.IncreaseSmall"
+                                                          CommandTarget="{Binding ElementName=SliderFrequency}"/>
+                                            <Slider x:Name="SliderFrequency" Style="{StaticResource BandSlider}" SmallChange="1" Foreground="#538EFF"
+                                                Minimum="1" Maximum="180" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                ValueChanged="OnEditorValueChanged" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="TxtFrequencyValue" Grid.Column="2" Text="85 Hz"
+                                                   Style="{StaticResource StudioValueLabel}"/>
+                                    </Grid>
+                                    <StackPanel x:Name="ZoneDesigner" Margin="0,6,0,0" Visibility="Collapsed">
+                                        <DockPanel Margin="0,0,0,6">
+                                            <RadioButton x:Name="ZoneDrawLevel" GroupName="ZoneChannel" IsChecked="True"
+                                                         Style="{StaticResource StudioTab}" Checked="OnZoneChannel"
+                                                         Content="{DynamicResource Loc_TriggerStudioPresetStrength}" Padding="10,4" MinHeight="27"/>
+                                            <RadioButton x:Name="ZoneDrawHz" GroupName="ZoneChannel" Style="{StaticResource StudioTab}"
+                                                         Checked="OnZoneChannel" Content="{DynamicResource Loc_PaletteRate}" Padding="10,4" MinHeight="27"/>
+                                            <Button x:Name="ZoneUndo" DockPanel.Dock="Right" Style="{StaticResource StudioAction}"
+                                                    Content="{DynamicResource Loc_PaletteUndo}" Click="OnZoneUndo" MinHeight="27" Padding="8,2"/>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource StudioAction}" Content="{DynamicResource Loc_PaletteReverse}"
+                                                    Click="OnZoneReverse" MinHeight="27" Padding="8,2"/>
+                                            <ComboBox x:Name="ZoneTemplate" DockPanel.Dock="Right" Width="124" Height="27" Margin="0,0,4,0"
+                                                      Style="{StaticResource StudioCombo}" SelectionChanged="OnZoneTemplate" SelectedIndex="0">
+                                                <ComboBoxItem Content="{DynamicResource Loc_PaletteTemplates}" Tag="Templates" IsEnabled="False"/>
+                                                <ComboBoxItem Content="{DynamicResource Loc_PaletteFlat}" Tag="Flat"/>
+                                                <ComboBoxItem Content="{DynamicResource Loc_PaletteEngine}" Tag="Engine"/>
+                                                <ComboBoxItem Content="{DynamicResource Loc_PalettePulse}" Tag="Pulse"/>
+                                                <ComboBoxItem Content="{DynamicResource Loc_PaletteHeartbeat}" Tag="Heartbeat"/>
+                                                <ComboBoxItem Content="{DynamicResource Loc_PaletteRise}" Tag="Rise"/>
+                                                <ComboBoxItem Content="{DynamicResource Loc_PaletteWave}" Tag="Wave"/>
+                                                <ComboBoxItem Content="{DynamicResource Loc_PaletteSurprise}" Tag="Surprise"/>
+                                            </ComboBox>
+                                            <TextBlock x:Name="ZoneStep" HorizontalAlignment="Center" Style="{StaticResource StudioFieldLabel}"
+                                                       Foreground="#A5C9FF" FontSize="12"/>
+                                        </DockPanel>
+                                        <Border Background="#0A1428" CornerRadius="7" Padding="3,0">
+                                            <Canvas x:Name="ZoneGraph" Background="Transparent" ClipToBounds="True" Cursor="Cross"
+                                                    MouseDown="OnZoneDown" MouseMove="OnZoneMove" MouseUp="OnZoneUp"
+                                                    SizeChanged="OnZoneSize" ToolTip="{DynamicResource Loc_PaletteDraw}">
+                                                <Canvas.Style>
+                                                    <Style TargetType="Canvas">
+                                                        <Setter Property="Height" Value="138"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Visibility, ElementName=RangePanel}" Value="Visible">
+                                                                <Setter Property="Height" Value="102"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Canvas.Style>
+                                            </Canvas>
+                                        </Border>
+                                        <UniformGrid Margin="-9,6,-9,0">
+                                            <UniformGrid.Style>
+                                                <Style TargetType="UniformGrid">
+                                                    <Setter Property="Columns" Value="2"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Visibility, ElementName=RangePanel}" Value="Visible">
+                                                            <Setter Property="Columns" Value="4"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </UniformGrid.Style>
+                                            <StackPanel Margin="9,0,9,2">
+                                                <DockPanel>
+                                                    <TextBlock x:Name="ZoneLevelValue" DockPanel.Dock="Right" FontSize="12" Style="{StaticResource StudioValueLabel}"/>
+                                                    <TextBlock Text="{DynamicResource Loc_PaletteLevel}" FontSize="12" Style="{StaticResource StudioFieldLabel}"/>
+                                                </DockPanel>
+                                                <Slider x:Name="ZoneLevel" Minimum="0" Maximum="100" SmallChange="1" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                        Style="{StaticResource BandSlider}" Foreground="#468DFF" Height="22" Margin="0" ValueChanged="OnZoneSlider"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="9,0,9,2">
+                                                <DockPanel>
+                                                    <TextBlock x:Name="ZoneHzValue" DockPanel.Dock="Right" FontSize="12" Style="{StaticResource StudioValueLabel}"/>
+                                                    <TextBlock Text="{DynamicResource Loc_PaletteHz}" FontSize="12" Style="{StaticResource StudioFieldLabel}"/>
+                                                </DockPanel>
+                                                <Slider x:Name="ZoneHz" Minimum="1" Maximum="180" SmallChange="1" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                        Style="{StaticResource BandSlider}" Foreground="#20BFB3" Height="22" Margin="0" ValueChanged="OnZoneSlider"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="9,0,9,2">
+                                                <DockPanel>
+                                                    <TextBlock x:Name="ZoneStepsValue" DockPanel.Dock="Right" FontSize="12" Style="{StaticResource StudioValueLabel}"/>
+                                                    <TextBlock Text="{DynamicResource Loc_PaletteSteps}" FontSize="12" Style="{StaticResource StudioFieldLabel}"/>
+                                                </DockPanel>
+                                                <Slider x:Name="ZoneSteps" Minimum="2" Maximum="16" SmallChange="1" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                        Style="{StaticResource BandSlider}" Foreground="#7096D8" Height="22" Margin="0" ValueChanged="OnZoneSlider"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="9,0,9,2">
+                                                <DockPanel>
+                                                    <TextBlock x:Name="ZoneTimeValue" DockPanel.Dock="Right" FontSize="12" Style="{StaticResource StudioValueLabel}"/>
+                                                    <TextBlock Text="{DynamicResource Loc_PaletteTime}" FontSize="12" Style="{StaticResource StudioFieldLabel}"/>
+                                                </DockPanel>
+                                                <Slider x:Name="ZoneTime" Minimum="24" Maximum="480" SmallChange="8" TickFrequency="8" IsSnapToTickEnabled="True"
+                                                        Style="{StaticResource BandSlider}" Foreground="#7096D8" Height="22" Margin="0" ValueChanged="OnZoneSlider"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                        <DockPanel Margin="0,3,0,0">
+                                            <CheckBox x:Name="ZoneLoop" Style="{StaticResource StudioCheck}" Content="{DynamicResource Loc_PaletteLoop}" Click="OnZoneOption"/>
+                                            <CheckBox x:Name="ZoneSmooth" Style="{StaticResource StudioCheck}" Margin="18,0,0,0"
+                                                      Content="{DynamicResource Loc_PaletteSmooth}" Click="OnZoneOption"/>
+                                            <TextBlock x:Name="ZoneDuration" Style="{StaticResource StudioSmallText}" HorizontalAlignment="Right" Foreground="#85DCCA"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </StackPanel>
                                 </StackPanel>
 
-                                <Border Grid.Row="3" Background="#111A31" BorderBrush="{DynamicResource CardBorder}"
-                                        BorderThickness="1" CornerRadius="7" Padding="10,7" Margin="0,8,0,0">
-                                    <TextBlock Text="{DynamicResource Loc_TriggerStudioBothTriggersNote}"
-                                               Style="{StaticResource StudioSmallText}" Foreground="{DynamicResource TextSecondary}"/>
                                 </Border>
                             </Grid>
+                            </ScrollViewer>
 
                             <TextBlock x:Name="TxtNotEditable" Grid.Row="4" Text="{DynamicResource Loc_TriggerStudioNotFeedback}"
                                        Style="{StaticResource StudioSmallText}" Visibility="Collapsed" Margin="0,12,0,4"/>
@@ -708,127 +979,326 @@
                             <StackPanel Grid.Row="5">
                                 <WrapPanel Margin="0,8,0,6">
                                     <Button x:Name="BtnPlay" Content="{DynamicResource Loc_TriggerStudioSimulate}"
-                                            Style="{StaticResource BtnPrimary}" Click="OnPlayClick" Padding="14,8" FontSize="12"
+                                            Style="{StaticResource StudioAction}" Click="OnPlayClick" Padding="14,8" FontSize="12"
                                             Margin="0,0,8,6"/>
                                     <Button x:Name="BtnStopPlayback" Content="{DynamicResource Loc_TriggerStudioStopPlayback}"
-                                            Style="{StaticResource BtnSecondary}" Click="OnStopPlaybackClick" Padding="12,8" FontSize="12"
+                                            Style="{StaticResource StudioAction}" Click="OnStopPlaybackClick" Padding="12,8" FontSize="12"
                                             Margin="0,0,8,6" IsEnabled="False"/>
                                     <Button x:Name="BtnSave" Content="{DynamicResource Loc_TriggerStudioSave}"
-                                            Style="{StaticResource BtnSecondary}" Click="OnSaveClick" Padding="14,8" FontSize="12"
+                                            Style="{StaticResource StudioAction}" Background="#2268D4" Click="OnSaveClick" Padding="14,8" FontSize="12"
                                             Margin="0,0,8,6"/>
                                     <Button x:Name="BtnDelete" Content="{DynamicResource Loc_TriggerStudioDelete}"
-                                            Style="{StaticResource BtnSecondary}" Click="OnDeleteClick" Padding="14,8" FontSize="12"
+                                            Style="{StaticResource StudioAction}" Background="#291D30" Foreground="#FF9FAE" Click="OnDeleteClick" Padding="14,8" FontSize="12"
                                             Margin="0,0,8,6"/>
                                 </WrapPanel>
-                                <TextBlock x:Name="TxtEditorStatus" Style="{StaticResource StudioSmallText}" MinHeight="32"/>
+                                <TextBlock x:Name="TxtEditorStatus" Style="{StaticResource StudioSmallText}" Foreground="#9DC8FF" MaxHeight="48"/>
                             </StackPanel>
                         <Popup x:Name="PresetPopup" PlacementTarget="{Binding ElementName=BtnPresets}"
                                Placement="Bottom" StaysOpen="True" AllowsTransparency="True"
-                               PopupAnimation="Fade" HorizontalOffset="-550" VerticalOffset="4">
-                            <Border Width="650" MaxHeight="700" Background="#111A31"
-                                    BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"
-                                    CornerRadius="10" Padding="0">
-                                <DockPanel>
-                                    <Border x:Name="PresetHeader" DockPanel.Dock="Top" Background="#16213B"
-                                            CornerRadius="10,10,0,0" Padding="12,7" Cursor="SizeAll"
-                                            MouseLeftButtonDown="OnPresetHeaderMouseDown"
-                                            MouseMove="OnPresetHeaderMouseMove"
-                                            MouseLeftButtonUp="OnPresetHeaderMouseUp">
-                                        <Grid>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="&#x2807;" FontSize="15" Foreground="#8FA3C8" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                               PopupAnimation="Fade" HorizontalOffset="-620" VerticalOffset="4">
+                            <Border x:Name="PresetFrame" Width="724" MaxHeight="692" Background="#0D172C"
+                                    BorderBrush="#344C75" BorderThickness="1" CornerRadius="14">
+                                <Grid>
+                                    <DockPanel x:Name="PaletteBody">
+                                        <Border x:Name="PresetHeader" DockPanel.Dock="Top" Background="#13213C"
+                                                CornerRadius="14,14,0,0" Padding="16,11" Cursor="SizeAll"
+                                                MouseLeftButtonDown="OnPresetHeaderMouseDown"
+                                                MouseMove="OnPresetHeaderMouseMove" MouseLeftButtonUp="OnPresetHeaderMouseUp">
+                                            <DockPanel>
+                                                <Button x:Name="BtnClosePresets" DockPanel.Dock="Right" Content="&#x2715;"
+                                                        Style="{StaticResource StudioRemoveButton}" Width="28" Height="28"
+                                                        Click="OnPresetCloseClick" ToolTip="{DynamicResource Loc_TriggerStudioPresetCloseHint}"/>
+                                                <Path Data="M0,3 H6 M10,3 H20 M0,10 H12 M16,10 H20 M0,17 H4 M8,17 H20 M7,0 V6 M14,7 V13 M6,14 V20"
+                                                      Stroke="#83B8FF" StrokeThickness="2" Margin="2,0,13,0" VerticalAlignment="Center"/>
                                                 <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetPopupTitle}"
-                                                           FontSize="12.5" FontWeight="SemiBold" Foreground="#F4F6FB" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                            <Button x:Name="BtnClosePresets" Content="&#x2715;" HorizontalAlignment="Right"
-                                                    VerticalAlignment="Center" Style="{StaticResource StudioRemoveButton}"
-                                                    Width="26" Height="26" Click="OnPresetCloseClick"
-                                                    ToolTip="{DynamicResource Loc_TriggerStudioPresetCloseHint}"/>
-                                        </Grid>
-                                    </Border>
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="14,6,14,8">
-                                        <StackPanel>
-                                        <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetModeTitle}"
-                                                   Style="{StaticResource StudioFieldLabel}" Margin="0,0,0,2"/>
-                                        <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetModeHint}"
-                                                   Style="{StaticResource StudioSmallText}" TextWrapping="Wrap"
-                                                   Margin="0,0,0,8"/>
-                                        <Border Background="#15284E" BorderBrush="#4C8DFF" BorderThickness="1"
-                                                CornerRadius="8" Padding="10,5" Margin="0,0,0,7">
+                                                           Style="{StaticResource StudioHeading}" FontSize="17"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <DockPanel DockPanel.Dock="Top" Margin="16,12,16,8">
+                                            <Button x:Name="BtnDesign" DockPanel.Dock="Right" Click="OnNewRhythm"
+                                                    Style="{StaticResource StudioAction}" Background="#16454E" Foreground="#81E8D4"
+                                                    Padding="14,5" Content="{DynamicResource Loc_PaletteDesign}"/>
+                                            <Button x:Name="BtnNewPreset" DockPanel.Dock="Right" Click="OnNewPreset"
+                                                    Style="{StaticResource StudioAction}" Background="#193967" Foreground="#BDDCFF"
+                                                    Padding="16,5" Content="{DynamicResource Loc_PaletteNew}"/>
                                             <StackPanel Orientation="Horizontal">
-                                                <Border Width="34" Height="34" CornerRadius="8" Background="#1D3B73"
-                                                        Margin="0,0,10,0">
-                                                    <TextBlock Text="R" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                               FontSize="15" FontWeight="Bold" Foreground="#7FB4FF"/>
+                                                <RadioButton x:Name="TabFactory" Content="{DynamicResource Loc_PaletteFactory}"
+                                                             Style="{StaticResource StudioTab}" GroupName="Palette" IsChecked="True"
+                                                             Checked="OnPaletteTab"/>
+                                                <RadioButton x:Name="TabPersonal" Style="{StaticResource StudioTab}"
+                                                             GroupName="Palette" Checked="OnPaletteTab"/>
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <Border DockPanel.Dock="Bottom" Margin="18,0,18,12" BorderBrush="#2B3D5C"
+                                                BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                                            <DockPanel>
+                                                <Button x:Name="BtnPresetApply" DockPanel.Dock="Right" Style="{StaticResource StudioAction}"
+                                                        Background="#2268D4" Padding="15,6" Click="OnApplyPreset"/>
+                                                <Button x:Name="BtnPresetListen" DockPanel.Dock="Right" Style="{StaticResource StudioAction}"
+                                                        Padding="13,6" Click="OnListenPreset"/>
+                                                <TextBlock x:Name="PresetStatus" Style="{StaticResource StudioSmallText}"
+                                                           Margin="0,0,12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                           MaxHeight="50" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+                                            </DockPanel>
+                                        </Border>
+
+                                        <ScrollViewer x:Name="PaletteScroll" VerticalScrollBarVisibility="Auto"
+                                                      HorizontalScrollBarVisibility="Disabled" Margin="16,0,16,12">
+                                            <StackPanel>
+                                                <StackPanel x:Name="FactoryPanel">
+                                                    <UniformGrid x:Name="PresetWeaponsPanel" Columns="3"/>
+                                                    <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetModesTitle}"
+                                                               Style="{StaticResource StudioFieldLabel}" Margin="3,9,0,5"/>
+                                                    <UniformGrid x:Name="PresetModesPanel" Columns="2"/>
+                                                </StackPanel>
+                                                <Grid x:Name="PersonalPanel" Visibility="Collapsed" Height="312" Margin="2,3,2,6">
+                                                    <ListBox x:Name="PersonalList" ItemContainerStyle="{StaticResource StudioProfile}"
+                                                             Style="{StaticResource StudioListBox}" Background="Transparent"
+                                                             BorderThickness="0" Padding="0" SelectionChanged="OnPersonalSelection"
+                                                             MouseDoubleClick="OnPersonalDoubleClick">
+                                                        <ListBox.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <DockPanel Margin="1,1">
+                                                                    <Border DockPanel.Dock="Left" DataContextChanged="OnPresetBadgeChanged"
+                                                                            Width="40" Height="40" Margin="0,0,12,0"/>
+                                                                    <StackPanel VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding Name}" FontSize="14" Foreground="White"
+                                                                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                                        <TextBlock Text="{Binding Summary}" Margin="0,3,0,0"
+                                                                                   Style="{StaticResource StudioSmallText}"/>
+                                                                    </StackPanel>
+                                                                </DockPanel>
+                                                            </DataTemplate>
+                                                        </ListBox.ItemTemplate>
+                                                    </ListBox>
+                                                    <StackPanel x:Name="NoPersonal" VerticalAlignment="Center" MaxWidth="410">
+                                                        <TextBlock Text="{DynamicResource Loc_PaletteEmpty}" Style="{StaticResource StudioHeading}"
+                                                                   HorizontalAlignment="Center" Margin="0,0,0,9"/>
+                                                        <TextBlock Text="{DynamicResource Loc_PaletteEmptyHint}" Style="{StaticResource StudioSmallText}"
+                                                                   FontSize="13" TextAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Border x:Name="PresetSettings" CornerRadius="10" Background="#15233C" Margin="3,7,3,0" Padding="14,11">
+                                                    <StackPanel>
+                                                        <DockPanel>
+                                                            <StackPanel x:Name="UserActions" Orientation="Horizontal" DockPanel.Dock="Right" Visibility="Collapsed">
+                                                                <Button Content="{DynamicResource Loc_PaletteEdit}" Style="{StaticResource StudioAction}"
+                                                                        Click="OnEditPreset" MinHeight="28" Padding="10,3"/>
+                                                                <Button Content="{DynamicResource Loc_PaletteDelete}" Foreground="#FFAFBA"
+                                                                        Style="{StaticResource StudioAction}" Click="OnDeletePreset" MinHeight="28" Padding="10,3"/>
+                                                            </StackPanel>
+                                                            <TextBlock x:Name="SelectedPresetLabel" FontSize="14" FontWeight="SemiBold"
+                                                                       TextTrimming="CharacterEllipsis" Foreground="#8DC1FF" VerticalAlignment="Center"/>
+                                                        </DockPanel>
+                                                        <TextBlock x:Name="PatternHint" Style="{StaticResource StudioSmallText}"
+                                                                   Visibility="Collapsed" Margin="0,8,0,0"/>
+                                                        <Grid x:Name="PresetTuning" Margin="0,7,0,0">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Margin="0,0,14,0">
+                                                                <DockPanel>
+                                                                    <TextBlock x:Name="TxtPresetStrengthValue" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"/>
+                                                                    <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetStrength}" Style="{StaticResource StudioFieldLabel}"/>
+                                                                </DockPanel>
+                                                                <Slider x:Name="SliderPresetStrength" Minimum="25" Maximum="150" TickFrequency="5"
+                                                                        Value="100" IsSnapToTickEnabled="True" Style="{StaticResource EffectSlider}"
+                                                                        Margin="0,5,0,0" ValueChanged="OnPresetSliderChanged"/>
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" x:Name="PresetFrequencyPanel" Margin="12,0">
+                                                                <DockPanel>
+                                                                    <TextBlock x:Name="TxtPresetFrequencyValue" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"/>
+                                                                    <TextBlock Text="{DynamicResource Loc_PaletteRate}" Style="{StaticResource StudioFieldLabel}"/>
+                                                                </DockPanel>
+                                                                <Slider x:Name="SliderPresetFrequency" Minimum="0" Maximum="2" TickFrequency="1" Value="2"
+                                                                        IsSnapToTickEnabled="True" Style="{StaticResource EffectSlider}"
+                                                                        Margin="0,5,0,0" ValueChanged="OnPresetSliderChanged"/>
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="2" x:Name="PresetStartPanel" Margin="14,0,0,0">
+                                                                <DockPanel>
+                                                                    <TextBlock x:Name="PresetStartValue" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"/>
+                                                                    <TextBlock Text="{DynamicResource Loc_PaletteStart}" Style="{StaticResource StudioFieldLabel}"/>
+                                                                </DockPanel>
+                                                                <Slider x:Name="PresetStart" Minimum="0" Maximum="255" TickFrequency="1" Value="80"
+                                                                        IsSnapToTickEnabled="True" Style="{StaticResource EffectSlider}"
+                                                                        Margin="0,5,0,0" ValueChanged="OnPresetSliderChanged"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </StackPanel>
                                                 </Border>
-                                                <StackPanel VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetRegular}"
-                                                               FontSize="12.5" FontWeight="SemiBold" Foreground="#F4F6FB"/>
-                                                    <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetRegularHint}"
-                                                               Style="{StaticResource StudioSmallText}" Margin="0,1,0,0"/>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </DockPanel>
+                                    <DockPanel x:Name="RhythmPanel" Visibility="Collapsed" Background="#0D172C" Margin="4"
+                                               KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="OnRhythmKey">
+                                        <DockPanel DockPanel.Dock="Top" Margin="12,7,12,4">
+                                            <Button Content="{DynamicResource Loc_PaletteBack}" Click="OnRhythmBack" Style="{StaticResource StudioAction}"
+                                                    MinHeight="30" Padding="12,3" Margin="3,3,14,3"/>
+                                            <TextBlock x:Name="SeqDuration" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"
+                                                       Foreground="#62E0CB" Margin="0,0,8,0"/>
+                                            <TextBlock Text="{DynamicResource Loc_PaletteRhythmTitle}" Style="{StaticResource StudioHeading}" FontSize="18"/>
+                                        </DockPanel>
+                                        <Border DockPanel.Dock="Bottom" Margin="14,6,14,8" BorderBrush="#2B3D5C" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                                            <DockPanel>
+                                                <Button x:Name="SeqSave" Content="{DynamicResource Loc_PaletteSave}" DockPanel.Dock="Right" Style="{StaticResource StudioAction}"
+                                                        Background="#2268D4" Padding="17,6" Click="OnSaveRhythm"/>
+                                                <Button x:Name="SeqCopy" Content="{DynamicResource Loc_PaletteCopy}" DockPanel.Dock="Right" Style="{StaticResource StudioAction}"
+                                                        Padding="10,6" Click="OnSaveRhythm"/>
+                                                <Button x:Name="SeqPreview" DockPanel.Dock="Right" Style="{StaticResource StudioAction}" Padding="12,6" Click="OnPreviewRhythm"/>
+                                                <TextBlock x:Name="SeqStatus" Style="{StaticResource StudioSmallText}" Margin="3,0,10,0" VerticalAlignment="Center"
+                                                           MaxHeight="52" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <ScrollViewer x:Name="SeqScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="9,0">
+                                            <StackPanel>
+                                                <DockPanel x:Name="SeqNamePanel" Margin="10,6,10,7">
+                                                    <TextBlock Text="{DynamicResource Loc_PaletteRhythmName}" Style="{StaticResource StudioFieldLabel}" Margin="0,0,12,0"/>
+                                                    <TextBox x:Name="SeqName" MaxLength="48" Style="{StaticResource StudioTextBox}" TextChanged="OnRhythmName" FontSize="14"/>
+                                                </DockPanel>
+                                                <UniformGrid Columns="6" Margin="6,0,6,8">
+                                                    <Button Content="{DynamicResource Loc_PalettePulse}" Tag="Pulse" Click="OnRhythmTemplate" Style="{StaticResource StudioAction}" MinHeight="31" Padding="2,4"/>
+                                                    <Button Content="{DynamicResource Loc_PaletteHeartbeat}" Tag="Heartbeat" Click="OnRhythmTemplate" Style="{StaticResource StudioAction}" MinHeight="31" Padding="2,4"/>
+                                                    <Button Content="{DynamicResource Loc_PaletteEngine}" Tag="Engine" Click="OnRhythmTemplate" Style="{StaticResource StudioAction}" MinHeight="31" Padding="2,4"/>
+                                                    <Button Content="{DynamicResource Loc_PaletteRise}" Tag="Rise" Click="OnRhythmTemplate" Style="{StaticResource StudioAction}" MinHeight="31" Padding="2,4"/>
+                                                    <Button Content="{DynamicResource Loc_PaletteWave}" Tag="Wave" Click="OnRhythmTemplate" Style="{StaticResource StudioAction}" MinHeight="31" Padding="2,4"/>
+                                                    <Button Content="{DynamicResource Loc_PaletteSurprise}" Tag="Surprise" Click="OnRhythmTemplate" Style="{StaticResource StudioAction}" MinHeight="31" Padding="2,4"/>
+                                                </UniformGrid>
+                                                <Border CornerRadius="11" Background="#15233C" Padding="10,7,10,10" Margin="6,0">
+                                                    <StackPanel>
+                                                        <DockPanel Margin="0,0,0,5">
+                                                            <RadioButton x:Name="SeqDrawLevel" GroupName="Channel" Style="{StaticResource StudioTab}" IsChecked="True"
+                                                                         Content="{DynamicResource Loc_TriggerStudioPresetStrength}" Checked="OnRhythmChannel"/>
+                                                            <RadioButton x:Name="SeqDrawHz" GroupName="Channel" Style="{StaticResource StudioTab}"
+                                                                         Content="{DynamicResource Loc_PaletteRate}" Checked="OnRhythmChannel"/>
+                                                            <Button x:Name="SeqUndo" DockPanel.Dock="Right" Style="{StaticResource StudioAction}" Content="{DynamicResource Loc_PaletteUndo}"
+                                                                    Click="OnRhythmUndo" MinHeight="28" Padding="9,3"/>
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource StudioAction}" Content="{DynamicResource Loc_PaletteReverse}"
+                                                                    Click="OnRhythmReverse" MinHeight="28" Padding="9,3"/>
+                                                            <TextBlock x:Name="SeqSelected" Style="{StaticResource StudioFieldLabel}" Foreground="#A5C9FF" HorizontalAlignment="Center"/>
+                                                        </DockPanel>
+                                                        <Canvas x:Name="SeqGraph" Height="140" Background="#0B1428" ClipToBounds="True" Cursor="Cross"
+                                                                SizeChanged="OnRhythmGraphSize" MouseDown="OnRhythmDown" MouseMove="OnRhythmMove"
+                                                                MouseUp="OnRhythmUp"/>
+                                                        <TextBlock Text="{DynamicResource Loc_PaletteDraw}" Style="{StaticResource StudioSmallText}" Margin="4,5,0,4"/>
+                                                        <UniformGrid Columns="2" Margin="0,6,0,2">
+                                                            <StackPanel Margin="9,0">
+                                                                <DockPanel>
+                                                                    <TextBlock x:Name="SeqLevelValue" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"/>
+                                                                    <TextBlock Text="{DynamicResource Loc_PaletteLevel}" Style="{StaticResource StudioFieldLabel}"/>
+                                                                </DockPanel>
+                                                                <Slider x:Name="SeqLevel" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                                        ValueChanged="OnSequenceSlider" Margin="0,4,0,0" Style="{StaticResource EffectSlider}"/>
+                                                            </StackPanel>
+                                                            <StackPanel Margin="9,0">
+                                                                <DockPanel>
+                                                                    <TextBlock x:Name="SeqHzValue" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"/>
+                                                                    <TextBlock Text="{DynamicResource Loc_PaletteHz}" Style="{StaticResource StudioFieldLabel}"/>
+                                                                </DockPanel>
+                                                                <Slider x:Name="SeqHz" Minimum="1" Maximum="180" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                                        ValueChanged="OnSequenceSlider" Margin="0,4,0,0" Style="{StaticResource EffectSlider}"/>
+                                                            </StackPanel>
+                                                        </UniformGrid>
+                                                    </StackPanel>
+                                                </Border>
+                                                <Grid Margin="6,6">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                    <UniformGrid Columns="2" Margin="0,6,0,2">
+                                                        <StackPanel Margin="9,0">
+                                                            <DockPanel>
+                                                                <TextBlock x:Name="SeqStepsValue" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"/>
+                                                                <TextBlock Text="{DynamicResource Loc_PaletteSteps}" Style="{StaticResource StudioFieldLabel}"/>
+                                                            </DockPanel>
+                                                            <Slider x:Name="SeqSteps" Minimum="2" Maximum="16" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                                    ValueChanged="OnSequenceSlider" Margin="0,4,0,0" Style="{StaticResource EffectSlider}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="9,0">
+                                                            <DockPanel>
+                                                                <TextBlock x:Name="SeqTimeValue" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"/>
+                                                                <TextBlock Text="{DynamicResource Loc_PaletteTime}" Style="{StaticResource StudioFieldLabel}"/>
+                                                            </DockPanel>
+                                                            <Slider x:Name="SeqTime" Minimum="24" Maximum="480" TickFrequency="8" IsSnapToTickEnabled="True"
+                                                                    ValueChanged="OnSequenceSlider" Margin="0,4,0,0" Style="{StaticResource EffectSlider}"/>
+                                                        </StackPanel>
+                                                    </UniformGrid>
+                                                    <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                                                        <CheckBox x:Name="SeqLoop" Content="{DynamicResource Loc_PaletteLoop}" Style="{StaticResource StudioCheck}" Click="OnRhythmOption"/>
+                                                        <CheckBox x:Name="SeqSmooth" Content="{DynamicResource Loc_PaletteSmooth}" Style="{StaticResource StudioCheck}" Click="OnRhythmOption" Margin="0,7,0,0"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Border x:Name="SeqRange" Background="#15233C" CornerRadius="10" Margin="6,0,6,3" Padding="4,4">
+                                                    <UniformGrid Columns="3" Margin="0,6,0,2">
+                                                        <StackPanel Margin="9,0">
+                                                            <DockPanel>
+                                                                <TextBlock x:Name="SeqFromValue" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"/>
+                                                                <TextBlock Text="{DynamicResource Loc_PaletteFrom}" Style="{StaticResource StudioFieldLabel}"/>
+                                                            </DockPanel>
+                                                            <Slider x:Name="SeqFrom" Minimum="0" Maximum="99" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                                    ValueChanged="OnSequenceSlider" Margin="0,4,0,0" Style="{StaticResource EffectSlider}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="9,0">
+                                                            <DockPanel>
+                                                                <TextBlock x:Name="SeqToValue" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"/>
+                                                                <TextBlock Text="{DynamicResource Loc_PaletteTo}" Style="{StaticResource StudioFieldLabel}"/>
+                                                            </DockPanel>
+                                                            <Slider x:Name="SeqTo" Minimum="1" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                                    ValueChanged="OnSequenceSlider" Margin="0,4,0,0" Style="{StaticResource EffectSlider}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Margin="9,0">
+                                                            <DockPanel>
+                                                                <TextBlock x:Name="SeqPowerValue" DockPanel.Dock="Right" Style="{StaticResource StudioValueLabel}"/>
+                                                                <TextBlock Text="{DynamicResource Loc_PalettePower}" Style="{StaticResource StudioFieldLabel}"/>
+                                                            </DockPanel>
+                                                            <Slider x:Name="SeqPower" ToolTip="{DynamicResource Loc_TriggerStudioPowerHint}" Minimum="0" Maximum="100" SmallChange="1" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                                    ValueChanged="OnSequenceSlider" Margin="0,4,0,0" Style="{StaticResource EffectSlider}"/>
+                                                        </StackPanel>
+                                                    </UniformGrid>
+                                                </Border>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </DockPanel>
+                                    <Border x:Name="PresetForm" Visibility="Collapsed" Background="#CC070D1C" CornerRadius="14"
+                                            KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="OnFormKey">
+                                        <Border Padding="21" Width="464" CornerRadius="12" Background="#14213B" BorderBrush="#3F5B85"
+                                                BorderThickness="1" VerticalAlignment="Center">
+                                            <StackPanel>
+                                                <TextBlock x:Name="FormTitle" Style="{StaticResource StudioHeading}" FontSize="18"/>
+                                                <UniformGrid x:Name="SaveChoice" Columns="2" Margin="0,14,0,0">
+                                                    <RadioButton x:Name="SaveCard" GroupName="SaveAs" Style="{StaticResource StudioTab}"
+                                                                 Content="{DynamicResource Loc_PaletteSingle}" Checked="OnSaveChoice"/>
+                                                    <RadioButton x:Name="SavePattern" GroupName="SaveAs" Style="{StaticResource StudioTab}"
+                                                                 Content="{DynamicResource Loc_PaletteFull}" Checked="OnSaveChoice"/>
+                                                </UniformGrid>
+                                                <CheckBox x:Name="ReplacePattern" Visibility="Collapsed" Style="{StaticResource StudioCheck}"
+                                                          Content="{DynamicResource Loc_PaletteUpdatePattern}" Margin="0,12,0,0"/>
+                                                <TextBlock x:Name="FormHint" Style="{StaticResource StudioSmallText}" Margin="0,12,0,10" FontSize="13"/>
+                                                <TextBox x:Name="PresetName" Style="{StaticResource StudioTextBox}" FontSize="14"
+                                                         Padding="9,8" MaxLength="48" TextChanged="OnSaveChoice"/>
+                                                <TextBlock x:Name="FormError" Foreground="#FFBB82" TextWrapping="Wrap" Margin="0,6,0,6"/>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                    <Button Content="{DynamicResource Loc_Cancel}" Click="OnCancelPreset" Focusable="True"
+                                                            Style="{StaticResource StudioAction}" MinWidth="100"/>
+                                                    <Button x:Name="BtnConfirmPreset" Click="OnConfirmPreset" Focusable="True"
+                                                            Style="{StaticResource StudioAction}" Background="#2268D4" MinWidth="124"/>
                                                 </StackPanel>
                                             </StackPanel>
                                         </Border>
-                                        <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetCardsHint}"
-                                                   Style="{StaticResource StudioSmallText}" TextWrapping="Wrap"
-                                                   Margin="0,0,0,5"/>
-                                        <WrapPanel x:Name="PresetWeaponsPanel" Margin="0,0,0,2"/>
-                                        <StackPanel x:Name="PresetFrequencyPanel" Margin="0,8,0,0">
-                                            <Grid>
-                                                <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetFrequency}"
-                                                           Style="{StaticResource StudioFieldLabel}" FontSize="12"
-                                                           FontWeight="SemiBold" Foreground="#EEF3FF"/>
-                                                <TextBlock x:Name="TxtPresetFrequencyValue" HorizontalAlignment="Right" Margin="0,0,20,0"
-                                                           Style="{StaticResource StudioValueLabel}" FontSize="11.5"/>
-                                            </Grid>
-                                            <Slider x:Name="SliderPresetFrequency" Minimum="0" Maximum="2" TickFrequency="1"
-                                                    IsSnapToTickEnabled="True" Style="{StaticResource EffectSlider}"
-                                                    Margin="0,6,0,3" ValueChanged="OnPresetSliderChanged"/>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{DynamicResource Loc_TriggerStudioPresetTravelShort}"
-                                                           Style="{StaticResource StudioSmallText}" HorizontalAlignment="Left"/>
-                                                <TextBlock Grid.Column="1" Text="{DynamicResource Loc_TriggerStudioPresetTravelMedium}"
-                                                           Style="{StaticResource StudioSmallText}" HorizontalAlignment="Center"/>
-                                                <TextBlock Grid.Column="2" Text="{DynamicResource Loc_TriggerStudioPresetTravelLong}" Margin="0,0,20,0"
-                                                           Style="{StaticResource StudioSmallText}" HorizontalAlignment="Right"/>
-                                            </Grid>
-                                        </StackPanel>
-                                        <Grid Margin="0,12,0,0">
-                                            <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetStrength}"
-                                                       Style="{StaticResource StudioFieldLabel}" FontSize="12"
-                                                       FontWeight="SemiBold" Foreground="#EEF3FF"/>
-                                            <TextBlock x:Name="TxtPresetStrengthValue" HorizontalAlignment="Right" Margin="0,0,20,0"
-                                                       Style="{StaticResource StudioValueLabel}" FontSize="11.5"/>
-                                        </Grid>
-                                        <Slider x:Name="SliderPresetStrength" Minimum="25" Maximum="150" TickFrequency="5"
-                                                IsSnapToTickEnabled="True" Style="{StaticResource EffectSlider}"
-                                                Margin="0,6,0,3" ValueChanged="OnPresetSliderChanged"/>
-                                        <Grid Margin="0,0,0,2">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="25%" Style="{StaticResource StudioSmallText}" HorizontalAlignment="Left"/>
-                                            <TextBlock Grid.Column="1" Text="100%" Style="{StaticResource StudioSmallText}" HorizontalAlignment="Center"/>
-                                            <TextBlock Grid.Column="2" Text="150%" Style="{StaticResource StudioSmallText}" HorizontalAlignment="Right" Margin="0,0,20,0"/>
-                                        </Grid>
-                                        <TextBlock Text="{DynamicResource Loc_TriggerStudioPresetModesTitle}"
-                                                   Style="{StaticResource StudioFieldLabel}" Margin="0,8,0,4"/>
-                                        <WrapPanel x:Name="PresetModesPanel" Margin="0,0,0,2"/>
-                                    </StackPanel>
-                                    </ScrollViewer>
-                                </DockPanel>
+                                    </Border>
+                                </Grid>
                             </Border>
                         </Popup>
                         </Grid>
                     </Border>
                 </Grid>
 
-                <TextBlock Grid.Row="2" Text="{DynamicResource Loc_TriggerStudioFlowHint}"
-                           Style="{StaticResource StudioSmallText}" Margin="2,12,2,0"/>
-            </Grid>
+                <DockPanel Grid.Row="2" Margin="2,10,2,0">
+                <Button DockPanel.Dock="Right" Content="{DynamicResource Loc_TriggerStudioGuide}"
+                        Style="{StaticResource StudioAction}" Padding="14,4" MinHeight="26" Margin="0"
+                        Click="OnGuideClick"/>
+                <TextBlock Text="{DynamicResource Loc_TriggerStudioFooter}" Style="{StaticResource StudioSmallText}"
+                           VerticalAlignment="Center" Margin="0,0,12,0"/>
+            </DockPanel>
+        </Grid>
         </Grid>
     </Border>
 </Window>

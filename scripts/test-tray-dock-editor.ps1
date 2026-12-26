@@ -156,19 +156,22 @@ try {
         # 4. Leaving replace mode restores painting hints and clears selection.
         (Get-Field "BtnReplaceColor").IsChecked = $false
         Call "OnReplaceModeChanged" @($null, $null)
-        Assert ((Get-Field "TxtPaintHint").Text -eq "Left click paints, right click erases; drag to paint several LEDs") `
+        Assert ((Get-Field "TxtPaintHint").Text -eq [ApexSenseBridgeTray.Common.LocalizationManager]::Get("Loc_DockPresetPaintHint")) `
             "the painting hint was not restored after leaving replace mode"
         Assert ((Get-Field "ReplacePanel").Visibility -eq [Windows.Visibility]::Collapsed) `
             "the replace panel stayed visible after leaving replace mode"
         $count++
 
-        # 5. RGB numeric fields replace the old HEX field: setting 255,31,31
+        # 5. RGB numeric fields and HEX edit the same brush: setting 255,31,31
         # paints visible sRGB #FF1F1F, stored as linear bytes (255,3,3), and
         # previews as soft red rather than the raw pink of linear 31.
-        Assert ($windowType.GetField("TxtHex", $flags) -eq $null) "the old HEX field must be gone"
+        (Get-Field "TxtHex").Text = "#00A2FF"
+        Assert ((Get-Field "TxtG").Text -eq "162" -and (Get-Field "SliderB").Value -eq 255) "HEX to RGB sync failed"
+        (Get-Field "TxtHex").Text = "#XX"
+        Call "OnHexLostFocus" @($null,$null)
+        Assert ((Get-Field "TxtHex").Text -eq "#00A2FF") "invalid HEX input corrupted the brush"
         $palette = $windowType.GetField("PaletteColors", [Reflection.BindingFlags]"Static,NonPublic").GetValue($null)
-        Assert ($palette[$palette.Length - 1] -eq "#FF0000") `
-            "the palette red must be pure #FF0000, got $($palette[$palette.Length - 1])"
+        Assert ($palette -contains "#FF0000") "pure red missing from the palette"
         for ($i = 0; $i -lt $frame.Rgb.Length; $i++) { $frame.Rgb[$i] = 0 }
         Call "DrawFrame" @($frame)
         (Get-Field "TxtR").Text = "255"
@@ -177,6 +180,7 @@ try {
         Call "OnRgbLostFocus" @($null, $null)
         Assert ((Get-Field "brushR") -eq 255 -and (Get-Field "brushG") -eq 31 -and (Get-Field "brushB") -eq 31) `
             "RGB fields did not update the brush"
+        Assert ((Get-Field "TxtHex").Text -eq "#FF1F1F") "RGB to HEX sync failed"
         Call "ApplyPaint" @(0, $frame, $false)
         Assert ($frame.Rgb[0] -eq 255 -and $frame.Rgb[1] -eq 3 -and $frame.Rgb[2] -eq 3) `
             "visible sRGB 255,31,31 was not stored as linear 255,3,3 (got $($frame.Rgb[0]),$($frame.Rgb[1]),$($frame.Rgb[2]))"
@@ -278,8 +282,8 @@ try {
         Call "SelectFrame" @(1)
         $frame = Get-Field "CurrentFrame"
         Assert ((Get-Field "BtnOnionSkin").IsEnabled) "the onion toggle stayed disabled with two frames"
-        Assert ((Get-Field "BtnOnionSkin").Content -eq "Onion Skin") `
-            "the onion toggle label is '$((Get-Field 'BtnOnionSkin').Content)', expected Onion Skin"
+        Assert ([Windows.Automation.AutomationProperties]::GetName((Get-Field "BtnOnionSkin")) -eq "Onion Skin") `
+            "missing accessible name on the onion toggle"
         Assert ($windowType.GetField("BtnFireEffect", $flags) -eq $null) "the campfire button must be removed"
         (Get-Field "BtnOnionSkin").IsChecked = $true
         Call "OnOnionSkinChanged" @($null, $null)
@@ -293,6 +297,38 @@ try {
         $dark = $leds[0].Fill.Color
         Assert ($dark.R -eq 0x1B -and $dark.G -eq 0x23 -and $dark.B -eq 0x32) `
             "turning onion skin off did not restore the dark cell"
+        $count++
+
+        # Mirror and gradient use physical LED positions. Off pixels stay off.
+        $frame.SetPixel(0, 255, 0, 0)
+        $frame.SetPixel(13, 0, 0, 255)
+        $preset.Brightness = 20
+        Call "PickColor" @(13)
+        Assert ((Get-Field "TxtHex").Text -eq "#0000FF") "picker sampled dimmed preview"
+        Call "OnSwapColorsClick" @($null, $null)
+        Call "PickColor" @(0)
+        Call "ApplyGradient" @($false)
+        Assert ($frame.Rgb[0] -eq 255 -and $frame.Rgb[41] -eq 255 -and !$frame.IsPixelOn(1)) "gradient changed unlit LEDs"
+        Call "OnFlipClick" @($null,$null)
+        Assert ($frame.Rgb[2] -eq 255 -and $frame.Rgb[39] -eq 255) "horizontal flip failed"
+        Call "OnUndo" @()
+        $frame = Get-Field "CurrentFrame"
+        Assert ($frame.Rgb[0] -eq 255 -and $frame.Rgb[41] -eq 255) "undo of flip failed"
+        Call "OnBlankFrameClick" @($null,$null)
+        $blank = Get-Field "CurrentFrame"
+        Assert ($preset.Frames.Count -eq 3 -and !$blank.IsPixelOn(0)) "blank frame was not inserted"
+        Call "ApplyGradient" @($true)
+        Assert ($blank.Rgb[0] -eq 255 -and $blank.Rgb[485] -eq 255 -and $blank.IsPixelOn(80)) "vertical gradient failed"
+        Call "OnShiftFrameClick" @((Get-Field "BtnEarlier"), $null)
+        Assert ((Get-Field "selectedFrame") -eq 1 -and $preset.Frames[1] -eq $blank) "moving frame left failed"
+        Call "OnAddFrameClick" @($null,$null)
+        Assert ($preset.Frames.Count -eq 4 -and $preset.Frames[2] -ne $blank -and $preset.Frames[2].IsPixelOn(80)) "duplicating frame failed"
+        Call "OnPlayFramesClick" @($null,$null)
+        Call "OnPlayTick" @($null,$null)
+        Call "OnPlayTick" @($null,$null)
+        Assert ((Get-Field "LstFrames").SelectedIndex -eq 3) "timeline did not follow playback"
+        Call "StopPlayback" @()
+        Assert ((Get-Field "LstFrames").SelectedIndex -eq 2) "playback lost the edited frame"
         $count++
 
         # 9. Fifth standard preset ("Off"): the power-symbol artwork, the new
@@ -326,9 +362,11 @@ try {
         $slotMapBefore = @($set.SlotMap | ForEach-Object { $_ })
         # Assign standard preset 1 to the Off profile via the new radio button.
         Call "SelectPreset" @(0)
+        (Get-Field "RbSlot1").IsChecked = $true
+        Call "OnSlotRadioChecked" @((Get-Field "RbSlot1"), $null)
         (Get-Field "RbSlotOff").IsChecked = $true
         Call "OnSlotRadioChecked" @((Get-Field "RbSlotOff"), $null)
-        Assert ($set.SlotMap[4] -eq 0) "the Off radio did not assign the preset to slot 5"
+        Assert ($set.SlotMap[0] -eq 0 -and $set.SlotMap[4] -eq 0) "the Off radio did not assign the preset to slot 5"
         Call "UpdateSlotRadios" @()
         Assert ((Get-Field "RbSlotOff").IsChecked -eq $true) `
             "the Off radio did not stay selected for the preset on slot 5"

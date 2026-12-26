@@ -63,7 +63,7 @@ namespace ApexSenseBridgeTray.Services
 
         public string MatchKey
         {
-            get { return Side + "|" + Mode.ToString(CultureInfo.InvariantCulture) + "|" + Mask + "|" + Packed; }
+            get { return Side + "|" + BytesDisplay; }
         }
 
         public bool IsFeedback { get { return Mode == 0x21; } }
@@ -270,7 +270,9 @@ namespace ApexSenseBridgeTray.Services
 
     internal sealed class TriggerEffectItem
     {
+        public bool PressOnly;
         public int PositionPercent = 80;
+        public int EndPercent = 100;
         public int Shape = 0;
         public int StrengthPercent = 100;
 
@@ -278,7 +280,9 @@ namespace ApexSenseBridgeTray.Services
         {
             return new TriggerEffectItem
             {
+                PressOnly = PressOnly,
                 PositionPercent = PositionPercent,
+                EndPercent = EndPercent,
                 Shape = Shape,
                 StrengthPercent = StrengthPercent
             };
@@ -290,9 +294,11 @@ namespace ApexSenseBridgeTray.Services
     // name:level:startRaw (0..255) in weapon_presets=.
     internal sealed class TriggerWeaponPresetEffect
     {
+        public bool PressOnly;
         public string Preset = "machinegun";
         public int Level = 2;
         public int StartRaw = 80;
+        public int EndRaw = 255;
         // Strength relative to the native fullDrive (100 = level 4 / native max).
         public int StrengthPercent = 100;
         // Train period scale: 150 = Short/slower, 125 = Medium, 100 = Long/High.
@@ -302,31 +308,138 @@ namespace ApexSenseBridgeTray.Services
         {
             return new TriggerWeaponPresetEffect
             {
+                PressOnly = PressOnly,
                 Preset = Preset,
                 Level = Level,
                 StartRaw = StartRaw,
+                EndRaw = EndRaw,
                 StrengthPercent = StrengthPercent,
                 PeriodPercent = PeriodPercent
             };
         }
     }
 
-    // One vibration section on the trigger travel (0..100%). A profile can
-    // contain up to 16 sections, each with its own strength and frequency.
+    internal sealed class VibrationRhythm
+    {
+        public int StepMs = 96;
+        public bool Loop = true;
+        public bool Smooth;
+        public int[] Levels;
+        public int[] Frequencies;
+
+        public VibrationRhythm Clone()
+        {
+            return new VibrationRhythm { StepMs = StepMs, Smooth = Smooth, Loop = Loop,
+                Levels = Levels.ToArray(), Frequencies = Frequencies.ToArray() };
+        }
+
+        public bool IsValid()
+        {
+            return StepMs >= 24 && StepMs <= 480 && StepMs % 8 == 0 &&
+                Levels != null && Levels.Length >= 2 && Levels.Length <= 16 &&
+                Frequencies != null && Frequencies.Length == Levels.Length &&
+                Levels.All(l => l >= 0 && l <= 100) && Frequencies.All(f => f >= 1 && f <= 180);
+        }
+
+        public static VibrationRhythm Flat(int hz)
+        {
+            return new VibrationRhythm { StepMs = 64, Levels = Enumerable.Repeat(100, 8).ToArray(),
+                Frequencies = Enumerable.Repeat(Math.Max(1, Math.Min(hz, 180)), 8).ToArray() };
+        }
+
+        public void Resize(int count)
+        {
+            int old = Levels.Length;
+            Array.Resize(ref Levels, count);
+            Array.Resize(ref Frequencies, count);
+            for (int i = old; i < count; ++i)
+            {
+                Levels[i] = Levels[i % old];
+                Frequencies[i] = Frequencies[i % old];
+            }
+        }
+
+        public string Encode()
+        {
+            return StepMs + ":" + (Loop ? 1 : 0) + ":" + (Smooth ? 1 : 0) + ";" +
+                string.Join(";", Levels.Select((level, i) => level + ":" + Frequencies[i]));
+        }
+
+        public static VibrationRhythm Parse(string value)
+        {
+            var parts = value.Split(';');
+            if (parts.Length < 3 || parts.Length > 17) return null;
+            var header = parts[0].Split(':');
+            int ms;
+            if (header.Length != 3 || !int.TryParse(header[0], out ms) ||
+                (header[1] != "0" && header[1] != "1") || (header[2] != "0" && header[2] != "1")) return null;
+            var rhythm = new VibrationRhythm { StepMs = ms, Loop = header[1] == "1", Smooth = header[2] == "1",
+                Levels = new int[parts.Length - 1], Frequencies = new int[parts.Length - 1] };
+            for (int i = 0; i < rhythm.Levels.Length; ++i)
+            {
+                var pair = parts[i + 1].Split(':');
+                if (pair.Length != 2 || !int.TryParse(pair[0], out rhythm.Levels[i]) ||
+                    !int.TryParse(pair[1], out rhythm.Frequencies[i])) return null;
+            }
+            return rhythm.IsValid() ? rhythm : null;
+        }
+    }
+
+    // Bare numbers are the original medium/gain units. A trailing % denotes
+    // an absolute fraction of the bridge's 96-unit continuous drive limit.
+    internal static class VibrationPower
+    {
+        public static string Encode(int value, bool normalized) =>
+            value.ToString(CultureInfo.InvariantCulture) + (normalized ? "%" : "");
+
+        public static bool TryParse(string text, out int value, out bool normalized)
+        {
+            text = text.Trim();
+            normalized = text.EndsWith("%", StringComparison.Ordinal);
+            if (normalized) text = text.Substring(0, text.Length - 1);
+            if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value)) return false;
+            value = Math.Max(0, Math.Min(normalized ? 100 : 400, value));
+            return true;
+        }
+
+        // Display only. Never round-trip this approximation into an old profile.
+        public static int Display(int value, bool normalized, int boost, byte mode = 0x21, int hz = 85)
+        {
+            if (normalized) return value;
+            double medium = value * boost / 100.0;
+            double drive = medium * 0.2;
+            if (mode == 0x22 || mode == 0x26)
+            {
+                double level = Math.Max(1, Math.Min(8, Math.Round(medium / 37.5, MidpointRounding.AwayFromZero)));
+                drive = mode == 0x22 ? level * 6 :
+                    hz <= 30 ? 32 + 19 * (level - 1) : level * 10;
+            }
+            return Math.Min(100, (int)Math.Round(drive * 100 / 96, MidpointRounding.AwayFromZero));
+        }
+    }
+
     internal sealed class TriggerVibrationSegment
     {
+        public bool PressOnly;
+        public string Curve;
+        public VibrationRhythm Rhythm;
         public int StartPercent = 30;
         public int EndPercent = 60;
         public int MediumPercent = 100;
+        public bool NormalizedPower;
         public int Frequency = 85;
 
         public TriggerVibrationSegment Clone()
         {
             return new TriggerVibrationSegment
             {
+                PressOnly = PressOnly,
+                Curve = Curve,
+                Rhythm = Rhythm?.Clone(),
                 StartPercent = StartPercent,
                 EndPercent = EndPercent,
                 MediumPercent = MediumPercent,
+                NormalizedPower = NormalizedPower,
                 Frequency = Frequency
             };
         }
@@ -400,16 +513,25 @@ namespace ApexSenseBridgeTray.Services
         public string EffectId = "";
         public string SourceSide = "rt";
         public bool MatchAnyFeedback = false;
+        public bool Global;
+        public static bool ValidEffectId(string id, byte mode)
+        {
+            var bytes = (id ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            return bytes.Length == 11 && string.Equals(bytes[0], mode.ToString("X2"), StringComparison.OrdinalIgnoreCase)
+                && bytes.All(b => b.Length == 2 && b.All(Uri.IsHexDigit));
+        }
         public byte Mode = 0x21;
         public int Mask;
         public uint Packed;
         public int StartPercent = 65;
         public int ClickPercent = 80;
         public int MediumPercent = 100;
+        public bool NormalizedPower;
         // Per-profile vibration master gain (100..1000%, default 100%).
         // Written as vibration_boost and applied by the engine on top of the
         // medium band and click drives, without moving trigger positions.
         public int VibrationBoostPercent = 100;
+        public VibrationRhythm Rhythm;
         // Optional multi-section vibration for Feedback profiles. The legacy
         // Start/Click/Medium/Frequency above mirror the first section.
         public List<TriggerVibrationSegment> VibrationSegments = new List<TriggerVibrationSegment>();
@@ -424,6 +546,7 @@ namespace ApexSenseBridgeTray.Services
         public TriggerKickdownProfile Clone()
         {
             var copy = (TriggerKickdownProfile)MemberwiseClone();
+            copy.Rhythm = Rhythm?.Clone();
             copy.Effects = new List<TriggerEffectItem>();
             if (Effects != null)
             {
@@ -453,7 +576,9 @@ namespace ApexSenseBridgeTray.Services
                 .Select(effect =>
                     effect.PositionPercent.ToString(CultureInfo.InvariantCulture) + ":" +
                     TriggerEffectPreset.IniNameFor(effect.Shape) + ":" +
-                    effect.StrengthPercent.ToString(CultureInfo.InvariantCulture)));
+                    effect.StrengthPercent.ToString(CultureInfo.InvariantCulture) +
+                    (effect.EndPercent < 100 ? ":" + effect.EndPercent.ToString(CultureInfo.InvariantCulture) : "") +
+                    (effect.PressOnly ? ":down" : "")));
         }
 
         public string ToIniSection()
@@ -466,6 +591,7 @@ namespace ApexSenseBridgeTray.Services
             builder.AppendLine("game=" + OneLine(Game));
             builder.AppendLine("name=" + OneLine(Name));
             builder.AppendLine("effect_id=" + OneLine(EffectId));
+            if (Global) builder.AppendLine("global=1");
             builder.AppendLine("side=" + (SourceSide == "lt" ? "lt" : "rt"));
             builder.AppendLine("mode=0x" + Mode.ToString("X2", CultureInfo.InvariantCulture));
             builder.AppendLine("match=" + (MatchAnyFeedback ? "any" : "exact"));
@@ -473,10 +599,13 @@ namespace ApexSenseBridgeTray.Services
             builder.AppendLine("packed=" + Packed.ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("start=" + StartPercent.ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("click=" + ClickPercent.ToString(CultureInfo.InvariantCulture));
-            builder.AppendLine("medium=" + MediumPercent.ToString(CultureInfo.InvariantCulture));
+            builder.AppendLine("medium=" + VibrationPower.Encode(MediumPercent, NormalizedPower));
             builder.AppendLine("vibration_boost=" + VibrationBoostPercent.ToString(CultureInfo.InvariantCulture));
+            if (Mode == 0x21 && Rhythm != null)
+                builder.AppendLine("vibration_rhythm=" + Rhythm.Encode());
             if (VibrationSegments != null &&
-                (VibrationSegments.Count > 1 || (VibrationSegments.Count == 0 && VibrationSegmentsSpecified)))
+                (VibrationSegments.Count > 1 || VibrationSegments.Any(s => s.Rhythm != null || s.PressOnly || !string.IsNullOrEmpty(s.Curve)) ||
+                    (VibrationSegments.Count == 0 && VibrationSegmentsSpecified)))
             {
                 builder.AppendLine("vibration_segments=" + string.Join(";",
                     VibrationSegments
@@ -485,8 +614,11 @@ namespace ApexSenseBridgeTray.Services
                         .Select(segment =>
                         segment.StartPercent.ToString(CultureInfo.InvariantCulture) + ":" +
                         segment.EndPercent.ToString(CultureInfo.InvariantCulture) + ":" +
-                        segment.MediumPercent.ToString(CultureInfo.InvariantCulture) + ":" +
-                            segment.Frequency.ToString(CultureInfo.InvariantCulture))));
+                        VibrationPower.Encode(segment.MediumPercent, segment.NormalizedPower) + ":" +
+                        segment.Frequency.ToString(CultureInfo.InvariantCulture) +
+                        (string.IsNullOrEmpty(segment.Curve) ? "" : ":" + segment.Curve) +
+                        (segment.PressOnly ? ":down" : "") +
+                        (segment.Rhythm == null ? "" : "@" + segment.Rhythm.Encode().Replace(';', '|')))));
             }
             if (WeaponPresets != null && WeaponPresets.Count > 0)
             {
@@ -498,7 +630,9 @@ namespace ApexSenseBridgeTray.Services
                             "4:" +
                             Math.Max(0, Math.Min(255, preset.StartRaw)).ToString(CultureInfo.InvariantCulture) + ":" +
                             Math.Max(25, Math.Min(200, preset.StrengthPercent)).ToString(CultureInfo.InvariantCulture) + ":" +
-                            Math.Max(25, Math.Min(200, preset.PeriodPercent)).ToString(CultureInfo.InvariantCulture))));
+                            Math.Max(25, Math.Min(200, preset.PeriodPercent)).ToString(CultureInfo.InvariantCulture) +
+                            (preset.EndRaw < 255 ? ":" + preset.EndRaw.ToString(CultureInfo.InvariantCulture) : "") +
+                            (preset.PressOnly ? ":down" : ""))));
             }
             builder.AppendLine("burst=" + (first != null ? first.StrengthPercent : 0).ToString(CultureInfo.InvariantCulture));
             builder.AppendLine("shape=" + TriggerEffectPreset.IniNameFor(first != null ? first.Shape : 0));
@@ -512,11 +646,25 @@ namespace ApexSenseBridgeTray.Services
             get { return string.IsNullOrWhiteSpace(Name) ? Game : Name; }
         }
 
+        public string TriggerLabel
+        {
+            get { return MatchAnyFeedback ? "L + R" : (SourceSide == "lt" ? "LT" : "RT"); }
+        }
+
+        public string TriggerSummary
+        {
+            get
+            {
+                return (Global ? LocalizationManager.Get("Loc_PaletteGlobal") + " · " : "") +
+                    TriggerEffectStudioService.DescribeProfile(this);
+            }
+        }
+
         public string DisplayDetail
         {
             get
             {
-                var summary = TriggerEffectStudioService.DescribeProfile(this);
+                var summary = TriggerSummary;
                 return string.IsNullOrWhiteSpace(EffectId)
                     ? summary : EffectId + " · " + summary;
             }
@@ -532,12 +680,19 @@ namespace ApexSenseBridgeTray.Services
     {
         private readonly List<TriggerKickdownProfile> profiles;
 
+        private static string[] SplitEntry(string value, out bool pressOnly)
+        {
+            const string suffix = ":down";
+            pressOnly = value.EndsWith(suffix, StringComparison.Ordinal);
+            return (pressOnly ? value.Substring(0, value.Length - suffix.Length) : value).Split(':');
+        }
+
         private TriggerStudioProfiles(List<TriggerKickdownProfile> profiles)
         {
             this.profiles = profiles;
         }
 
-        public static TriggerStudioProfiles Load(string path)
+        public static TriggerStudioProfiles Load(string path, bool migrate = true)
         {
             var loaded = new List<TriggerKickdownProfile>();
             try
@@ -571,7 +726,8 @@ namespace ApexSenseBridgeTray.Services
                                     {
                                         StartPercent = Math.Max(0, Math.Min(99, current.StartPercent)),
                                         EndPercent = Math.Max(1, Math.Min(100, current.ClickPercent)),
-                                        MediumPercent = Math.Max(0, Math.Min(400, current.MediumPercent)),
+                                        MediumPercent = current.MediumPercent,
+                                        NormalizedPower = current.NormalizedPower,
                                         Frequency = Math.Max(1, Math.Min(255, current.Frequency))
                                     }
                                 };
@@ -589,8 +745,11 @@ namespace ApexSenseBridgeTray.Services
                             current.StartPercent = firstSegment.StartPercent;
                             current.ClickPercent = firstSegment.EndPercent;
                             current.MediumPercent = firstSegment.MediumPercent;
+                            current.NormalizedPower = firstSegment.NormalizedPower;
                             current.Frequency = firstSegment.Frequency;
                         }
+                        if (current.Global && !TriggerKickdownProfile.ValidEffectId(current.EffectId, current.Mode))
+                            current.Global = false;
                         finished.Add(current);
                     }
                     else
@@ -635,6 +794,9 @@ namespace ApexSenseBridgeTray.Services
                         case "name":
                             current.Name = value;
                             break;
+                        case "global":
+                            current.Global = value == "1";
+                            break;
                         case "effect_id":
                             current.EffectId = value;
                             break;
@@ -673,11 +835,18 @@ namespace ApexSenseBridgeTray.Services
                             current.ClickPercent = ParseInt(value, 1, 100, 80);
                             break;
                         case "medium":
-                            current.MediumPercent = ParseInt(value, 0, 400, 100);
+                            if (!VibrationPower.TryParse(value, out current.MediumPercent, out current.NormalizedPower))
+                            {
+                                current.MediumPercent = 100;
+                                current.NormalizedPower = false;
+                            }
                             break;
                         case "vibration_boost":
                         case "vibration_gain":
                             current.VibrationBoostPercent = ParseInt(value, 100, 1000, 100);
+                            break;
+                        case "vibration_rhythm":
+                            current.Rhythm = VibrationRhythm.Parse(value);
                             break;
                         case "vibration_segments":
                         case "vibration_bands":
@@ -686,15 +855,21 @@ namespace ApexSenseBridgeTray.Services
                             {
                                 var piece = rawSegment.Trim();
                                 if (piece.Length == 0) continue;
-                                var parts = piece.Split(':');
+                                int marker = piece.IndexOf('@');
+                                VibrationRhythm rhythm = null;
+                                if (marker >= 0)
+                                {
+                                    rhythm = VibrationRhythm.Parse(piece.Substring(marker + 1).Replace('|', ';'));
+                                    piece = piece.Substring(0, marker);
+                                }
+                                var parts = SplitEntry(piece, out var pressOnly);
                                 if (parts.Length < 4) continue;
                                 int segmentStart, segmentEnd, segmentMedium, segmentFrequency;
                                 if (!int.TryParse(parts[0].Trim(), NumberStyles.Integer,
                                         CultureInfo.InvariantCulture, out segmentStart) ||
                                     !int.TryParse(parts[1].Trim(), NumberStyles.Integer,
                                         CultureInfo.InvariantCulture, out segmentEnd) ||
-                                    !int.TryParse(parts[2].Trim(), NumberStyles.Integer,
-                                        CultureInfo.InvariantCulture, out segmentMedium) ||
+                                    !VibrationPower.TryParse(parts[2], out segmentMedium, out var normalized) ||
                                     !int.TryParse(parts[3].Trim(), NumberStyles.Integer,
                                         CultureInfo.InvariantCulture, out segmentFrequency))
                                     continue;
@@ -703,9 +878,14 @@ namespace ApexSenseBridgeTray.Services
                                 if (segmentStart >= segmentEnd) continue;
                                 segments.Add(new TriggerVibrationSegment
                                 {
+                                    PressOnly = pressOnly,
+                                    Rhythm = rhythm,
+                                    Curve = parts.Length >= 5 && (parts[4] == "resistance" ||
+                                        parts[4] == "bow" || parts[4] == "pulsation") ? parts[4] : null,
                                     StartPercent = segmentStart,
                                     EndPercent = segmentEnd,
-                                    MediumPercent = Math.Max(0, Math.Min(400, segmentMedium)),
+                                    MediumPercent = segmentMedium,
+                                    NormalizedPower = normalized,
                                     Frequency = Math.Max(1, Math.Min(255, segmentFrequency))
                                 });
                                 if (segments.Count >= 16) break;
@@ -720,7 +900,7 @@ namespace ApexSenseBridgeTray.Services
                             {
                                 var weaponPiece = rawWeaponPreset.Trim();
                                 if (weaponPiece.Length == 0) continue;
-                                var weaponParts = weaponPiece.Split(':');
+                                var weaponParts = SplitEntry(weaponPiece, out var pressOnly);
                                 if (weaponParts.Length < 3) continue;
                                 var weaponName = weaponParts[0].Trim().ToLowerInvariant();
                                 if (weaponName == "submachinegun") weaponName = "smg";
@@ -754,9 +934,12 @@ namespace ApexSenseBridgeTray.Services
                                     weaponPeriod = Math.Max(25, Math.Min(200, parsedPeriod));
                                 weaponPresets.Add(new TriggerWeaponPresetEffect
                                 {
+                                    PressOnly = pressOnly,
                                     Preset = weaponName,
                                     Level = 4,
                                     StartRaw = Math.Max(0, Math.Min(255, weaponStart)),
+                                    EndRaw = weaponParts.Length >= 6 ? ParseInt(weaponParts[5],
+                                        Math.Max(0, Math.Min(254, weaponStart)) + 1, 255, 255) : 255,
                                     StrengthPercent = weaponStrength,
                                     PeriodPercent = weaponPeriod
                                 });
@@ -776,7 +959,7 @@ namespace ApexSenseBridgeTray.Services
                                 {
                                     var item = rawItem.Trim();
                                     if (item.Length == 0) continue;
-                                    var pieces = item.Split(':');
+                                    var pieces = SplitEntry(item, out var pressOnly);
                                     if (pieces.Length < 2) continue;
                                     int position;
                                     if (!int.TryParse(pieces[0].Trim(), NumberStyles.Integer,
@@ -794,7 +977,10 @@ namespace ApexSenseBridgeTray.Services
                                     if (current.Effects.Count >= 8) break;
                                     current.Effects.Add(new TriggerEffectItem
                                     {
+                                        PressOnly = pressOnly,
                                         PositionPercent = ParseInt(position.ToString(CultureInfo.InvariantCulture), 1, 100, 80),
+                                        EndPercent = pieces.Length >= 4 ? ParseInt(pieces[3],
+                                            Math.Max(1, Math.Min(99, position)) + 1, 100, 100) : 100,
                                         Shape = Math.Max(0, Math.Min(11, shape)),
                                         StrengthPercent = ParseInt(strength.ToString(CultureInfo.InvariantCulture), 0, 200, 100)
                                     });
@@ -804,7 +990,7 @@ namespace ApexSenseBridgeTray.Services
                     }
                 }
                 finish();
-                if (sawLegacy)
+                if (migrate && sawLegacy)
                 {
                     try { new TriggerStudioProfiles(finished).Save(path); } catch { }
                 }
@@ -852,19 +1038,38 @@ namespace ApexSenseBridgeTray.Services
         }
 
         public TriggerKickdownProfile FindMatch(string game, string side, byte mode,
-                                               int mask, uint packed)
+                                               int mask, uint packed, string effectId = null)
         {
             var exact = profiles.FirstOrDefault(profile =>
-                !profile.MatchAnyFeedback &&
+                !profile.Global && !profile.MatchAnyFeedback &&
                 string.Equals(profile.Game, game, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(profile.SourceSide, side, StringComparison.OrdinalIgnoreCase) &&
                 profile.Mode == mode && profile.Mask == mask && profile.Packed == packed);
             if (exact != null) return exact.Clone();
             var any = profiles.FirstOrDefault(profile =>
-                profile.MatchAnyFeedback &&
+                !profile.Global && profile.MatchAnyFeedback &&
                 string.Equals(profile.Game, game, StringComparison.OrdinalIgnoreCase) &&
                 profile.Mode == mode);
-            return any != null ? any.Clone() : null;
+            if (any != null) return any.Clone();
+            // The editor only returns records owned by this game so editing a
+            // different game's recording can never overwrite the global source.
+            return profiles.FirstOrDefault(p => p.Global &&
+                string.Equals(p.Game, game, StringComparison.OrdinalIgnoreCase) &&
+                (p.MatchAnyFeedback || p.SourceSide == side) &&
+                string.Equals(p.EffectId, effectId, StringComparison.OrdinalIgnoreCase))?.Clone();
+        }
+
+        public TriggerKickdownProfile GlobalConflict(TriggerKickdownProfile profile)
+        {
+            if (!profile.Global) return null;
+            return profiles.FirstOrDefault(p => p.Global && p.Id != profile.Id &&
+                (p.MatchAnyFeedback || profile.MatchAnyFeedback || p.SourceSide == profile.SourceSide) &&
+                string.Equals(p.EffectId, profile.EffectId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public TriggerStudioProfiles Copy()
+        {
+            return new TriggerStudioProfiles(profiles.Select(p => p.Clone()).ToList());
         }
 
         public void Upsert(TriggerKickdownProfile profile)
@@ -874,7 +1079,7 @@ namespace ApexSenseBridgeTray.Services
             if (string.IsNullOrWhiteSpace(profile.Id))
             {
                 var existing = profiles.FirstOrDefault(item =>
-                    !item.MatchAnyFeedback && !profile.MatchAnyFeedback &&
+                    !item.Global && !item.MatchAnyFeedback && !profile.MatchAnyFeedback &&
                     string.Equals(item.Game, profile.Game, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals(item.SourceSide, profile.SourceSide, StringComparison.OrdinalIgnoreCase) &&
                     item.Mode == profile.Mode && item.Mask == profile.Mask &&
@@ -910,76 +1115,83 @@ namespace ApexSenseBridgeTray.Services
                 builder.Append(profile.ToIniSection());
                 builder.AppendLine();
             }
-            var temp = path + ".tmp";
-            File.WriteAllText(temp, builder.ToString(), new UTF8Encoding(false));
-            if (File.Exists(path))
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
             {
-                File.Copy(temp, path, true);
-                File.Delete(temp);
+                File.WriteAllText(temp, builder.ToString(), new UTF8Encoding(false));
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
             }
-            else
+            finally
             {
-                File.Move(temp, path);
+                if (File.Exists(temp)) File.Delete(temp);
             }
         }
 
-        // Export the vibration config for one game (or all games when game is
-        // empty). The file uses the same [profile] format as trigger_profiles.ini.
-        public int Export(string path, string game)
+        public static string ProcessName(string input)
         {
-            var selected = string.IsNullOrWhiteSpace(game)
-                ? profiles.ToList()
-                : profiles.Where(item =>
-                    string.Equals(item.Game, game, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (selected.Count == 0) return 0;
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            var builder = new StringBuilder();
-            foreach (var profile in selected
-                .OrderBy(item => item.Game, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
+            var value = (input ?? string.Empty).Trim().Trim('"').Trim();
+            if (value.Length == 0 || value.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ||
+                string.IsNullOrWhiteSpace(Path.GetFileName(value)))
+                return null;
+            var name = TriggerGameDetector.NormalizeProcessName(value);
+            if (name.Length > 255 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                string.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(name).Trim('.', ' ')))
+                return null;
+            return name;
+        }
+
+        // A renamed export changes only the copies written to disk.
+        public int Export(string path, string game, string process)
+        {
+            var selected = game == null ? profiles.ToList() : ForGame(game);
+            if (game != null)
             {
-                builder.Append(profile.ToIniSection());
-                builder.AppendLine();
+                var name = ProcessName(process);
+                if (name == null) return 0;
+                foreach (var item in selected) item.Game = name;
             }
-            File.WriteAllText(path, builder.ToString(), new UTF8Encoding(false));
+            if (selected.Count == 0) return 0;
+            new TriggerStudioProfiles(selected.ToList()).Save(path);
             return selected.Count;
         }
 
-        // Import profiles from a config file. When targetGame is set, every
-        // imported profile is applied to that game; otherwise each profile keeps
-        // the game named in the file. Affected games are replaced as a whole.
-        public int Import(string path, string targetGame, out string error,
-                          out IList<string> affectedGames)
+        // Build a new library so cancellation or a failed save leaves the open one intact.
+        public TriggerStudioProfiles WithImport(TriggerStudioProfiles file, string source,
+                                               string target, out IList<string> affectedGames)
         {
-            error = null;
             affectedGames = new List<string>();
-            var loaded = Load(path);
+            if ((source == null) != (target == null)) return null;
+            var selected = source == null ? file.All : file.ForGame(source);
             var incoming = new List<TriggerKickdownProfile>();
-            foreach (var profile in loaded.All)
+            foreach (var profile in selected)
             {
                 var clone = profile.Clone();
-                if (!string.IsNullOrWhiteSpace(targetGame)) clone.Game = targetGame;
-                clone.Game = (clone.Game ?? string.Empty).Trim();
-                if (clone.Game.Length == 0) continue;
+                clone.Game = ProcessName(target ?? profile.Game);
+                if (clone.Game == null) return null;
                 if (string.IsNullOrWhiteSpace(clone.Name)) clone.Name = clone.Game;
                 clone.Id = Guid.NewGuid().ToString("N");
                 incoming.Add(clone);
             }
-            if (incoming.Count == 0)
-            {
-                error = "no_profiles";
-                return 0;
-            }
+            if (incoming.Count == 0) return null;
             var games = incoming
                 .Select(item => item.Game)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            profiles.RemoveAll(item => games.Any(game =>
-                string.Equals(item.Game, game, StringComparison.OrdinalIgnoreCase)));
-            foreach (var profile in incoming) profiles.Add(profile);
+            var merged = profiles.Where(item => !games.Contains(item.Game,
+                StringComparer.OrdinalIgnoreCase)).ToList();
+            var result = new TriggerStudioProfiles(merged);
+            foreach (var item in incoming)
+            {
+                if (result.GlobalConflict(item) != null)
+                {
+                    item.Global = false;
+                    item.MatchAnyFeedback = false;
+                }
+                merged.Add(item);
+            }
             affectedGames = games;
-            return incoming.Count;
+            return result;
         }
 
         public static void WriteSinglePreview(string path, TriggerKickdownProfile profile)

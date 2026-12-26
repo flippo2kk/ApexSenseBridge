@@ -57,6 +57,7 @@ namespace ApexSenseBridgeTray.Services
         public double SourceOffsetX { get; set; }
         public double SourceOffsetY { get; set; }
         public double SourceZoom { get; set; }
+        public DockImageFilter SourceFilter { get; set; }
 
         public DockPreset()
         {
@@ -80,7 +81,8 @@ namespace ApexSenseBridgeTray.Services
                 SourcePath = SourcePath,
                 SourceOffsetX = SourceOffsetX,
                 SourceOffsetY = SourceOffsetY,
-                SourceZoom = SourceZoom
+                SourceZoom = SourceZoom,
+                SourceFilter = SourceFilter
             };
             foreach (var frame in Frames) copy.Frames.Add(frame.Clone());
             return copy;
@@ -132,12 +134,13 @@ namespace ApexSenseBridgeTray.Services
                     preset.SourceOffsetX = 0.0;
                     preset.SourceOffsetY = 0.0;
                     preset.SourceZoom = 1.0;
+                    preset.SourceFilter = default(DockImageFilter);
                 }
                 else
                 {
                     preset.SourceOffsetX = Math.Max(-1.0, Math.Min(1.0, preset.SourceOffsetX));
                     preset.SourceOffsetY = Math.Max(-1.0, Math.Min(1.0, preset.SourceOffsetY));
-                    preset.SourceZoom = Math.Max(0.5, Math.Min(3.0, preset.SourceZoom));
+                    preset.SourceZoom = DockAnimationImporter.ClampZoom(preset.SourceZoom);
                 }
             }
             for (int slot = 0; slot < SlotMap.Length; slot++)
@@ -154,6 +157,7 @@ namespace ApexSenseBridgeTray.Services
         private const byte LegacyFormatVersion = 1;
         private const byte FormatVersion = 2;
         private const byte MetadataVersion = 1;
+        private const uint FilterMagic = 0x31464C44; // DLF1, following all placement records
 
         internal static string FilePath
         {
@@ -305,7 +309,16 @@ namespace ApexSenseBridgeTray.Services
                         writer.Write(pathBytes);
                         writer.Write((short)Math.Round(Math.Max(-1.0, Math.Min(1.0, preset.SourceOffsetX)) * 1000.0));
                         writer.Write((short)Math.Round(Math.Max(-1.0, Math.Min(1.0, preset.SourceOffsetY)) * 1000.0));
-                        writer.Write((ushort)Math.Round(Math.Max(0.5, Math.Min(3.0, preset.SourceZoom)) * 100.0));
+                        writer.Write((ushort)Math.Round(DockAnimationImporter.ClampZoom(preset.SourceZoom) * 100.0));
+                    }
+                    // Keep the placement section byte-compatible with previous clients.
+                    writer.Write(FilterMagic);
+                    foreach (var index in sourceIndexes)
+                    {
+                        var filter = set.Presets[index].SourceFilter;
+                        writer.Write((byte)index);
+                        writer.Write((byte)filter.Mode);
+                        writer.Write(filter.ShadowPercent);
                     }
                 }
                 writer.Flush();
@@ -407,7 +420,19 @@ namespace ApexSenseBridgeTray.Services
                                 preset.SourcePath = sourcePath;
                                 preset.SourceOffsetX = Math.Max(-1.0, Math.Min(1.0, offsetX / 1000.0));
                                 preset.SourceOffsetY = Math.Max(-1.0, Math.Min(1.0, offsetY / 1000.0));
-                                preset.SourceZoom = Math.Max(0.5, Math.Min(3.0, zoom / 100.0));
+                                preset.SourceZoom = DockAnimationImporter.ClampZoom(zoom / 100.0);
+                            }
+                        }
+                        if (p + 4 + 3 * entryCount <= bytes.Length && BitConverter.ToUInt32(bytes, p) == FilterMagic)
+                        {
+                            p += 4;
+                            for (int entry = 0; entry < entryCount; entry++)
+                            {
+                                int index = bytes[p++];
+                                byte mode = bytes[p++];
+                                byte threshold = bytes[p++];
+                                if (index < result.Presets.Count && mode <= (byte)DockSampling.Monochrome)
+                                    result.Presets[index].SourceFilter = new DockImageFilter((DockSampling)mode, threshold);
                             }
                         }
                     }

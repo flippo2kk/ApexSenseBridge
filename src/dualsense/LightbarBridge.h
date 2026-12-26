@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dualsense/DualSenseFeedback.h"
+#include "dualsense/LightbarCycle.h"
 #include "flydigi/Apex5Device.h"
 
 #include <array>
@@ -27,14 +28,6 @@ struct LightbarBridgeStats {
     std::uint64_t writeFailures = 0;
     std::uint64_t lastWriteMilliseconds = 0;
     std::uint64_t maximumWriteMilliseconds = 0;
-};
-
-struct LightbarColor {
-    std::uint8_t red = 0;
-    std::uint8_t green = 0;
-    std::uint8_t blue = 0;
-
-    bool operator==(const LightbarColor&) const noexcept = default;
 };
 
 // A snapshot of the Tray-written live state file. defaultEnabled/default
@@ -99,11 +92,13 @@ private:
     void applyInitialColorTarget();
     bool initializeApex6(std::string& error);
     bool writeApex6Color(std::uint8_t r, std::uint8_t g, std::uint8_t b,
+                         const std::optional<LightbarPalette>& palette,
                          std::string& error);
     void restoreApex6();
     [[nodiscard]] static std::filesystem::path apex6BackupPath();
-    bool writeWorkingColor(std::uint8_t r, std::uint8_t g, std::uint8_t b,
-                           std::string& error);
+    bool writeApex5Color(std::uint8_t r, std::uint8_t g, std::uint8_t b,
+                         std::string& error);
+    bool needsWriteLocked() const noexcept;
     bool targetDrifted(std::uint8_t r, std::uint8_t g, std::uint8_t b);
     void refreshEffectiveColorsFromLive();
     bool applyLiveStateLocked(const LightbarLiveState& state,
@@ -144,6 +139,9 @@ private:
     bool apex6_ = false;
     bool apex6Dirty_ = false;
     bool apex6Vibration_ = false;
+    bool detectCycles_ = false;
+    LightbarCycle cycle_;
+    std::optional<LightbarPalette> writtenPalette_;
     std::vector<std::uint8_t> apex6Backup_;
     std::vector<std::uint8_t> apex6WrittenRam_;
     std::filesystem::path apex6BackupFile_;
