@@ -913,12 +913,75 @@ void testLightbarLivePolicy() {
     }
 }
 
+void testApex5GameGradient() {
+    using namespace asb::dualsense;
+    using namespace std::chrono_literals;
+    auto* transport = new FakeTransport();
+    asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+    std::string error;
+    assert(device.verifyIdentity(error));
+    const auto original = transport->rgbConfig();
+    LightbarBridge lightbar(device, 0, 15);
+    auto send = [&](LightbarColor color) {
+        DualSenseFeedback feedback{};
+        feedback.hasLightbar = true;
+        feedback.lightbarRed = color.red;
+        feedback.lightbarGreen = color.green;
+        feedback.lightbarBlue = color.blue;
+        lightbar.handle(feedback);
+    };
+    const LightbarColor red{255, 0, 0}, blue{0, 0, 255}, green{0, 255, 0};
+    send(red);
+    assert(waitForLightbarWrites(lightbar, 1));
+    send(blue);
+    std::this_thread::sleep_for(600ms);
+    assert(lightbar.stats().writes == 1);
+    send(red);
+    assert(waitForLightbarWrites(lightbar, 2));
+    const auto config = transport->rgbConfig();
+    assert(config[2] == 0 && config[3] == 0 && config[4] == 7);
+    assert(config[5] == 2 && config[6] == 15 && config[7] == 12 && config[8] == 3);
+    constexpr std::array<std::uint8_t, 10> expectedRed{
+        255, 128, 0, 0, 0, 0, 0, 128, 255, 128};
+    constexpr std::array<std::uint8_t, 10> expectedBlue{
+        0, 0, 0, 128, 255, 128, 0, 0, 0, 0};
+    for (std::size_t frame = 0; frame < 10; ++frame) {
+        for (std::size_t led = 0; led < 12; ++led) {
+            const auto offset = 20 + frame * 36 + led * 3;
+            assert(config[offset] == expectedRed[frame]);
+            assert(config[offset + 1] == 0);
+            assert(config[offset + 2] == expectedBlue[frame]);
+        }
+    }
+    for (int i = 0; i < 6; ++i) {
+        send(i % 2 ? red : blue);
+        std::this_thread::sleep_for(450ms);
+        assert(lightbar.stats().writes == 2);
+    }
+    // A competing write during an active gradient must be detected and
+    // repaired exactly once without interrupting the color-cycle detector.
+    transport->overwriteRgbConfigExternally(original);
+    for (int i = 0; i < 10 && lightbar.stats().writes == 2; ++i) {
+        send(i % 2 ? red : blue);
+        std::this_thread::sleep_for(400ms);
+    }
+    assert(lightbar.stats().writes == 3);
+    assert(lightbar.stats().driftRestores == 1);
+    assert(transport->rgbConfig() == config);
+    send(green);
+    assert(waitForLightbarWrites(lightbar, 4));
+    assert((lightbarColor(*transport, lightbar) == std::array<std::uint8_t, 3>{0, 255, 0}));
+    lightbar.restore();
+    assert(!lightbar.failed() && transport->rgbConfig() == original);
+}
+
 int main() {
     testRumbleGain();
     testThresholdAndTriggerIndependence();
     testLiveRumbleStrength();
     testLightbarColorPolicy();
     testLightbarLivePolicy();
+    testApex5GameGradient();
     using namespace asb::dualsense;
 
     auto* transport = new FakeTransport();
@@ -1078,8 +1141,8 @@ int main() {
         }
         const auto cpuMilliseconds = processCpuMilliseconds() - cpuStartedAt;
         const auto lightbarStats = lightbar.stats();
-        assert(lightbarStats.writes >= 3);
-        assert(lightbarStats.writes <= 5);
+        assert(lightbarStats.writes >= 2);
+        assert(lightbarStats.writes <= 3);
         assert(lightbarStats.writeFailures == 0);
         assert(cpuMilliseconds < 150.0);
 

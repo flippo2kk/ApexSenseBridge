@@ -92,6 +92,7 @@ internal static class TrayLearningTests
             TestControllerCalibrationDetection();
             TestMultipleControllerDetection();
             TestControllerSelection();
+            TestControllerBridgeHandover();
             TestGameExecutableSettings();
             TestCustomGamesSettings();
             TestCloudGameListCustomGamesOverlay();
@@ -1512,12 +1513,13 @@ internal static class TrayLearningTests
             DualBridgeEnabled = false
         };
         var ambiguousReader = reader(listing, ControllerDetectionService.Ambiguous);
-        Assert(EngineSessionManager.DeviceIndexArgumentForSession(indexSettings, ambiguousReader) == " 1",
-            "Single-bridge selection lost its positional controller index.");
+        Assert(EngineSessionManager.DevicePathArgumentForSession(indexSettings, ambiguousReader) ==
+            " --device-path \"" + keys[1] + "\"",
+            "Single-bridge selection lost its physical HID path.");
         indexSettings.DualBridgeEnabled = true;
-        Assert(EngineSessionManager.DeviceIndexArgumentForSession(indexSettings, ambiguousReader) == "",
+        Assert(EngineSessionManager.DevicePathArgumentForSession(indexSettings, ambiguousReader) == "",
             "Dual bridge mode appended a positional controller index.");
-        Assert(EngineSessionManager.DeviceIndexArgumentForSession(null, ambiguousReader) == "",
+        Assert(EngineSessionManager.DevicePathArgumentForSession(null, ambiguousReader) == "",
             "A session without settings appended a controller index.");
 
         var timeoutSettings = new TraySettings { DualBridgeEnabled = false };
@@ -1630,7 +1632,7 @@ internal static class TrayLearningTests
             File.ReadAllText(Path.Combine(directory, "ru.json"), Encoding.UTF8));
         Assert((string)russian["Loc_DualBridge"] == "Два моста",
             "The Russian dual-bridge title changed.");
-        Assert((string)russian["Loc_SectionExperimental"] == "БЕТА" &&
+        Assert((string)russian["Loc_SectionExperimental"] == "Два геймпада · Бета" &&
                (string)russian["Loc_BtnTriggerStudioOpen"] == "Редактор эффектов триггера" &&
                (string)russian["Loc_TriggerStudioTitle"] == "Редактор триггеров" &&
                (string)russian["Loc_NavTriggerStudioTitle"] == "Редактор эффектов триггера APEX 6 Pro",
@@ -1638,8 +1640,8 @@ internal static class TrayLearningTests
         Assert(((string)russian["Loc_DualBridgeHint"]).Contains("APEX 5") &&
                ((string)russian["Loc_DualBridgeHint"]).Contains("APEX 6 Pro") &&
                ((string)russian["Loc_DualBridgeHint"]).Contains("док-станции") &&
-               ((string)russian["Loc_DualBridgeHint"]).Contains("по умолчанию") &&
-               ((string)russian["Loc_DualBridgeHint"]).Contains("выключите переключателем"),
+               ((string)russian["Loc_DualBridgeTooltip"]).Contains("по умолчанию") &&
+               ((string)russian["Loc_DualBridgeHint"]).Contains("отдельный DualSense"),
              "The Russian dual-bridge hint dropped the controller example, default or dock limitation.");
         Assert((string)english["Loc_DockPresetOnion"] == "Onion Skin",
             "The English onion-skin toggle must be named Onion Skin.");
@@ -1667,7 +1669,7 @@ internal static class TrayLearningTests
             "The Tray does not expose the dual-bridge settings row and home tile.");
         var code = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
         Assert(code.Contains("if (TileDualBridge != null) items.Add(TileDualBridge);") &&
-               code.Contains("TileSettingLanguage, TileSettingDualBridge") &&
+               System.Text.RegularExpressions.Regex.IsMatch(code, @"TileSettingLanguage,\s*TileSettingDualBridge") &&
                code.Contains("OnToggleDualBridgeClick") &&
                code.Contains("OnSettingDualBridgeToggled"),
             "The dual-bridge tiles are not wired into navigation or handlers.");
@@ -2899,6 +2901,15 @@ internal static class TrayLearningTests
                ControllerSelection.DeviceIndexArgument(keys[1], reader("", "unavailable")) == "",
             "A missing, empty or single-controller selection produced a device index.");
 
+        Assert(ControllerSelection.DevicePathArgument(pathB, reader(both, ambiguous)) ==
+               ControllerSelection.DevicePathArgument(pathB, reader(swapped, ambiguous)) &&
+               ControllerSelection.DevicePathArgument(pathB, reader(swapped, ambiguous)) ==
+               " --device-path \"" + pathB + "\"",
+               "The explicit HID selection changed when reordered.");
+        Assert(ControllerSelection.DevicePathArgument(pathB, reader("", "unavailable")) ==
+               " --device-path \"" + pathB + "\"",
+               "An enumeration failure silently dropped the chosen target.");
+
         string listingNow = single, state = null, published = null;
         int reads = 0, changes = 0;
         long now = 0;
@@ -3077,9 +3088,20 @@ internal static class TrayLearningTests
             reads = identityReads;
             detector.Scan(null);
             Assert(identityReads == reads && lastPublished == "apex6", "An active session gained a competing HID identity reader.");
+            int editionChanges = 0;
+            detector.ControllersChanged += () => editionChanges++;
+            foreach (int type in new[] { 152, 153 })
+            {
+                active.Controller = "Apex 6 Pro (k6, DeviceType " + type + ", features 0x9F)";
+                detector.Scan(null);
+                Assert(detector.CurrentDeviceType == type && detector.SelectedController.DeviceType == type &&
+                       identityReads == reads, "The active edition did not follow the bridge identity.");
+            }
+            Assert(editionChanges == 2, "A same-model edition change was not published.");
             active.Phase = SessionPhase.Failed;
             detector.Scan(null);
-            Assert(lastPublished == "unavailable" && identityReads == reads, "A failed session unlocked a stale model.");
+            Assert(lastPublished == "unavailable" && identityReads == reads && detector.CurrentDeviceType == 0,
+                "A failed session retained a stale model or edition.");
             active = null; owner = true;
             detector.Scan(null);
             Assert(lastPublished == "unavailable" && identityReads == reads, "An uninspectable owned engine triggered hardware identification.");
@@ -3100,6 +3122,38 @@ internal static class TrayLearningTests
             Assert(identityReads == reads && lastPublished == "disconnected", "A disposed detector published stale identity.");
         }
         finally { detector.Dispose(); }
+    }
+
+    private static void TestControllerBridgeHandover()
+    {
+        string error;
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var discovery = "Local\\ASB.ControllerHandover." + Guid.NewGuid().ToString("N");
+        var manager = new EngineSessionManager(() => executable, discovery, () => false);
+        var settings = new TraySettings { DualBridgeEnabled = false };
+        const string target = @"\\?\hid#controllerB";
+        try
+        {
+            Assert(manager.StartSession("Example Game", "standard", settings, 3, out error),
+                "Initial bridge failed: " + error);
+            var before = BridgeSession.ReadActiveSession(discovery);
+            bool gapProtected = false;
+            manager.SessionStopped += reason =>
+            {
+                if (reason == EngineSessionManager.ControllerSwitchReason)
+                    gapProtected = manager.IsBusy && manager.AutomaticActivationBlocked;
+            };
+            settings.SelectedControllerKey = target;
+            Assert(manager.SwitchController(target, settings, out error), "Handover failed: " + error);
+            var after = BridgeSession.ReadActiveSession(discovery);
+            Assert(before != null && after != null && before.Token != after.Token &&
+                after.ControllerKey == target && manager.ActiveControllerKey == target &&
+                manager.ActiveController == "APEX test USB" && after.Game == before.Game &&
+                after.Profile == before.Profile && gapProtected && !manager.IsBusy,
+                "Handover did not preserve the game/profile or use the chosen controller.");
+            manager.StopSession("Test stop");
+        }
+        finally { manager.Dispose(); }
     }
 
     private static int RunFakeSession(string[] args)
@@ -3136,7 +3190,10 @@ internal static class TrayLearningTests
                 Thread.Sleep(150);
             }
             progress.Write(8, fail ? 7u : 15u);
-            var bytes = Encoding.UTF8.GetBytes(fail ? failureMessage : "ASB_READY|APEX test USB");
+            int pathIndex = Array.IndexOf(args, "--device-path");
+            string readyMessage = "ASB_READY|APEX test USB";
+            if (pathIndex >= 0) readyMessage += "|" + args[pathIndex + 1];
+            var bytes = Encoding.UTF8.GetBytes(fail ? failureMessage : readyMessage);
             view.Write(0, 0x53425341u);
             view.Write(4, (ushort)1);
             view.Write(6, (ushort)(fail ? 5 : 2));
@@ -6359,7 +6416,7 @@ internal static class TrayLearningTests
         Assert(LightbarIdleService.BuildHelperArguments(4321, @"C:\Data\lightbar_idle.stop", @"C:\Data\lightbar_idle_state.txt") ==
                "lightbar-idle --owner-pid 4321 --stop-file \"C:\\Data\\lightbar_idle.stop\" --state-file \"C:\\Data\\lightbar_idle_state.txt\" --poll-ms 500",
             "The lightbar-idle helper command line does not match the engine contract.");
-        Assert(service.Contains("InstallLocator.ResolveEngine()") &&
+        Assert(service.Contains("InstallLocator.ResolveHelper(\"ApexSenseBridgeRGB.exe\")") &&
                service.Contains("CreateNoWindow = true") &&
                service.Contains("Process.GetCurrentProcess().Id") &&
                service.Contains("--poll-ms 500") &&

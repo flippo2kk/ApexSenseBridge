@@ -22,6 +22,9 @@ $signedRoot = [System.IO.Path]::GetFullPath($SignedDirectory)
 $payloads = @(
     @{ Name = "ApexSenseBridge.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridge.exe" },
     @{ Name = "ApexSenseBridgeControl.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridgeControl.exe" },
+    @{ Name = "ApexSenseBridgeDock.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridgeDock.exe" },
+    @{ Name = "ApexSenseBridgeRGB.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridgeRGB.exe" },
+    @{ Name = "ApexSenseBridgeRecovery.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridgeRecovery.exe" },
     @{ Name = "ApexSenseBridgeTray.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridgeTray.exe" },
     @{ Name = "ApexSenseBridgeUpdater.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridgeUpdater.exe" },
     @{ Name = "viiper.exe"; Destination = Join-Path $releaseDirectory "viiper.exe" },

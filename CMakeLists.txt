@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ApexSenseBridge VERSION 1.2.7 LANGUAGES CXX)
+project(ApexSenseBridge VERSION 1.2.8 LANGUAGES CXX)
 set(ASB_RELEASE_LABEL "${PROJECT_VERSION}")
 add_compile_definitions(ASB_RELEASE_LABEL="${ASB_RELEASE_LABEL}")
 
@@ -93,6 +93,19 @@ if(WIN32)
     set(ASB_RC_FILE src/platform/windows/ApexSenseBridge.rc)
 endif()
 
+# Only link the background commands used by each Windows helper.
+add_library(asb_background STATIC
+    src/cli/BackgroundCommands.cpp
+    src/cli/DockProfileSync.cpp
+    src/cli/LightbarIdle.cpp
+)
+target_link_libraries(asb_background PUBLIC asb_core)
+if(MSVC)
+    target_compile_options(asb_background PRIVATE /W4 /permissive- /EHsc /Gy /utf-8)
+else()
+    target_compile_options(asb_background PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 add_executable(ApexSenseBridge
     src/main.cpp
     src/cli/BridgeOptions.cpp
@@ -102,15 +115,28 @@ add_executable(ApexSenseBridge
     src/cli/CommandSupport.cpp
     src/cli/JsonSupport.cpp
     src/cli/DeviceCommands.cpp
-    src/cli/DockProfileSync.cpp
-    src/cli/LightbarIdle.cpp
     src/cli/VirtualDualSenseCommand.cpp
     src/cli/BridgeCommand.cpp
     src/cli/DualBridgeCommand.cpp
     ${ASB_RC_FILE}
 )
-target_link_libraries(ApexSenseBridge PRIVATE asb_core)
+target_link_libraries(ApexSenseBridge PRIVATE asb_background)
 if(WIN32)
+    function(asb_helper name role)
+        add_executable(${name} src/cli/BackgroundMain.cpp ${ASB_RC_FILE})
+        target_link_libraries(${name} PRIVATE asb_background psapi)
+        target_compile_definitions(${name} PRIVATE ASB_ROLE_${role}
+            ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+            ASB_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+            ASB_VERSION_PATCH=${PROJECT_VERSION_PATCH}
+            ASB_VERSION_STRING=\"${PROJECT_VERSION}\"
+        )
+        add_dependencies(ApexSenseBridge ${name})
+    endfunction()
+    asb_helper(ApexSenseBridgeDock DOCK)
+    asb_helper(ApexSenseBridgeRGB RGB)
+    asb_helper(ApexSenseBridgeRecovery RECOVERY)
+    target_compile_definitions(ApexSenseBridge PRIVATE ASB_ROLE_ENGINE)
     target_link_libraries(ApexSenseBridge PRIVATE psapi)
     target_compile_definitions(ApexSenseBridge PRIVATE
         ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
@@ -123,7 +149,7 @@ endif()
 if(WIN32)
     add_executable(ApexSenseBridgeControl WIN32 src/control/ControlPanel.cpp ${ASB_RC_FILE})
     target_link_libraries(ApexSenseBridgeControl PRIVATE user32 shell32 advapi32)
-    target_compile_definitions(ApexSenseBridgeControl PRIVATE
+    target_compile_definitions(ApexSenseBridgeControl PRIVATE ASB_ROLE_CONTROL
         ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
         ASB_VERSION_MINOR=${PROJECT_VERSION_MINOR}
         ASB_VERSION_PATCH=${PROJECT_VERSION_PATCH}

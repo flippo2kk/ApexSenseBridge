@@ -17,6 +17,9 @@ namespace ApexSenseBridgeTray.Common
             if (text.StartsWith("Loc_", StringComparison.Ordinal))
                 return LocalizationManager.Get(text);
 
+            if (text.IndexOf("Selected APEX controller is no longer connected.", StringComparison.Ordinal) >= 0)
+                return LocalizationManager.Get("Loc_ControllerPickerDisconnected");
+
             string hidHide = HidHideBusyMessage.TryLocalize(text);
             if (hidHide != null) return hidHide;
 

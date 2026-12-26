@@ -53,7 +53,15 @@ namespace ApexSenseBridgeTray
         private byte brushR = 0x8F;
         private byte brushG = 0xE1;
         private byte brushB = 0xFF;
-        private Color gradientEnd = Color.FromRgb(0x9C, 0x62, 0xFF);
+        private const int MaxGradientColors = 4;
+        private readonly List<Color> gradientColors = new List<Color>
+        {
+            Color.FromRgb(0x8F, 0xE1, 0xFF), Color.FromRgb(0x9C, 0x62, 0xFF)
+        };
+        private int selectedGradientColor;
+        private bool draggingGradient;
+        private DockPresetFrame gradientDragFrame;
+        private List<int> gradientDragTarget;
         private bool painting;
         private bool paintingErase;
         private int lastPaintedLed = -1;
@@ -186,13 +194,19 @@ namespace ApexSenseBridgeTray
             TxtLedCount.Text = count + " / " + LedCount + " LED";
         }
 
+        private readonly double designWidth;
+        private readonly double designHeight;
+
         public DockPresetWindow()
         {
             InitializeComponent();
+            designWidth = Width;
+            designHeight = Height;
             var work = SystemParameters.WorkArea;
-            double scale = Math.Min(1.0, Math.Min((work.Width - 16) / Width, (work.Height - 16) / Height));
-            Width *= scale;
-            Height *= scale;
+            Width = Math.Min(designWidth, work.Width - 16);
+            Height = Math.Min(designHeight, work.Height - 16);
+            MinWidth = Math.Min(Width, designWidth * 0.75);
+            MinHeight = Math.Min(Height, designHeight * 0.75);
         }
 
         private static string L(string key, string fallback)
@@ -309,10 +323,17 @@ namespace ApexSenseBridgeTray
             }
         }
 
-        private void OnHeaderDrag(object sender, MouseButtonEventArgs e)
+        private void OnEditorSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (e.LeftButton != MouseButtonState.Pressed) return;
-            try { DragMove(); } catch { }
+            // Shrink the controls on small screens. Extra space goes to the flexible grid cells.
+            double scale = Math.Min(1, Math.Min(e.NewSize.Width / designWidth, e.NewSize.Height / designHeight));
+            if (scale <= 0) return;
+            EditorScale.ScaleX = EditorScale.ScaleY = scale;
+        }
+
+        private void OnMaximizeClick(object sender, RoutedEventArgs e)
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         }
 
         private void OnCloseClick(object sender, RoutedEventArgs e)
@@ -1498,8 +1519,9 @@ namespace ApexSenseBridgeTray
             if (!editingHex) TxtHex.Text = BrushHex;
             var brushColor = Color.FromRgb(brushR, brushG, brushB);
             BrushSwatch.Background = new SolidColorBrush(brushColor);
-            GradientSwatch.Background = new LinearGradientBrush(brushColor, gradientEnd, 0);
-            GradientEndSwatch.Background = new SolidColorBrush(gradientEnd);
+            gradientColors[selectedGradientColor] = brushColor;
+            RefreshGradientColors();
+            RefreshGradientPreview();
             foreach (Button button in PalettePanel.Children)
             {
                 bool active = (string)button.Tag == BrushHex;
@@ -1602,11 +1624,108 @@ namespace ApexSenseBridgeTray
 
         // ---------- Frame actions ----------
 
+        private void RefreshGradientColors()
+        {
+            var buttons = GradientColorsPanel.Children;
+            while (buttons.Count > gradientColors.Count) buttons.RemoveAt(buttons.Count - 1);
+            while (buttons.Count < gradientColors.Count)
+            {
+                int index = buttons.Count;
+                var button = new Button
+                {
+                    Style = (Style)FindResource("DockButton"),
+                    ContentTemplate = (DataTemplate)FindResource("GradientColorTemplate"),
+                    Padding = new Thickness(0),
+                    Margin = new Thickness(2, 0, 2, 0),
+                    ToolTip = L("Loc_DockPresetGradientEdit", "Select a color, then edit it in the palette above.")
+                };
+                button.Click += (s, e) => SelectGradientColor(index);
+                buttons.Add(button);
+            }
+            string label = L("Loc_DockPresetGradientColor", "Gradient · color {0}");
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                var button = (Button)buttons[i];
+                var color = gradientColors[i];
+                button.Content = new { Number = i + 1, Swatch = new SolidColorBrush(color) };
+                button.BorderBrush = i == selectedGradientColor ? Brushes.White : Brushes.Transparent;
+                button.BorderThickness = new Thickness(2);
+                System.Windows.Automation.AutomationProperties.SetName(button,
+                    string.Format(label, i + 1) + " " + color.ToString());
+            }
+            TxtGradientColor.Text = string.Format(label, selectedGradientColor + 1);
+            TxtGradientCount.Text = gradientColors.Count + "/" + MaxGradientColors;
+            BtnAddGradientColor.IsEnabled = gradientColors.Count < MaxGradientColors;
+            BtnRemoveGradientColor.IsEnabled = gradientColors.Count > 2;
+        }
+
+        private void SelectGradientColor(int index)
+        {
+            selectedGradientColor = index;
+            var color = gradientColors[index];
+            SetBrush(color.R, color.G, color.B);
+        }
+
+        private void OnAddGradientColor(object sender, RoutedEventArgs e)
+        {
+            if (gradientColors.Count >= MaxGradientColors) return;
+            var choices = new[] { Color.FromRgb(255, 77, 141), Color.FromRgb(255, 209, 102),
+                                  Color.FromRgb(75, 227, 138), Color.FromRgb(90, 200, 250) };
+            gradientColors.Add(choices.First(c => !gradientColors.Contains(c)));
+            SelectGradientColor(gradientColors.Count - 1);
+        }
+
+        private void OnRemoveGradientColor(object sender, RoutedEventArgs e)
+        {
+            if (gradientColors.Count <= 2) return;
+            gradientColors.RemoveAt(selectedGradientColor);
+            SelectGradientColor(Math.Min(selectedGradientColor, gradientColors.Count - 1));
+        }
+
         private void OnSwapColorsClick(object sender, RoutedEventArgs e)
         {
-            var next = gradientEnd;
-            gradientEnd = Color.FromRgb(brushR, brushG, brushB);
-            SetBrush(next.R, next.G, next.B);
+            gradientColors.Reverse();
+            SelectGradientColor(selectedGradientColor);
+        }
+
+        private void OnGradientAngleChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            RefreshGradientPreview();
+            PaintGradient(SliderGradientAngle.Value, true);
+        }
+
+        private void OnGradientDragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e)
+        {
+            draggingGradient = true;
+        }
+
+        private void OnGradientDragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+        {
+            draggingGradient = false;
+            gradientDragFrame = null;
+            gradientDragTarget = null;
+        }
+
+        private void RefreshGradientPreview()
+        {
+            var direction = GradientDirection(SliderGradientAngle.Value);
+            double width = GradientSwatch.Width, height = GradientSwatch.Height;
+            var center = new Point(width / 2, height / 2);
+            var extent = direction * ((width * Math.Abs(direction.X) + height * Math.Abs(direction.Y)) / 2);
+            var preview = new LinearGradientBrush
+            {
+                StartPoint = center - extent, EndPoint = center + extent, MappingMode = BrushMappingMode.Absolute
+            };
+            for (int i = 0; i < gradientColors.Count; i++)
+                preview.GradientStops.Add(new GradientStop(gradientColors[i], (double)i / (gradientColors.Count - 1)));
+            GradientSwatch.Background = preview;
+        }
+
+        private static Vector GradientDirection(double degrees)
+        {
+            // Keep cardinal directions exact even for a single row or column.
+            double radians = degrees * Math.PI / 180;
+            return new Vector(Math.Round(Math.Cos(radians), 12), Math.Round(Math.Sin(radians), 12));
         }
 
         private void OnGradientClick(object sender, RoutedEventArgs e)
@@ -1616,29 +1735,51 @@ namespace ApexSenseBridgeTray
 
         private void ApplyGradient(bool vertical)
         {
+            PaintGradient(vertical ? 90 : SliderGradientAngle.Value, false);
+        }
+
+        private void PaintGradient(double angle, bool live)
+        {
             if (movePixelsDragging) CancelMovePixels(false);
             StopPlayback();
             var frame = CurrentFrame;
             if (frame == null) return;
-            bool selection = replaceMode && selectedLeds.Count != 0 && frame == selectionFrame;
-            var target = Enumerable.Range(0, LedCount)
-                .Where(i => selection ? selectedLeds.Contains(i) : frame.IsPixelOn(i)).ToList();
-            if (target.Count == 0) target.AddRange(Enumerable.Range(0, LedCount));
+            // Freeze the mask for a drag, even when a black endpoint turns LEDs off.
+            var target = live && frame == gradientDragFrame ? gradientDragTarget : null;
+            if (target == null)
+            {
+                bool selection = replaceMode && selectedLeds.Count != 0 && frame == selectionFrame;
+                target = Enumerable.Range(0, LedCount)
+                    .Where(i => selection ? selectedLeds.Contains(i) : frame.IsPixelOn(i)).ToList();
+                if (target.Count == 0) target.AddRange(Enumerable.Range(0, LedCount));
+                PushUndo();
+                InvalidateSourceForCurrent();
+                if (live && draggingGradient)
+                {
+                    gradientDragFrame = frame;
+                    gradientDragTarget = target;
+                }
+            }
 
-            // Fit to the artwork, using the physical X of each staggered row.
-            double[] axis = vertical ? ledY : ledX;
-            double start = target.Min(i => axis[i]);
-            double span = target.Max(i => axis[i]) - start;
-            PushUndo();
-            InvalidateSourceForCurrent();
+            // Project the staggered LED positions onto the chosen direction, then fit to the artwork.
+            var direction = GradientDirection(angle);
+            Func<int, double> project = i => ledX[i] * direction.X + ledY[i] * direction.Y;
+            double start = target.Min(project);
+            double span = target.Max(project) - start;
             foreach (int i in target)
             {
-                double t = span > 0 ? (axis[i] - start) / span : 0;
-                frame.SetPixel(i, GradientChannel(brushR, gradientEnd.R, t),
-                    GradientChannel(brushG, gradientEnd.G, t), GradientChannel(brushB, gradientEnd.B, t));
+                double position = span > 0 ? (project(i) - start) / span * (gradientColors.Count - 1) : 0;
+                int segment = Math.Min((int)position, gradientColors.Count - 2);
+                double t = position - segment;
+                Color from = gradientColors[segment], to = gradientColors[segment + 1];
+                frame.SetPixel(i, GradientChannel(from.R, to.R, t),
+                    GradientChannel(from.G, to.G, t), GradientChannel(from.B, to.B, t));
             }
-            selectedLeds.Clear();
-            selectionFrame = null;
+            if (!live)
+            {
+                selectedLeds.Clear();
+                selectionFrame = null;
+            }
             DrawFrame(frame);
             MarkDirty();
         }

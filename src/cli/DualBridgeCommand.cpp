@@ -527,9 +527,9 @@ int commandDualBridge(int argc, char** argv) {
         std::cerr << error << '\n' << bridgeCommandUsage() << '\n';
         return 1;
     }
-    if (options.deviceIndex) {
+    if (options.deviceIndex || options.devicePath) {
         std::cerr << "bridge-dual selects the connected controllers automatically; "
-                     "do not pass a device index.\n";
+                     "do not pass a device index or path.\n";
         return 1;
     }
     // The Tray passes these for manual sessions; the supervisor handles

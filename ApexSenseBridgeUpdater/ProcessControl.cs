@@ -73,6 +73,8 @@ namespace ApexSenseBridgeUpdater
             StopImage(installDirectory, "ApexSenseBridgeTray");
             StopImage(installDirectory, "ApexSenseBridgeControl");
             RunEngineCommand(installDirectory, "stop-active-sessions");
+            StopImage(installDirectory, "ApexSenseBridgeDock");
+            StopImage(installDirectory, "ApexSenseBridgeRGB");
             StopImage(installDirectory, "ApexSenseBridge");
             StopImage(installDirectory, "viiper");
         }

@@ -35,7 +35,8 @@ namespace ApexSenseBridgeTray.Services
         private static readonly HashSet<string> IgnoredProcesses = new HashSet<string>(
             new[]
             {
-                "ApexSenseBridgeTray.exe", "ApexSenseBridge.exe", "explorer.exe",
+                "ApexSenseBridgeTray.exe", "ApexSenseBridge.exe", "ApexSenseBridgeDock.exe",
+                "ApexSenseBridgeRGB.exe", "ApexSenseBridgeRecovery.exe", "explorer.exe",
                 "ApplicationFrameHost.exe", "ShellExperienceHost.exe", "SearchHost.exe",
                 "StartMenuExperienceHost.exe", "TextInputHost.exe", "LockApp.exe",
                 "SystemSettings.exe", "Taskmgr.exe", "dwm.exe", "csrss.exe", "winlogon.exe"

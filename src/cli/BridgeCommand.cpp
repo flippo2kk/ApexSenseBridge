@@ -365,10 +365,13 @@ int commandBridgeTriggers(int argc, char** argv) {
         asb::cli::DeviceOpenRetryPolicy{},
         [&](asb::cli::DeviceOpenFailure& failure) {
             error.clear();
-            device = options.deviceIndex
-                ? openSelectedIndex(options.deviceIndex, stopRequested, error, failure)
-                : asb::cli::openFirstVerifiedCandidate(stopRequested, error, failure,
-                                                       candidateSelection);
+            if (options.devicePath)
+                device = asb::cli::openSelectedPath(*options.devicePath, stopRequested, error, failure);
+            else if (options.deviceIndex)
+                device = openSelectedIndex(options.deviceIndex, stopRequested, error, failure);
+            else
+                device = asb::cli::openFirstVerifiedCandidate(stopRequested, error, failure,
+                                                              candidateSelection);
             return device.has_value();
         },
         stopRequested);
@@ -623,7 +626,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                         asb::flydigi::Apex5Device::findCandidates(findError);
                     const auto selected = asb::cli::selectReturningController(
                         selectedInterface, candidates,
-                        candidateSelection.candidates <= 1 && !apex6Pro);
+                        candidateSelection.candidates <= 1 && !options.deviceIndex && !options.devicePath && !apex6Pro);
                     if (selected) {
                         const auto& candidate = candidates[*selected];
                         if (apex6Pro && !selectedInterface.serial.empty() &&
@@ -913,7 +916,11 @@ int commandBridgeTriggers(int argc, char** argv) {
     asb::dualsense::VirtualDualSenseOptions backendOptions{};
     backendOptions.viiperExecutable = std::move(options.viiperExecutable);
     backendOptions.backend = options.virtualBackend;
-    backendOptions.captureAudioHapticsWaveform = apex6Pro;
+    // VIIPER paces USB audio packets against the wall clock in waveform
+    // mode. Without pacing Apex 5 loopback outruns the real speaker by ~8x.
+    // The regular AudioHaptics energy reports still drive Apex 5 rumble.
+    backendOptions.captureAudioHapticsWaveform =
+        apex6Pro || (apex5 && options.speakerAudioRouting);
     backendOptions.captureAudioHapticsWaveform2k =
         apex6Pro && options.routeRumble && options.apex6SampleRateHz == 2000;
     backendOptions.virtualIdentity = options.virtualIdentity;
@@ -955,7 +962,9 @@ int commandBridgeTriggers(int argc, char** argv) {
     };
     feedbackRouter.attach(makeFeedbackSink());
     asb::dualsense::VirtualDualSense::FeedbackHandler feedbackHandler =
-        [&feedbackRouter](const asb::dualsense::DualSenseFeedback& feedback) {
+        [&feedbackRouter, apex6Pro](const asb::dualsense::DualSenseFeedback& feedback) {
+            using asb::dualsense::FeedbackKind;
+            if (!apex6Pro && feedback.kind == FeedbackKind::AudioHapticWaveform) return;
             feedbackRouter.route(feedback);
         };
     std::future<bool> audioProtectionFuture;
@@ -1493,7 +1502,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     }
     if (sessionControl) {
         const bool readyPublished = sessionControl->publish(asb::platform::SessionPhase::Ready, 0,
-                                     "ASB_READY|" + device->identity()->describe(), error);
+                                     "ASB_READY|" + device->identity()->describe() + "|" + narrowAscii(device->info().path), error);
         if (readyPublished) sessionControl->markProgress(asb::platform::SessionProgress::RuntimeReady);
         if (!readyPublished ||
             !sessionControl->signalReady(error)) {
@@ -1785,12 +1794,11 @@ int commandBridgeTriggers(int argc, char** argv) {
     enum class AttachOutcome { Waiting, Attached, ModelChanged };
     const bool reattachSupported =
         options.reattachWindow.count() > 0 && device->identity().has_value();
-    const bool singleControllerSession = candidateSelection.candidates <= 1;
-    // An explicit --device-index means several controllers were connected when
-    // the session started, so a different model left in the candidate list
-    // must not be mistaken for a replacement of the selected controller.
-    const bool modelChangeDetectionAllowed =
-        singleControllerSession && !options.deviceIndex;
+    // An explicit index or HID path pins the physical controller. Never
+    // substitute an unrelated controller during a USB reconnect or wake.
+    const bool singleControllerSession =
+        candidateSelection.candidates <= 1 && !options.deviceIndex && !options.devicePath;
+    const bool modelChangeDetectionAllowed = singleControllerSession;
     std::optional<asb::flydigi::Apex5Identity> lastIdentity = device->identity();
     // Set when a returning interface was verified as a different supported
     // APEX model; the wait ends and the stale session stops cleanly.

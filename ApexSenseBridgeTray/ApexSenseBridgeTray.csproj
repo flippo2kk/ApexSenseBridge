@@ -252,6 +252,7 @@
     <Compile Include="Common\StartupDiagnostics.cs" />
     <Compile Include="Common\TrayStartupOptions.cs" />
     <Compile Include="Common\ThemeManager.cs" />
+    <Compile Include="Common\SeasonalArtwork.cs" />
     <Compile Include="Common\GamepadNavigationService.cs" />
     <Compile Include="Common\WindowCorners.cs" />
     <Compile Include="Common\FocusRingAdorner.cs" />
@@ -327,6 +328,24 @@
     </Resource>
     <Resource Include="..\assets\app.ico">
       <Link>Resources\app.ico</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-129.png">
+      <Link>Resources\controller-k5-129.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-133.png">
+      <Link>Resources\controller-k5-133.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-135.png">
+      <Link>Resources\controller-k5-135.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-136.png">
+      <Link>Resources\controller-k5-136.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k6-152.png">
+      <Link>Resources\controller-k6-152.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k6-153.png">
+      <Link>Resources\controller-k6-153.png</Link>
     </Resource>
     <Resource Include="..\assets\controller-apex4.png">
       <Link>Resources\controller-apex4.png</Link>

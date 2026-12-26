@@ -193,8 +193,9 @@ LightbarBridge::LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot,
         refreshEffectiveColorsFromLive();
     };
     apex6_ = device_.identity() && device_.identity()->isApex6();
-    detectCycles_ = apex6_ && syncGameColors_ &&
-        flydigi::apex6::isProDeviceType(device_.identity()->deviceType());
+    detectCycles_ = syncGameColors_ && device_.identity() &&
+        (device_.identity()->isApex5() || (apex6_ &&
+         flydigi::apex6::isProDeviceType(device_.identity()->deviceType())));
     if (apex6_) {
         std::string apex6Error;
         if (!initializeApex6(apex6Error)) {
@@ -627,7 +628,7 @@ void LightbarBridge::workerLoop() noexcept {
             if (!liveStateFile_.empty()) {
                 waitDeadline = (std::min)(waitDeadline, nextLivePoll);
             }
-            if (protectTarget_ && hasWritten_ && hasTarget_) {
+            if ((protectTarget_ || (!apex6_ && cycle_.palette())) && hasWritten_ && hasTarget_) {
                 waitDeadline = (std::min)(waitDeadline, nextDriftCheck);
             }
             // An unconfirmed second color changes the wake time even though
@@ -683,7 +684,7 @@ void LightbarBridge::workerLoop() noexcept {
             if (shouldWrite) {
                 nextDriftCheck =
                     std::chrono::steady_clock::now() + kDriftCheckInterval;
-            } else if (protectTarget_ && hasWritten_ && hasTarget_ &&
+            } else if ((protectTarget_ || (!apex6_ && palette)) && hasWritten_ && hasTarget_ &&
                        std::chrono::steady_clock::now() >= nextDriftCheck) {
                 checkDrift = true;
                 nextDriftCheck =
@@ -703,14 +704,22 @@ void LightbarBridge::workerLoop() noexcept {
             std::string err;
             const auto writeStartedAt = std::chrono::steady_clock::now();
             if (apex6_ ? writeApex6Color(r, g, b, palette, err)
-                       : writeApex5Color(r, g, b, err)) {
+                       : writeApex5Color(r, g, b, palette, err)) {
                 const auto writeMilliseconds =
                     std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - writeStartedAt).count();
                 std::lock_guard lock(mutex_);
                 if (palette != writtenPalette_) {
-                    std::cout << "[lightbar] Apex 6 Pro game gradient "
-                              << (palette ? "on" : "off") << std::endl;
+                    std::cout << "[lightbar] " << (apex6_ ? "Apex 6 Pro" : "Apex 5")
+                              << " game gradient " << (palette ? "on" : "off");
+                    if (palette) {
+                        for (const auto& color : *palette) {
+                            std::cout << " RGB(" << unsigned(color.red) << ","
+                                      << unsigned(color.green) << ","
+                                      << unsigned(color.blue) << ")";
+                        }
+                    }
+                    std::cout << std::endl;
                 }
                 writtenPalette_ = palette;
                 writtenRed_ = r;
@@ -736,15 +745,17 @@ void LightbarBridge::workerLoop() noexcept {
                 break;
             }
         } else if (checkDrift) {
-            // Space Station (or another HID writer) may change the lightbar
-            // while the bridge is running and while the game sends no usable
-            // lightbar color. Re-assert a protected static target only when
-            // the device actually diverged, so a normal session does not
-            // consume the stored-write budget.
+            // Space Station (or another HID writer) may change the lightbar.
+            // Re-assert protected static targets and Apex 5 gradients only
+            // when the device actually diverged.
             if (targetDrifted(r, g, b)) {
                 std::lock_guard lock(mutex_);
                 ++writeRequests_;
                 driftRestores_.fetch_add(1, std::memory_order_relaxed);
+                if (palette) {
+                    std::cout << "[lightbar] Apex 5 game gradient overwritten; restoring"
+                              << std::endl;
+                }
             }
         }
     }
@@ -765,6 +776,7 @@ bool LightbarBridge::targetDrifted(std::uint8_t r, std::uint8_t g,
     }
     std::array<std::uint8_t, flydigi::kRgbConfigSize> current{};
     if (!device_.readRgbConfig(slot_, current, error)) return false;
+    if (writtenPalette_) return current != workingConfig_;
     if (current[flydigi::kRgbBrightnessOffset] != brightness()) return true;
     if (current[3] != 0 || current[4] != 9 || current[5] != 1) return true;
     for (std::size_t offset = 20; offset + 2 < current.size(); offset += 3) {
@@ -777,24 +789,44 @@ bool LightbarBridge::targetDrifted(std::uint8_t r, std::uint8_t g,
 }
 
 bool LightbarBridge::writeApex5Color(
-    std::uint8_t r, std::uint8_t g, std::uint8_t b, std::string& error) {
+    std::uint8_t r, std::uint8_t g, std::uint8_t b,
+    const std::optional<LightbarPalette>& palette, std::string& error) {
     constexpr std::size_t kHeaderSize = 20;
     auto loaded = workingConfig_;
     loaded[2] = 1;
     loaded[3] = 0;
-    loaded[4] = 9;
-    loaded[5] = 1;
+    // Eight frames at period 2 give a symmetric 16-tick cycle, the nearest
+    // even-length cycle to the requested 15 ticks at this frame period.
+    loaded[4] = palette ? 7 : 9;
+    loaded[5] = palette ? 2 : 1;
     loaded[flydigi::kRgbBrightnessOffset] = brightness();
     loaded[7] = static_cast<std::uint8_t>(flydigi::kApex5LedCount);
-    loaded[8] = 4;
+    loaded[8] = palette ? 3 : 4;
     loaded[9] = 0;
     std::fill(loaded.begin() + 10, loaded.begin() + kHeaderSize,
               std::uint8_t{0xFF});
-    for (std::size_t offset = kHeaderSize;
-         offset + 2 < loaded.size(); offset += 3) {
-        loaded[offset] = r;
-        loaded[offset + 1] = g;
-        loaded[offset + 2] = b;
+    constexpr std::size_t kFrameCount = 10;
+    constexpr std::size_t kFrameSize = flydigi::kApex5LedCount * 3;
+    static_assert(kHeaderSize + kFrameCount * kFrameSize == flydigi::kRgbConfigSize);
+    for (std::size_t frame = 0; frame < kFrameCount; ++frame) {
+        LightbarColor color{r, g, b};
+        if (palette) {
+            // Fade each color to black before the next color lights up.
+            // Never mix the two RGB triples (red + blue would become purple).
+            constexpr std::array<unsigned, 8> levels{100, 50, 0, 50, 100, 50, 0, 50};
+            const auto phase = frame % levels.size();
+            const auto scale = [level = levels[phase]](unsigned channel) {
+                return static_cast<std::uint8_t>((channel * level + 50) / 100);
+            };
+            const auto& base = (*palette)[phase >= 3 && phase <= 6 ? 1 : 0];
+            color = {scale(base.red), scale(base.green), scale(base.blue)};
+        }
+        for (std::size_t led = 0; led < flydigi::kApex5LedCount; ++led) {
+            const auto offset = kHeaderSize + frame * kFrameSize + led * 3;
+            loaded[offset] = color.red;
+            loaded[offset + 1] = color.green;
+            loaded[offset + 2] = color.blue;
+        }
     }
     if (!device_.writeRgbConfig(slot_, loaded, error)) {
         return false;
@@ -938,8 +970,8 @@ bool LightbarBridge::writeApex6Color(
         return std::array{c.red, c.green, c.blue};
     };
     const auto ram = palette
-        ? apex6::buildTwoColorGradientRam(rgb((*palette)[0]), rgb((*palette)[1]),
-                                         brightness(), kApex6GradientSpeed, apex6Vibration_)
+        ? apex6::buildFadeThroughBlackLightingRam(rgb((*palette)[0]), rgb((*palette)[1]),
+                                                 brightness(), kApex6GradientSpeed, apex6Vibration_)
         : apex6::buildSolidLightingRam(r, g, b, brightness(), apex6Vibration_);
     apex6Dirty_ = true;
     if (device_.writeApex6Ram(apex6::kRamLighting, ram, error)) {

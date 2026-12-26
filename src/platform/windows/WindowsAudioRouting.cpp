@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <cfgmgr32.h>
 
 #include <devicetopology.h>
 #include <audioclient.h>
@@ -352,6 +353,55 @@ bool tryInitializeRender(IAudioClient* client, bool floatingPoint,
     return true;
 }
 
+// During a fast bridge restart Windows may reuse the previous render
+// endpoint. It won't appear in the startup snapshot's set of new devices.
+// Check the USB ancestry before accepting an existing DualSense: a physical
+// controller has the same VID/PID and can have the same localized name.
+bool onEmulatedUsbBus(std::wstring instance) {
+    DEVINST node{};
+    if (instance.empty() ||
+        CM_Locate_DevNodeW(&node, instance.data(), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS)
+        return false;
+    for (int depth = 0; depth < 8; ++depth) {
+        DEVINST parent{};
+        if (CM_Get_Parent(&parent, node, 0) != CR_SUCCESS) break;
+        node = parent;
+        wchar_t service[128]{};
+        ULONG bytes = sizeof(service);
+        ULONG type = 0;
+        if (CM_Get_DevNode_Registry_PropertyW(node, CM_DRP_SERVICE, &type,
+                service, &bytes, 0) == CR_SUCCESS && type == REG_SZ &&
+            _wcsicmp(service, L"usbip2_ude") == 0) return true;
+    }
+    return false;
+}
+
+bool findBridgeSpeaker(IMMDeviceEnumerator* enumerator, ComPtr<IMMDevice>& device,
+                       std::string& error) {
+    ComPtr<IMMDeviceCollection> collection;
+    UINT count = 0;
+    if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &collection)) ||
+        FAILED(collection->GetCount(&count))) {
+        error = "Cannot enumerate active playback devices.";
+        return false;
+    }
+    for (UINT i = 0; i < count; ++i) {
+        ComPtr<IMMDevice> candidate;
+        if (FAILED(collection->Item(i, &candidate))) continue;
+        const auto instance = audioControllerInstanceId(candidate.Get(), enumerator);
+        if (!detail::matchesVirtualDualSenseAudioIdentity(instance, {}) ||
+            !onEmulatedUsbBus(instance)) continue;
+        if (device) {
+            error = "Multiple virtual DualSense speakers are active.";
+            return false;
+        }
+        device = candidate;
+    }
+    if (device) return true;
+    error = "Waiting for the virtual DualSense speaker.";
+    return false;
+}
+
 bool openSpeakerSession(const AudioRoutingConfig& config,
                         const std::wstring& virtualSpeakerEndpointId,
                         std::atomic<bool>& stop,
@@ -363,9 +413,13 @@ bool openSpeakerSession(const AudioRoutingConfig& config,
     if (!createEnumerator(enumerator, error)) return false;
 
     ComPtr<IMMDevice> captureDevice;
-    if (FAILED(enumerator->GetDevice(virtualSpeakerEndpointId.c_str(), &captureDevice))) {
-        error = "The virtual DualSense speaker endpoint is not available.";
-        return false;
+    DWORD state = 0;
+    if (virtualSpeakerEndpointId.empty() ||
+        FAILED(enumerator->GetDevice(virtualSpeakerEndpointId.c_str(), &captureDevice)) ||
+        FAILED(captureDevice->GetState(&state)) || !(state & DEVICE_STATE_ACTIVE)) {
+        captureDevice.Reset();
+        if (!findBridgeSpeaker(enumerator.Get(), captureDevice, error)) return false;
+        if (log) log("Found active DualSense speaker on the emulated USB bus.");
     }
 
     ComPtr<IAudioClient> captureClient;
@@ -952,13 +1006,9 @@ bool VirtualDualSenseAudioRouter::start(
     impl_->microphoneChunks.store(0, std::memory_order_relaxed);
     impl_->stop.store(false, std::memory_order_relaxed);
 
-    const bool speaker =
-        config.speakerEnabled && !impl_->virtualSpeakerEndpointId.empty();
-    if (config.speakerEnabled && !speaker) {
-        impl_->setSpeakerStatus("unavailable: virtual speaker endpoint not observed");
-        impl_->writeLog("Speaker routing is unavailable because the virtual "
-                        "DualSense speaker endpoint was not observed.");
-    }
+    // The speaker worker retries discovery while Windows finishes publishing
+    // the endpoint, independently of microphone routing.
+    const bool speaker = config.speakerEnabled;
     const bool microphone =
         config.microphoneEnabled && impl_->microphoneSink &&
         impl_->microphoneStreaming;

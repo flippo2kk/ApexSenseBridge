@@ -11,7 +11,7 @@ using System.Threading;
 
 namespace ApexSenseBridgeTray.Services
 {
-    // Supervises the hidden "ApexSenseBridge.exe lightbar-idle" helper that
+    // Supervises the hidden ApexSenseBridgeRGB helper that
     // applies the APEX 5 / APEX 6 Pro default or per-game RGB color while no
     // bridge session owns the controller. The helper reads the state file on
     // every poll and pauses itself while a bridge engine is running.
@@ -392,7 +392,7 @@ namespace ApexSenseBridgeTray.Services
             DisposeProcessLocked();
             try
             {
-                var engine = InstallLocator.ResolveEngine();
+                var engine = InstallLocator.ResolveHelper("ApexSenseBridgeRGB.exe");
                 if (string.IsNullOrWhiteSpace(engine) || !File.Exists(engine))
                 {
                     LogStartFailure("the engine executable was not found");

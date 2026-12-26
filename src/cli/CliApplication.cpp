@@ -83,7 +83,7 @@ void appendPhysicalReleaseLog(const std::string& message) {
 
 void printUsage() {
     std::cout
-        << "ApexSenseBridge Extended 1.2.7\n\n"
+        << "ApexSenseBridge Extended 1.2.8\n\n"
 #ifdef ASB_RELEASE_LABEL
         << "Release: " ASB_RELEASE_LABEL "\n\n"
 #endif
@@ -110,7 +110,7 @@ void printUsage() {
         << "                               Read APEX 5 / APEX 6 Pro firmware/battery info for update checks\n"
         << "  virtual-ds [--seconds N] [--json] [--viiper PATH] [--virtual-backend NAME]\n"
         << "                               Create a neutral virtual DualSense and count feedback\n"
-        << "  bridge-triggers [index] [--seconds N] [--viiper PATH]\n"
+        << "  bridge-triggers [index | --device-path PATH] [--seconds N] [--viiper PATH]\n"
         << "                  [--telemetry-json PATH]\n"
         << "                  [--xinput-index 0..3]\n"
         << "                  [--rumble]\n"
@@ -332,20 +332,7 @@ int run(int argc, char** argv) {
         return reconnected ? 0 : 1;
     }
     if (command == "hidhide-watchdog") {
-        if (argc != 3 && argc != 4) return 1;
-        try {
-            const auto processId = std::stoul(argv[2]);
-            if (processId == 0 || processId > 0xFFFFFFFFUL) return 1;
-            const std::string_view sessionToken = argc == 4 ? argv[3] : "";
-            std::string controllerError;
-            const int controllerStatus =
-                asb::platform::TemporaryPhysicalControllerIsolation::watchAndRecover(
-                    static_cast<std::uint32_t>(processId), sessionToken,
-                    controllerError);
-            return controllerStatus == 0 ? 0 : 2;
-        } catch (...) {
-            return 1;
-        }
+        return commandWatchdog(argc, argv);
     }
     if (command == "list") {
         return commandList();

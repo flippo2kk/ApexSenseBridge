@@ -37,6 +37,8 @@
 #include <tlhelp32.h>
 #endif
 
+#include "cli/OwnerProcessWatch.h"
+
 namespace asb::cli {
 
 namespace {
@@ -116,17 +118,6 @@ bool consumeEditorPreviewReceiptForPreset(const std::string& receiptFile,
 }
 
 #ifdef _WIN32
-bool processIsRunning(std::uint32_t processId) {
-    if (processId == 0) return true;
-    HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
-                                 FALSE, processId);
-    if (process == nullptr) return false;
-    DWORD exitCode = 0;
-    const bool running = GetExitCodeProcess(process, &exitCode) && exitCode == STILL_ACTIVE;
-    CloseHandle(process);
-    return running;
-}
-
 bool bridgeEngineRunning() {
     // BridgeCommand holds this named mutex for the whole session. Diagnostic
     // ApexSenseBridge.exe probes (identify, list, ...) do not hold it, so they
@@ -138,15 +129,13 @@ bool bridgeEngineRunning() {
     return true;
 }
 
-bool otherApexProcessRunning() {
-    // The helper is one ApexSenseBridge.exe instance (a second helper exits on
-    // the single-instance mutex). Any other instance is a bridge engine, its
-    // watchdog, or a diagnostic command such as identify/test-*; pause while it
-    // talks to the controller so neither side loses HID replies.
-    // The RGB idle helper is also ApexSenseBridge.exe and is explicitly allowed
-    // to coexist with this dock helper (it pauses itself while a bridge or
-    // another ApexSenseBridge.exe instance needs the controller), so subtract
-    // it when its single-instance mutex exists.
+bool otherApexProcessRunning(bool& spaceStationRunning) {
+    spaceStationRunning = false;
+    // The CLI fallback can still host either helper. Ignore this process
+    // and only subtract RGB when it shares the main executable's name.
+    if (bridgeEngineRunning()) return true;
+    const DWORD self = GetCurrentProcessId();
+    bool separateRgb = false;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return false;
     PROCESSENTRY32W entry{};
@@ -154,21 +143,24 @@ bool otherApexProcessRunning() {
     int count = 0;
     for (BOOL more = Process32FirstW(snapshot, &entry); more;
          more = Process32NextW(snapshot, &entry)) {
+        if (entry.th32ProcessID == self) continue;
+        if (_wcsicmp(entry.szExeFile, L"Flydigi Space Station.exe") == 0) spaceStationRunning = true;
+        if (_wcsicmp(entry.szExeFile, L"ApexSenseBridgeRGB.exe") == 0) separateRgb = true;
         if (_wcsicmp(entry.szExeFile, L"ApexSenseBridge.exe") == 0) ++count;
     }
     CloseHandle(snapshot);
+    if (separateRgb || count == 0) return count > 0;
     HANDLE lightbarIdleMutex = OpenMutexW(
         SYNCHRONIZE, FALSE, L"Local\\ApexSenseBridge.LightbarIdle.v1");
     if (lightbarIdleMutex != nullptr) {
         CloseHandle(lightbarIdleMutex);
         --count;
     }
-    return count > 1;
+    return count > 0;
 }
 #else
-bool processIsRunning(std::uint32_t) { return true; }
 bool bridgeEngineRunning() { return false; }
-bool otherApexProcessRunning() { return false; }
+bool otherApexProcessRunning(bool&) { return false; }
 #endif
 
 bool openProfileController(std::optional<asb::flydigi::Apex5Device>& controller,
@@ -504,14 +496,16 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
     auto spaceStationNextFallbackRead = std::chrono::steady_clock::time_point{};
     auto spaceStationNextReadAllowed = std::chrono::steady_clock::time_point{};
     ControllerChargeMonitor chargeMonitor;
+    OwnerProcessWatch ownerWatch(ownerProcessId);
     const auto shouldStop = [&]() {
         if (g_stopRequested.load(std::memory_order_relaxed)) return true;
         if (!stopFile.empty()) {
             std::error_code error;
             if (std::filesystem::exists(stopFile, error)) return true;
         }
-        return !processIsRunning(ownerProcessId);
+        return ownerWatch.exited();
     };
+    bool spaceStationRunning = false;
     const auto pauseRequested = [&]() {
         if (!pauseFile.empty()) {
             std::error_code error;
@@ -521,7 +515,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             std::error_code error;
             if (std::filesystem::exists(editorPauseFile, error)) return true;
         }
-        return otherApexProcessRunning();
+        return otherApexProcessRunning(spaceStationRunning);
     };
     const auto showSlot = [&](int slot, const std::string& source) {
         if (slot < 1 || slot > asb::flydigi::kDockPresetOffSlot) return;
@@ -731,7 +725,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
         const bool apex6Controller =
             controller && controller->identity() &&
             controller->identity()->isApex6();
-        if (!apex6Controller && flydigiSpaceStationAppRunning()) {
+        if (!apex6Controller && spaceStationRunning) {
             if (!spaceStationMode) {
                 spaceStationMode = true;
                 primeSpaceStationLog(spaceStationWatch);

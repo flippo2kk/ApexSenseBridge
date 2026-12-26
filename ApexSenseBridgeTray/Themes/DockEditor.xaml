@@ -321,6 +321,14 @@
         </Setter>
     </Style>
 
+    <DataTemplate x:Key="GradientColorTemplate">
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding Number}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <Border Width="16" Height="16" Margin="3,0,0,0" CornerRadius="4" Background="{Binding Swatch}"
+                    BorderBrush="#50FFFFFF" BorderThickness="1"/>
+        </StackPanel>
+    </DataTemplate>
+
     <Style x:Key="DockSwatchButton" TargetType="Button">
 <Setter Property="BorderBrush" Value="#40FFFFFF"/>
 <Setter Property="BorderThickness" Value="1"/>

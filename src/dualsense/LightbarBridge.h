@@ -97,6 +97,7 @@ private:
     void restoreApex6();
     [[nodiscard]] static std::filesystem::path apex6BackupPath();
     bool writeApex5Color(std::uint8_t r, std::uint8_t g, std::uint8_t b,
+                         const std::optional<LightbarPalette>& palette,
                          std::string& error);
     bool needsWriteLocked() const noexcept;
     bool targetDrifted(std::uint8_t r, std::uint8_t g, std::uint8_t b);

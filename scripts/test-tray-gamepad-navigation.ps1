@@ -86,6 +86,44 @@ try {
     }
     $count++
 
+    # Exercise the title bar and both layouts without showing a window.
+    $maximize = Get-Control "BtnMaximize"
+    $chrome = [Windows.Shell.WindowChrome]::GetWindowChrome($window)
+    if ($chrome.CaptionHeight -le 0 -or -not [Windows.Shell.WindowChrome]::GetIsHitTestVisibleInChrome($maximize)) {
+        throw "The caption or the maximize button is not hit-testable"
+    }
+    $maximize.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+    if ($window.WindowState -ne "Maximized") { throw "Maximize button failed" }
+    $maximize.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+    if ($window.WindowState -ne "Normal") { throw "Restore button failed" }
+    $count++
+
+    function Set-TestWidth([int]$width) {
+        $root = $window.Content
+        $root.Measure([Windows.Size]::new($width, 800))
+        $root.Arrange([Windows.Rect]::new(0, 0, $width, 800))
+        $root.UpdateLayout()
+    }
+    $row = [array]::IndexOf((Call "GetSettingsCol1Items" @($true)), (Get-Control "TileSpeakerAudioRouting"))
+    Call "SetSettingsNav" @(1, $row)
+    Set-TestWidth 1600
+    if ([Windows.Controls.Grid]::GetColumn((Get-Control "SettingsDevices")) -ne 2 -or
+        (Call "GetFocusedSettingsItem").Name -ne "TileSpeakerAudioRouting") { throw "Wide layout lost audio focus" }
+    Call "OnGamepadLeft"
+    if ((Get-Control "settingsCol") -ne 1) { throw "Left did not reach controller settings" }
+    Call "OnGamepadRight"
+    if ((Get-Control "settingsCol") -ne 2) { throw "Right did not reach device settings" }
+    $count++
+    $row = [array]::IndexOf((Call "GetDeviceItems" @($true)), (Get-Control "BtnCheckUpdates"))
+    Call "SetSettingsNav" @(2, $row)
+    Set-TestWidth 964
+    if ([Windows.Controls.Grid]::GetColumn((Get-Control "SettingsDevices")) -ne 1 -or
+        (Get-Control "settingsCol") -ne 0 -or (Call "GetFocusedSettingsItem").Name -ne "BtnCheckUpdates") {
+        throw "Restoring the compact layout lost diagnostics focus"
+    }
+    if (-not (Get-Control "BtnCheckUpdates").Content) { throw "Resizing cleared localized button text" }
+    $count++
+
     # Home row 0: action tiles, replaced by recovery buttons when a session awaits a decision.
     if ((Get-Names (Call "GetDashboardActionItems" @($true))) -ne "") { throw "Hidden home tab is navigable" }
     Call "SetCurrentTab" @([int]0)

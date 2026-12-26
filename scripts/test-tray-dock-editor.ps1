@@ -317,6 +317,54 @@ try {
         Call "OnBlankFrameClick" @($null,$null)
         $blank = Get-Field "CurrentFrame"
         Assert ($preset.Frames.Count -eq 3 -and !$blank.IsPixelOn(0)) "blank frame was not inserted"
+        $angle = Get-Field "SliderGradientAngle"
+        Call "OnGradientDragStarted" @($angle, $null)
+        $angle.Value = 20
+        $angle.Value = 45
+        $preview = (Get-Field "GradientSwatch").Background
+        Assert ($preview.EndPoint.X -gt $preview.StartPoint.X -and
+            $preview.EndPoint.Y -gt $preview.StartPoint.Y) "gradient preview did not rotate"
+        Assert ($blank.Rgb[0] -eq 255 -and $blank.Rgb[41] -gt 0 -and
+            $blank.Rgb[41] -lt 255 -and $blank.Rgb[485] -eq 255) "live diagonal gradient failed"
+        $angle.Value = 270
+        Assert ($blank.Rgb[2] -eq 255 -and $blank.Rgb[483] -eq 255) "upward gradient failed"
+        Call "OnGradientDragCompleted" @($angle, $null)
+        Call "OnUndo" @()
+        $blank = Get-Field "CurrentFrame"
+        Assert (!$blank.IsPixelOn(0) -and !$blank.IsPixelOn(80)) "one undo should revert the whole drag"
+        # A 12-pitch span gives exact LED positions for halves and thirds.
+        foreach ($index in @(0, 2, 4, 6, 8, 12)) { $blank.SetPixel($index, 255, 255, 255) }
+        $stops = Get-Field "GradientColorsPanel"
+        $hex = Get-Field "TxtHex"
+        Call "OnAddGradientColor" @($null, $null)
+        $hex.Text = "#00FF00"
+        $angle.Value = 0
+        Assert ($blank.Rgb[0] -eq 255 -and $blank.Rgb[20] -eq 255 -and $blank.Rgb[37] -eq 255) "three-color gradient failed"
+        Call "OnAddGradientColor" @($null, $null)
+        $hex.Text = "#FFFF00"
+        Assert ($stops.Children.Count -eq 4 -and !(Get-Field "BtnAddGradientColor").IsEnabled) "four-color limit failed"
+        $stops.Children[1].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+        Assert ($hex.Text -eq "#0000FF") "clicking a gradient color did not load it into the palette"
+        $hex.Text = "#00FFFF"
+        Call "ApplyGradient" @($false)
+        Assert ($blank.Rgb[0] -eq 255 -and $blank.Rgb[13] -eq 255 -and $blank.Rgb[14] -eq 255 -and
+            $blank.Rgb[25] -eq 255 -and $blank.Rgb[26] -eq 0 -and $blank.Rgb[36] -eq 255 -and
+            $blank.Rgb[37] -eq 255 -and !$blank.IsPixelOn(1)) "four-color stops or mask failed"
+        Assert ($blank.Rgb[6] -eq $blank.Rgb[7] -and $blank.Rgb[6] -gt 0 -and $blank.Rgb[6] -lt 255) "interpolation between stops failed"
+        Call "OnSwapColorsClick" @($null, $null)
+        $colors = (Get-Field "GradientSwatch").Background.GradientStops
+        Assert ($colors.Count -eq 4 -and $colors[0].Color -eq [Windows.Media.Colors]::Yellow -and
+            $colors[1].Color -eq [Windows.Media.Colors]::Lime -and $colors[2].Color -eq [Windows.Media.Colors]::Cyan -and
+            $colors[3].Color -eq [Windows.Media.Colors]::Red) "reversing four colors failed"
+        Call "OnRemoveGradientColor" @($null, $null)
+        Assert ($hex.Text -eq "#00FFFF" -and $stops.Children.Count -eq 3) "wrong gradient color removed"
+        Call "OnRemoveGradientColor" @($null, $null)
+        Assert ($stops.Children.Count -eq 2 -and !(Get-Field "BtnRemoveGradientColor").IsEnabled) "two-color minimum failed"
+        $hex.Text = "#0000FF"
+        Call "SelectGradientColor" @(0)
+        $hex.Text = "#FF0000"
+        [Array]::Clear($blank.Rgb, 0, $blank.Rgb.Length)
+        $count++
         Call "ApplyGradient" @($true)
         Assert ($blank.Rgb[0] -eq 255 -and $blank.Rgb[485] -eq 255 -and $blank.IsPixelOn(80)) "vertical gradient failed"
         Call "OnShiftFrameClick" @((Get-Field "BtnEarlier"), $null)
@@ -398,6 +446,29 @@ try {
         $set.SlotMap = $slotMapBefore
         Call "RefreshPresetList" @()
         Call "SelectPreset" @($selectedBefore)
+        $count++
+
+        # Resize the editor without opening a desktop window or touching saved presets.
+        $chrome = [Windows.Shell.WindowChrome]::GetWindowChrome($window)
+        Assert ($window.ResizeMode -eq "CanResize" -and $chrome.ResizeBorderThickness.Left -gt 0) "resize border missing"
+        $root = $window.Content
+        $canvas = Get-Field "LedCanvas"
+        $previousWidth = 0
+        foreach ($size in @(@(864,642), @(1280,720), @(1600,1000))) {
+            $width, $height = $size
+            $root.Measure([Windows.Size]::new($width, $height))
+            $root.Arrange([Windows.Rect]::new(0, 0, $width, $height))
+            $root.UpdateLayout()
+            $matrix = $canvas.TransformToAncestor($root).TransformBounds([Windows.Rect]::new($canvas.RenderSize))
+            Assert ($matrix.Width -gt $previousWidth -and
+                [Math]::Abs($matrix.Width / $matrix.Height - $canvas.Width / $canvas.Height) -lt 0.001) "matrix distorted or failed to scale"
+            $previousWidth = $matrix.Width
+            foreach ($name in @("BtnClose", "BtnMaximize", "BtnSave", "BtnGradient", "BtnInsertOff")) {
+                $control = Get-Field $name
+                $bounds = $control.TransformToAncestor($root).TransformBounds([Windows.Rect]::new($control.RenderSize))
+                Assert ($bounds.Width -gt 0 -and $bounds.Right -le $width -and $bounds.Bottom -le $height) "$name outside resized editor"
+            }
+        }
         $count++
     }
     finally {

@@ -1443,6 +1443,9 @@ namespace ApexSenseBridgeTray.Services
                    lower == "explorer.exe" ||
                    lower == "taskmgr.exe" ||
                    lower == "apexsensebridge.exe" ||
+                   lower == "apexsensebridgedock.exe" ||
+                   lower == "apexsensebridgergb.exe" ||
+                   lower == "apexsensebridgerecovery.exe" ||
                    lower == "apexsensebridgetray.exe" ||
                    lower == "apexsensebridgecontrol.exe" ||
                    lower == "applicationframehost.exe" ||

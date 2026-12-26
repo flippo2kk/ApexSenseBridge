@@ -194,11 +194,11 @@ void testBridge() {
     send(b); send(a); send(b); waitFor(9);
     send(c); waitFor(10);
     bridge.restore();
-    const auto gradient = buildTwoColorGradientRam({200,8,31}, {4,25,242}, 42, 100, true);
+    const auto gradient = buildFadeThroughBlackLightingRam({200,8,31}, {4,25,242}, 42, 100, true);
     const auto solidB = buildSolidLightingRam(b.red, b.green, b.blue, 42, true);
     assert(pad->commits.size() == 11);
     assert(pad->commits[2] == gradient);
-    const auto reversed = buildTwoColorGradientRam({4,25,242}, {200,8,31}, 42, 100, true);
+    const auto reversed = buildFadeThroughBlackLightingRam({4,25,242}, {200,8,31}, 42, 100, true);
     for (auto i : {6, 8}) assert(pad->commits[i] == reversed);
     for (auto i : {0, 3, 5, 7}) assert(pad->commits[i] == solidB);
     assert(pad->commits[9] == buildSolidLightingRam(c.red, c.green, c.blue, 42, true));

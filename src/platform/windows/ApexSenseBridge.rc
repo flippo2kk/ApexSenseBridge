@@ -1,11 +1,26 @@
 #include <windows.h>
 #include <winver.h>
+#pragma code_page(65001)
+
+#if defined(ASB_ROLE_DOCK)
+#define ASB_DESCRIPTION "ASB — Синхронизация док-станции"
+#elif defined(ASB_ROLE_RGB)
+#define ASB_DESCRIPTION "ASB — RGB-подсветка геймпада"
+#elif defined(ASB_ROLE_RECOVERY)
+#define ASB_DESCRIPTION "ASB — Восстановление геймпада (HidHide)"
+#elif defined(ASB_ROLE_ENGINE)
+#define ASB_DESCRIPTION "ASB — Мост геймпада и диагностика"
+#elif defined(ASB_ROLE_CONTROL)
+#define ASB_DESCRIPTION "ASB — Панель управления"
+#else
+#define ASB_DESCRIPTION "ApexSenseBridge Extended diagnostics"
+#endif
 
 #ifndef ASB_VERSION_MAJOR
 #define ASB_VERSION_MAJOR 1
 #define ASB_VERSION_MINOR 2
-#define ASB_VERSION_PATCH 7
-#define ASB_VERSION_STRING "1.2.7"
+#define ASB_VERSION_PATCH 8
+#define ASB_VERSION_STRING "1.2.8"
 #endif
 
 #ifndef ASB_RELEASE_LABEL
@@ -33,7 +48,7 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "ApexSenseBridge Extended contributors\0"
-            VALUE "FileDescription", "ApexSenseBridge Extended engine and command-line diagnostics\0"
+            VALUE "FileDescription", ASB_DESCRIPTION "\0"
             VALUE "FileVersion", ASB_VERSION_STRING ".0\0"
             VALUE "ProductName", "ApexSenseBridge Extended\0"
             VALUE "ProductVersion", ASB_RELEASE_LABEL "\0"

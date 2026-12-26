@@ -9,7 +9,7 @@ using System.Threading;
 
 namespace ApexSenseBridgeTray.Services
 {
-    // Supervises the hidden "ApexSenseBridge.exe dock-profile-sync" helper that
+    // Supervises the hidden ApexSenseBridgeDock helper that
     // mirrors the active onboard Apex profile (1..4) onto the Flydigi Charging
     // Dock 2 Pro as one large LED digit while no bridge session is running. The
     // helper pauses itself while a bridge engine owns the controller; the engine
@@ -189,7 +189,7 @@ namespace ApexSenseBridgeTray.Services
             DisposeProcessLocked();
             try
             {
-                var engine = InstallLocator.ResolveEngine();
+                var engine = InstallLocator.ResolveHelper("ApexSenseBridgeDock.exe");
                 if (string.IsNullOrWhiteSpace(engine) || !File.Exists(engine)) return;
                 Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
                 try { if (File.Exists(stopFile)) File.Delete(stopFile); } catch { }

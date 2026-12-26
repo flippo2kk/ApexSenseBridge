@@ -40,6 +40,8 @@
 #include <tlhelp32.h>
 #endif
 
+#include "cli/OwnerProcessWatch.h"
+
 namespace asb::cli {
 
 #ifdef _WIN32
@@ -78,8 +80,8 @@ struct LightbarIdleState {
 
 struct RunningProcessInfo {
     std::wstring exeName;
-    std::wstring fullPath;
-    bool hasFullPath = false;
+    DWORD processId = 0;
+    std::optional<std::wstring> fullPath;
 };
 
 struct EffectiveColor {
@@ -363,14 +365,21 @@ bool namedMutexExists(const wchar_t* name) {
     return GetLastError() == ERROR_ACCESS_DENIED;
 }
 
-std::vector<std::uint32_t> enumerateApexSenseBridgeProcessIds() {
+std::vector<std::uint32_t> enumerateApexSenseBridgeProcessIds(
+    bool& separateDock, std::vector<RunningProcessInfo>* games) {
     std::vector<std::uint32_t> processIds;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return processIds;
+    const DWORD self = GetCurrentProcessId();
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof(entry);
     for (BOOL more = Process32FirstW(snapshot, &entry); more;
          more = Process32NextW(snapshot, &entry)) {
+        if (!entry.th32ProcessID || entry.th32ProcessID == self) continue;
+        if (games && hasExeExtension(entry.szExeFile)) {
+            games->push_back({entry.szExeFile, entry.th32ProcessID, std::nullopt});
+        }
+        if (equalsIgnoreCase(entry.szExeFile, L"ApexSenseBridgeDock.exe")) separateDock = true;
         if (equalsIgnoreCase(entry.szExeFile, L"ApexSenseBridge.exe")) {
             processIds.push_back(
                 static_cast<std::uint32_t>(entry.th32ProcessID));
@@ -391,21 +400,19 @@ constexpr auto kOtherApexProcessGracePeriod = std::chrono::milliseconds(1500);
 // Tray's controller detection spawns a short-lived "ApexSenseBridge.exe list"
 // every ~2 seconds. Pausing for every such probe would restore and re-apply
 // the idle color constantly, so other ApexSenseBridge.exe work is only treated
-// as busy once the same PID has stayed alive for the grace period. The dock
-// helper shares this image name; its single-instance mutex subtracts it.
+// as busy once the same PID has stayed alive for the grace period. Only
+// subtract the dock when it is using the single-executable fallback.
 class OtherApexProcessTracker {
 public:
     void reset() { entries_.clear(); }
 
-    bool persistentOtherProcessRunning(bool dockHelperRunning) {
+    bool persistentOtherProcessRunning(std::vector<RunningProcessInfo>* games) {
         const auto now = std::chrono::steady_clock::now();
-        const auto current = enumerateApexSenseBridgeProcessIds();
-        const std::uint32_t ownProcessId =
-            static_cast<std::uint32_t>(GetCurrentProcessId());
+        bool separateDock = false;
+        const auto current = enumerateApexSenseBridgeProcessIds(separateDock, games);
         std::vector<Entry> next;
         next.reserve(current.size());
         for (const auto processId : current) {
-            if (processId == ownProcessId) continue;
             const auto existing = std::find_if(
                 entries_.begin(), entries_.end(),
                 [processId](const Entry& entry) {
@@ -424,7 +431,7 @@ public:
                 ++persistent;
             }
         }
-        if (dockHelperRunning && persistent > 0) --persistent;
+        if (persistent > 0 && !separateDock && namedMutexExists(kDockProfileSyncMutexName)) --persistent;
         return persistent > 0;
     }
 
@@ -436,13 +443,16 @@ private:
     std::vector<Entry> entries_;
 };
 
-PauseReason currentPauseReason(OtherApexProcessTracker& otherProcesses) {
+PauseReason currentPauseReason(OtherApexProcessTracker& otherProcesses,
+                               const std::filesystem::path& stateFile, LightbarIdleState& state,
+                               std::vector<RunningProcessInfo>& games) {
     if (namedMutexExists(kBridgeEngineMutexName)) {
         otherProcesses.reset();
         return PauseReason::BridgeEngine;
     }
-    const bool dockHelperRunning = namedMutexExists(kDockProfileSyncMutexName);
-    if (otherProcesses.persistentOtherProcessRunning(dockHelperRunning)) {
+    state = readLightbarIdleState(stateFile);
+    // Reuse one process snapshot for contention and per-game RGB.
+    if (otherProcesses.persistentOtherProcessRunning(state.gameRules.empty() ? nullptr : &games)) {
         return PauseReason::OtherApexProcess;
     }
     return PauseReason::None;
@@ -460,77 +470,23 @@ const char* pauseReasonText(PauseReason reason) {
     return "";
 }
 
-class OwnerProcessWatch {
-public:
-    explicit OwnerProcessWatch(std::uint32_t processId) {
-        if (processId == 0) return;
-        handle_ = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
-                              FALSE, processId);
-        if (handle_ == nullptr) exited_ = true;
-    }
-    ~OwnerProcessWatch() {
-        if (handle_ != nullptr) CloseHandle(handle_);
-    }
-    OwnerProcessWatch(const OwnerProcessWatch&) = delete;
-    OwnerProcessWatch& operator=(const OwnerProcessWatch&) = delete;
-
-    [[nodiscard]] bool exited() {
-        if (exited_) return true;
-        if (handle_ == nullptr) return false;
-        if (WaitForSingleObject(handle_, 0) == WAIT_OBJECT_0) {
-            exited_ = true;
-            return true;
-        }
-        DWORD exitCode = STILL_ACTIVE;
-        if (GetExitCodeProcess(handle_, &exitCode) && exitCode != STILL_ACTIVE) {
-            exited_ = true;
-            return true;
-        }
-        return false;
-    }
-
-private:
-    HANDLE handle_ = nullptr;
-    bool exited_ = false;
-};
-
-std::vector<RunningProcessInfo> enumerateRunningProcesses() {
-    std::vector<RunningProcessInfo> processes;
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) return processes;
-    const DWORD ownProcessId = GetCurrentProcessId();
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof(entry);
-    for (BOOL more = Process32FirstW(snapshot, &entry); more;
-         more = Process32NextW(snapshot, &entry)) {
-        if (entry.th32ProcessID == 0 || entry.th32ProcessID == ownProcessId) {
-            continue;
-        }
-        const std::wstring exeName(entry.szExeFile);
-        if (!hasExeExtension(exeName)) continue;
-        RunningProcessInfo info;
-        info.exeName = exeName;
-        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
-                                     entry.th32ProcessID);
-        if (process != nullptr) {
-            std::array<wchar_t, 32768> path{};
-            DWORD length = static_cast<DWORD>(path.size());
-            if (QueryFullProcessImageNameW(process, 0, path.data(), &length) &&
-                length > 0) {
-                info.fullPath.assign(path.data(), length);
-                info.hasFullPath = true;
-            }
-            CloseHandle(process);
-        }
-        processes.push_back(std::move(info));
-    }
-    CloseHandle(snapshot);
-    return processes;
+// Most rules only specify an EXE name. Query the full path only for a
+// matching name and a path-specific rule, at most once per snapshot.
+std::wstring queryProcessPath(DWORD processId) {
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
+    if (!process) return {};
+    std::array<wchar_t, 32768> path;
+    DWORD length = static_cast<DWORD>(path.size());
+    const bool ok = QueryFullProcessImageNameW(process, 0, path.data(), &length) != FALSE;
+    CloseHandle(process);
+    if (!ok) return {};
+    std::replace(path.begin(), path.begin() + length, L'/', L'\\');
+    return std::wstring(path.data(), length);
 }
 
 const RunningProcessInfo* findProcessForPattern(
     std::string_view patternView,
-    const std::vector<RunningProcessInfo>& processes) {
+    std::vector<RunningProcessInfo>& processes) {
     std::string_view pattern = trimView(patternView);
     if (pattern.size() >= 2 && pattern.front() == '"' &&
         pattern.back() == '"') {
@@ -544,11 +500,11 @@ const RunningProcessInfo* findProcessForPattern(
         widePattern.find(L'/') != std::wstring::npos;
     if (pathPattern) {
         std::replace(widePattern.begin(), widePattern.end(), L'/', L'\\');
-        for (const auto& process : processes) {
-            if (!process.hasFullPath) continue;
-            std::wstring candidate = process.fullPath;
-            std::replace(candidate.begin(), candidate.end(), L'/', L'\\');
-            if (equalsIgnoreCase(widePattern, candidate)) return &process;
+        const auto file = std::wstring_view(widePattern).substr(widePattern.find_last_of(L'\\') + 1);
+        for (auto& process : processes) {
+            if (!equalsIgnoreCase(file, process.exeName)) continue;
+            if (!process.fullPath) process.fullPath = queryProcessPath(process.processId);
+            if (equalsIgnoreCase(widePattern, *process.fullPath)) return &process;
         }
     } else {
         for (const auto& process : processes) {
@@ -560,10 +516,10 @@ const RunningProcessInfo* findProcessForPattern(
     return nullptr;
 }
 
-EffectiveColor chooseEffectiveColor(const LightbarIdleState& state) {
+EffectiveColor chooseEffectiveColor(const LightbarIdleState& state,
+                                    std::vector<RunningProcessInfo>& processes) {
     EffectiveColor effective;
     if (!state.gameRules.empty()) {
-        const auto processes = enumerateRunningProcesses();
         for (const auto& rule : state.gameRules) {
             for (const auto& pattern : rule.patterns) {
                 const RunningProcessInfo* matched =
@@ -756,8 +712,10 @@ int runLightbarIdleLoop(const LightbarIdleOptions& options) {
             break;
         }
 
+        LightbarIdleState state;
+        std::vector<RunningProcessInfo> games;
         const PauseReason pauseReason =
-            currentPauseReason(otherProcesses);
+            currentPauseReason(otherProcesses, options.stateFile, state, games);
         if (pauseReason != PauseReason::None) {
             if (controller || lightbarBridge) releaseController("paused");
             if (!pausedLogged || pausedReason != pauseReason) {
@@ -778,9 +736,7 @@ int runLightbarIdleLoop(const LightbarIdleOptions& options) {
             appendLightbarIdleLog("resumed.");
         }
 
-        const LightbarIdleState state =
-            readLightbarIdleState(options.stateFile);
-        const EffectiveColor effective = chooseEffectiveColor(state);
+        const EffectiveColor effective = chooseEffectiveColor(state, games);
 
         if (!effective.color) {
             if (controller || lightbarBridge) {

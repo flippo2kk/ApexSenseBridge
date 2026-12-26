@@ -44,28 +44,6 @@
 
 namespace asb::cli {
 
-std::atomic_bool g_stopRequested{false};
-
-#ifdef _WIN32
-namespace {
-BOOL WINAPI consoleHandler(DWORD event) {
-    if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT ||
-        event == CTRL_CLOSE_EVENT || event == CTRL_LOGOFF_EVENT ||
-        event == CTRL_SHUTDOWN_EVENT) {
-        g_stopRequested.store(true, std::memory_order_relaxed);
-        return TRUE;
-    }
-    return FALSE;
-}
-} // namespace
-#endif
-
-void installConsoleHandler() {
-#ifdef _WIN32
-    SetConsoleCtrlHandler(consoleHandler, TRUE);
-#endif
-}
-
 std::string narrowAscii(const std::wstring& value) {
     std::string out;
     out.reserve(value.size());
@@ -247,6 +225,26 @@ std::string describeCandidateSelection(const CandidateSelection& selection,
            << ". ApexSenseBridge bridges one controller at a time: the first "
               "interface in 'list' order that answers the identity check.";
     return output.str();
+}
+
+std::optional<asb::flydigi::Apex5Device> openSelectedPath(
+    const std::string& path, const std::function<bool()>& shouldStop,
+    std::string& error, DeviceOpenFailure& failure) {
+    failure = DeviceOpenFailure::Other;
+    const auto candidates = orderedCandidates(error);
+    const auto candidate = std::find_if(candidates.begin(), candidates.end(),
+        [&path](const auto& info) { return narrowAscii(info.path) == path; });
+    if (candidate == candidates.end()) {
+        error = "Selected APEX controller is no longer connected.";
+        return std::nullopt;
+    }
+    auto device = asb::flydigi::Apex5Device::open(*candidate, error);
+    if (!device) return std::nullopt;
+    if (!device->verifyIdentity(error, shouldStop)) {
+        if (device->identityUnanswered()) failure = DeviceOpenFailure::IdentityUnanswered;
+        return std::nullopt;
+    }
+    return device;
 }
 
 std::optional<asb::flydigi::Apex5Device> openFirstVerifiedCandidate(

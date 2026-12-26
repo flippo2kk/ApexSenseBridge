@@ -106,6 +106,18 @@ std::vector<std::uint8_t> buildTwoColorGradientRam(
         static_cast<std::uint8_t>(vibration)});
 }
 
+std::vector<std::uint8_t> buildFadeThroughBlackLightingRam(
+    std::array<std::uint8_t, 3> first, std::array<std::uint8_t, 3> second,
+    std::uint8_t brightness, std::uint8_t speed, bool vibration) {
+    // Include a black palette entry on each side so the firmware fades
+    // each hue down before starting the other, including at the loop boundary.
+    return wrapLighting(std::array<std::uint8_t, 17>{
+        kLightingGradient, brightness, speed, 4,
+        first[0], first[1], first[2], 0, 0, 0,
+        second[0], second[1], second[2], 0, 0, 0,
+        static_cast<std::uint8_t>(vibration)});
+}
+
 std::optional<LightingConfig> parseLightingRam(
     std::span<const std::uint8_t> ram) noexcept {
     if (ram.size() < kEnvelopeSize + kLightingHeaderSize + 2) return std::nullopt;

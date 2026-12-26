@@ -293,18 +293,40 @@ namespace ApexSenseBridgeTray
                     int generation = Interlocked.Increment(ref manualBridgeGeneration);
                     bool wasManual = manualBridgeActive;
                     manualBridgeActive = false;
+                    bool handover = string.Equals(reason, EngineSessionManager.ControllerSwitchReason, StringComparison.Ordinal);
                     if (!sessionEnding)
                     {
-                        try
+                        if (handover)
                         {
-                            dockProfileSyncService?.ResumeAfterBridge();
-                            LightbarIdleService.ResumeAfterBridge();
+                            // Keep idle HID helpers suspended through the new
+                            // engine's startup. Resume only if the handover fails.
+                            ThreadPool.QueueUserWorkItem(_ =>
+                            {
+                                while (!sessionEnding && sessionManager.IsBusy) Thread.Sleep(100);
+                                if (!sessionEnding && !sessionManager.IsSessionActive)
+                                {
+                                    try
+                                    {
+                                        dockProfileSyncService?.ResumeAfterBridge();
+                                        LightbarIdleService.ResumeAfterBridge();
+                                    }
+                                    catch { }
+                                }
+                            });
                         }
-                        catch { }
+                        else
+                        {
+                            try
+                            {
+                                dockProfileSyncService?.ResumeAfterBridge();
+                                LightbarIdleService.ResumeAfterBridge();
+                            }
+                            catch { }
+                        }
                     }
                     bool firmwareStop = FirmwareUpdateGuard.IsActive ||
                         string.Equals(reason, FirmwareUpdateStopReason, StringComparison.OrdinalIgnoreCase);
-                    if (wasManual && !sessionEnding && !firmwareStop)
+                    if (wasManual && !sessionEnding && !firmwareStop && !handover)
                     {
                         bool playbackStop = string.Equals(reason, "Trigger effect playback",
                             StringComparison.OrdinalIgnoreCase);

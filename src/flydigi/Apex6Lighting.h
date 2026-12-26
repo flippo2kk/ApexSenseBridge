@@ -60,6 +60,9 @@ struct RamCommit {
 [[nodiscard]] std::vector<std::uint8_t> buildTwoColorGradientRam(
     std::array<std::uint8_t, 3> first, std::array<std::uint8_t, 3> second,
     std::uint8_t brightness, std::uint8_t speed, bool vibration);
+[[nodiscard]] std::vector<std::uint8_t> buildFadeThroughBlackLightingRam(
+    std::array<std::uint8_t, 3> first, std::array<std::uint8_t, 3> second,
+    std::uint8_t brightness, std::uint8_t speed, bool vibration);
 [[nodiscard]] std::optional<LightingConfig> parseLightingRam(
     std::span<const std::uint8_t> ram) noexcept;
 

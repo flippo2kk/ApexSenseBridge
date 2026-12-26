@@ -50,6 +50,9 @@ New-Item -ItemType Directory -Path $stagingFull -Force | Out-Null
 foreach ($name in @(
     "ApexSenseBridge.exe",
     "ApexSenseBridgeControl.exe",
+    "ApexSenseBridgeDock.exe",
+    "ApexSenseBridgeRGB.exe",
+    "ApexSenseBridgeRecovery.exe",
     "ApexSenseBridgeTray.exe",
     "ApexSenseBridgeTray.exe.config",
     "ApexSenseBridgeUpdater.exe",
@@ -61,7 +64,7 @@ foreach ($name in @(
 
 Copy-RequiredFile (Join-Path $projectRoot "data\supported_games.json") `
     (Join-Path $stagingFull "Data\supported_games.json")
-foreach ($document in @("APEX6_DUALSENSE_VALIDATION.md", "RELEASE_NOTES_1.2.7.md")) {
+foreach ($document in @("APEX6_DUALSENSE_VALIDATION.md", "RELEASE_NOTES_1.2.8.md")) {
     Copy-RequiredFile (Join-Path $projectRoot $document) (Join-Path $stagingFull "Docs\$document")
 }
 Copy-RequiredFile (Join-Path $projectRoot "assets\app.ico") `

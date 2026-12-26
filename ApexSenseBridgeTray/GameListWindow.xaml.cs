@@ -23,6 +23,46 @@ using System.Windows.Shapes;
 
 namespace ApexSenseBridgeTray
 {
+    // Stack each column independently so optional controller cards leave no gaps.
+    // The groups stay in the same visual tree across resizes, preserving focus and resources.
+    public sealed class SettingsColumns : Panel
+    {
+        private const double Gap = 16;
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            return LayoutColumns(availableSize.Width, true);
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            LayoutColumns(finalSize.Width, false);
+            return finalSize;
+        }
+
+        private Size LayoutColumns(double width, bool measure)
+        {
+            int count = 2;
+            foreach (UIElement group in InternalChildren)
+                count = Math.Max(count, Grid.GetColumn(group) + 1);
+
+            double columnWidth = Math.Max(0, (width - Gap * (count - 1)) / count);
+            var offsets = new double[count];
+            double desiredWidth = 0;
+            foreach (UIElement group in InternalChildren)
+            {
+                int col = Grid.GetColumn(group);
+                if (measure)
+                    group.Measure(new Size(columnWidth, double.PositiveInfinity));
+                else
+                    group.Arrange(new Rect(col * (columnWidth + Gap), offsets[col], columnWidth, group.DesiredSize.Height));
+                offsets[col] += group.DesiredSize.Height;
+                desiredWidth = Math.Max(desiredWidth, group.DesiredSize.Width);
+            }
+            return new Size(desiredWidth * count + Gap * (count - 1), offsets.Max());
+        }
+    }
+
     public partial class GameListWindow : Window
     {
         private readonly CloudGameListService gameListService;
@@ -64,6 +104,7 @@ namespace ApexSenseBridgeTray
         private bool updatingTouchpadStickButtons;
         private bool preparedLaunchPending;
         private bool dualBridgeImplicitManual;
+        private bool controllerSwitchPending;
         private bool manualForcedStartPending;
         private bool viewInitialized;
         private Brush hintErrorBrush;
@@ -92,6 +133,8 @@ namespace ApexSenseBridgeTray
             LstGames.ItemsSource = filteredGames;
             LstLearned.ItemsSource = filteredLearned;
             if (LstDashboardFeatured != null) LstDashboardFeatured.ItemsSource = dashboardFeaturedGames;
+            originalHalo = ControllerHalo.Fill;
+            InitializeSeasonPicker();
             if (ScrollCertified != null) ScrollCertified.ScrollChanged += OnCertifiedScrollChanged;
 
             gamepadNav = new GamepadNavigationService(this);
@@ -136,7 +179,7 @@ namespace ApexSenseBridgeTray
             PopulateAudioDeviceCombos();
             UpdateSettingsView();
 
-            controllerDetection = new ControllerDetectionService();
+            controllerDetection = new ControllerDetectionService(() => sessionManager != null && sessionManager.IsBusy);
             controllerDetection.Select(settings != null ? settings.SelectedControllerKey : null);
             controllerDetection.ControllersChanged += OnDetectionControllersChanged;
             controllerDetection.StatusChanged += OnDetectionStatusChanged;
@@ -236,6 +279,7 @@ namespace ApexSenseBridgeTray
                     UpdateTabTitles();
                     UpdateDashboardStatus();
                     PopulateAudioDeviceCombos();
+                    InitializeSeasonPicker();
                     UpdateSettingsView();
                     UpdateDetailPane();
                     UpdateControllerStatus(lastControllerStatus);
@@ -254,10 +298,9 @@ namespace ApexSenseBridgeTray
         private int dashboardJumpCol = 0;
         private int dashboardShelfIndex = 0;
 
-        // Settings navigation: 2 columns
-        private int settingsCol = 0; // 0 = Left (general), 1 = Right (controller feel)
-        private int settingsRow0 = 0; // row in Left column
-        private int settingsRow1 = 0; // row in Right column
+        private int settingsCol;
+        private readonly int[] settingsRows = new int[3];
+        private bool wideSettings;
 
         // Learned navigation
         // section 0 = Toolbar (col 0: Add custom game, col 1: SelectAll, col 2: Export, col 3: Delete)
@@ -371,7 +414,7 @@ namespace ApexSenseBridgeTray
                 }
                 else SetLearnedToolbarNav(0);
             }
-            else if (currentTabIndex == 3) SetSettingsNav(settingsCol, settingsCol == 0 ? settingsRow0 : settingsRow1);
+            else if (currentTabIndex == 3) SetSettingsNav(settingsCol, settingsRows[settingsCol]);
         }
 
         private void OnGamepadTabCycle(int delta)
@@ -545,15 +588,58 @@ namespace ApexSenseBridgeTray
             }
         }
 
-        // --- Settings Navigation (2 Columns) ---
+        // --- Settings layout and navigation ---
+        private void OnSettingsSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (e.WidthChanged) UpdateSettingsLayout();
+        }
+
+        private void UpdateSettingsLayout()
+        {
+            // Reserve at least 450 DIPs per column. Without a controller, keep
+            // the audio options directly below the connection hint.
+            bool wide = SettingsGrid.ActualWidth >= 1390 && PnlControllerEffects.Visibility == Visibility.Visible;
+            if (wideSettings == wide) return;
+
+            var focused = GetFocusedSettingsItem();
+            wideSettings = wide;
+            Grid.SetColumn(SettingsDevices, wide ? 2 : 1);
+            Grid.SetColumn(SettingsDiagnostics, wide ? 2 : 0);
+            SettingsGrid.InvalidateMeasure();
+
+            // The same item can move between columns as the window is resized.
+            settingsCol = Math.Min(settingsCol, wide ? 2 : 1);
+            for (int col = 0; col <= (wide ? 2 : 1); col++)
+            {
+                int row = Array.IndexOf(GetSettingsItems(col), focused);
+                if (row < 0) continue;
+                settingsCol = col;
+                settingsRows[col] = row;
+                break;
+            }
+            if (isGamepadMode && currentTabIndex == 3)
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (isGamepadMode && currentTabIndex == 3) SetSettingsNav(settingsCol, settingsRows[settingsCol]);
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        private FrameworkElement[] GetSettingsItems(int column)
+        {
+            if (column == 0) return GetSettingsCol0Items();
+            return column == 1 ? GetSettingsCol1Items() : GetDeviceItems();
+        }
+
         private FrameworkElement[] GetSettingsCol0Items(bool navigableOnly = true)
         {
             var items = new FrameworkElement[]
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
-                TileSettingNotifications, TileSettingStartupCheck, TileSettingAutostart, TileSettingStartBridge, TileSettingVersionStats, TileSettingLanguage, TileSettingDualBridge, TileSettingDualRumbleMirror,
-                BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
+                TileSettingSeason, TileSettingRecentGames, TileSettingNotifications, TileSettingStartupCheck,
+                TileSettingAutostart, TileSettingStartBridge, TileSettingVersionStats, TileSettingLanguage,
+                TileSettingDualBridge, TileSettingDualRumbleMirror
             }.Where(item => item != null);
+            if (!wideSettings) items = items.Concat(GetDiagnosticItems());
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
         }
 
@@ -565,17 +651,31 @@ namespace ApexSenseBridgeTray
                 TileSettingSyncLightbar, RowLightbarBrightness,
                 TileSettingDefaultRgb, BtnDefaultRgbColor,
                 TileSettingZoneEmulation, TileSettingApex6Rate2kHz, RowTriggerStrength, RowVibrationStrength,
-                RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations,
-                TileSettingDockProfileSync,
-                TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting
+                RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations
             }.Where(item => item != null);
+            if (!wideSettings) items = items.Concat(GetDeviceItems(false));
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
+        }
+
+        private FrameworkElement[] GetDeviceItems(bool navigableOnly = true)
+        {
+            var items = new FrameworkElement[]
+            {
+                TileSettingDockProfileSync, TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting
+            }.Where(item => item != null);
+            if (wideSettings) items = items.Concat(GetDiagnosticItems());
+            return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
+        }
+
+        private IEnumerable<FrameworkElement> GetDiagnosticItems()
+        {
+            return new FrameworkElement[] { BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates };
         }
 
         private FrameworkElement GetFocusedSettingsItem()
         {
-            var items = settingsCol == 0 ? GetSettingsCol0Items() : GetSettingsCol1Items();
-            int row = settingsCol == 0 ? settingsRow0 : settingsRow1;
+            var items = GetSettingsItems(settingsCol);
+            int row = settingsRows[settingsCol];
             return row >= 0 && row < items.Length ? items[row] : null;
         }
 
@@ -607,8 +707,8 @@ namespace ApexSenseBridgeTray
         private void SetSettingsNav(int col, int row)
         {
             ClearSettingsNavHighlights();
-            settingsCol = Math.Max(0, Math.Min(1, col));
-            var items = settingsCol == 0 ? GetSettingsCol0Items() : GetSettingsCol1Items();
+            settingsCol = Math.Max(0, Math.Min(wideSettings ? 2 : 1, col));
+            var items = GetSettingsItems(settingsCol);
             if (items.Length == 0 && settingsCol == 1)
             {
                 // Nothing to tune without an identified controller: stay on the general column.
@@ -618,8 +718,7 @@ namespace ApexSenseBridgeTray
             if (items.Length == 0) return;
 
             int clampedRow = Math.Max(0, Math.Min(items.Length - 1, row));
-            if (settingsCol == 0) settingsRow0 = clampedRow;
-            else settingsRow1 = clampedRow;
+            settingsRows[settingsCol] = clampedRow;
 
             ApplyHighlight(items[clampedRow]);
             ScrollElementIntoView(ScrollSettings, items[clampedRow]);
@@ -630,6 +729,10 @@ namespace ApexSenseBridgeTray
         {
             foreach (var item in GetSettingsCol0Items(false)) ClearElementHighlight(item);
             foreach (var item in GetSettingsCol1Items(false)) ClearElementHighlight(item);
+            if (wideSettings)
+            {
+                foreach (var item in GetDeviceItems(false)) ClearElementHighlight(item);
+            }
         }
 
         // --- Learned Navigation ---
@@ -831,7 +934,7 @@ namespace ApexSenseBridgeTray
                 }
                 else if (currentTabIndex == 3)
                 {
-                    int currentRow = settingsCol == 0 ? settingsRow0 : settingsRow1;
+                    int currentRow = settingsRows[settingsCol];
                     if (currentRow > 0) SetSettingsNav(settingsCol, currentRow - 1);
                 }
         }
@@ -865,8 +968,8 @@ namespace ApexSenseBridgeTray
                 }
                 else if (currentTabIndex == 3)
                 {
-                    var items = settingsCol == 0 ? GetSettingsCol0Items() : GetSettingsCol1Items();
-                    int currentRow = settingsCol == 0 ? settingsRow0 : settingsRow1;
+                    var items = GetSettingsItems(settingsCol);
+                    int currentRow = settingsRows[settingsCol];
                     if (currentRow < items.Length - 1) SetSettingsNav(settingsCol, currentRow + 1);
                 }
         }
@@ -906,7 +1009,7 @@ namespace ApexSenseBridgeTray
                 else if (currentTabIndex == 3)
                 {
                     if (TryAdjustFocusedSlider(-1)) return;
-                    if (settingsCol == 1) SetSettingsNav(0, settingsRow0);
+                    if (settingsCol > 0) SetSettingsNav(settingsCol - 1, settingsRows[settingsCol - 1]);
                 }
         }
 
@@ -945,7 +1048,7 @@ namespace ApexSenseBridgeTray
                 else if (currentTabIndex == 3)
                 {
                     if (TryAdjustFocusedSlider(1)) return;
-                    if (settingsCol == 0) SetSettingsNav(1, settingsRow1);
+                    if (settingsCol < (wideSettings ? 2 : 1)) SetSettingsNav(settingsCol + 1, settingsRows[settingsCol + 1]);
                 }
         }
 
@@ -1164,6 +1267,8 @@ namespace ApexSenseBridgeTray
                 if (item == TileSettingAutoDetect) OnSettingAutoDetectToggled(null, null);
                 else if (item == TileSettingAdaptive) OnSettingAdaptiveToggled(null, null);
                 else if (item == TileSettingHaptic) OnSettingHapticToggled(null, null);
+                else if (item == TileSettingSeason) CmbSeason.SelectedIndex = (CmbSeason.SelectedIndex + 1) % CmbSeason.Items.Count;
+                else if (item == TileSettingRecentGames) OnSettingRecentGamesToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
                 else if (item == TileSettingStartupCheck) OnSettingStartupCheckToggled(null, null);
                 else if (item == TileSettingAutostart) OnSettingAutostartToggled(null, null);
@@ -1185,9 +1290,9 @@ namespace ApexSenseBridgeTray
                 // Keep the focus ring on the same element after a toggle changed which rows are visible.
                 if (item != null)
                 {
-                    var items = settingsCol == 0 ? GetSettingsCol0Items() : GetSettingsCol1Items();
+                    var items = GetSettingsItems(settingsCol);
                     int index = Array.IndexOf(items, item);
-                    SetSettingsNav(settingsCol, index >= 0 ? index : (settingsCol == 0 ? settingsRow0 : settingsRow1));
+                    SetSettingsNav(settingsCol, index >= 0 ? index : settingsRows[settingsCol]);
                 }
             }
         }
@@ -1218,7 +1323,7 @@ namespace ApexSenseBridgeTray
         {
             if (currentTabIndex == 0)
             {
-                if (ScrollDashboardShelf != null)
+                if (dashboardFeaturedGames.Count > 0 && ScrollDashboardShelf != null)
                 {
                     ScrollDashboardShelf.ScrollToHorizontalOffset(
                         Math.Max(0, ScrollDashboardShelf.HorizontalOffset + deltaY));
@@ -1332,7 +1437,9 @@ namespace ApexSenseBridgeTray
 
         private void UpdateClock()
         {
-            if (TxtClock != null) TxtClock.Text = DateTime.Now.ToString("t", CultureInfo.CurrentCulture);
+            var now = DateTime.Now;
+            if (TxtClock != null) TxtClock.Text = now.ToString("t", CultureInfo.CurrentCulture);
+            if (settings?.SeasonalTheme == "Auto" && lastSeasonMonth != now.Month) ApplySeason(now.Month);
         }
 
         private void OnNavTabChanged(object sender, RoutedEventArgs e)
@@ -1536,6 +1643,7 @@ namespace ApexSenseBridgeTray
             bool headerWasSupported = IsHeaderFirmwareSupportedStatus(lastControllerStatus);
             bool headerSameModel = string.Equals(lastControllerStatus, status, StringComparison.OrdinalIgnoreCase);
             lastControllerStatus = status;
+            ApplySeason(DateTime.Now.Month);
 
             bool isApex4 = string.Equals(status, "apex4", StringComparison.OrdinalIgnoreCase);
             bool isApex5 = string.Equals(status, "apex5", StringComparison.OrdinalIgnoreCase);
@@ -1598,31 +1706,10 @@ namespace ApexSenseBridgeTray
             int connectedControllers = controllerDetection != null ? controllerDetection.CandidateCount : 0;
             bool hasChoice = connectedControllers > 1;
 
-            Brush activeStroke = (Brush)FindResource("PlayStationBlue");
             Brush mutedStroke = (Brush)FindResource("TextMuted");
             Brush activeText = (Brush)FindResource("TextPrimary");
 
-            // 1. Hero banner on Dashboard (exact model image; never substitute another model)
-            if (ImgDashboardController != null)
-            {
-                bool hasExactControllerImage = isApex4 || isApex5 || isApex6;
-                ImgDashboardController.Visibility = hasExactControllerImage ? Visibility.Visible : Visibility.Collapsed;
-                if (hasExactControllerImage)
-                {
-                    string asset = isApex4
-                        ? "Resources/controller-apex4.png"
-                        : isApex5
-                            ? "Resources/controller-apex5.png"
-                            : "Resources/controller-apex6-pro.png";
-                    ImgDashboardController.Source = LoadControllerHero(asset);
-                }
-                else
-                {
-                    ImgDashboardController.Source = null;
-                }
-            }
-
-            // 2. Persistent Header Indicator (visible on all tabs, flat with no outline)
+            // Persistent header indicator on all tabs.
             if (TxtHeaderController != null)
             {
                 TxtHeaderController.Text = hasChoice ? shortLabel + " + " + (connectedControllers - 1) : shortLabel;
@@ -1645,7 +1732,7 @@ namespace ApexSenseBridgeTray
             }
             if (IconHeaderController != null)
             {
-                IconHeaderController.Stroke = isConnected ? activeStroke : mutedStroke;
+                IconHeaderController.SetResourceReference(Shape.StrokeProperty, isConnected ? "BadgeStandbyFg" : "TextMuted");
             }
             if (BadgeHeaderController != null)
             {
@@ -1653,7 +1740,7 @@ namespace ApexSenseBridgeTray
                 BadgeHeaderController.BorderBrush = Brushes.Transparent;
                 if (isConnected)
                 {
-                    BadgeHeaderController.Background = new SolidColorBrush(Color.FromArgb(0x28, 0x00, 0x70, 0xD1));
+                    BadgeHeaderController.SetResourceReference(Border.BackgroundProperty, "BadgeStandbyBg");
                 }
                 else
                 {
@@ -1726,14 +1813,19 @@ namespace ApexSenseBridgeTray
         {
             if (settings == null) return;
             var list = controllerDetection.Controllers;
-            if (list.Count < 2) return;
+            if (list.Count < 2 || controllerSwitchPending) return;
             string saved = settings.SelectedControllerKey ?? string.Empty;
             foreach (var controller in list)
                 if (string.Equals(controller.Key, saved, StringComparison.Ordinal)) return;
-            var selected = controllerDetection.SelectedController;
+            bool running = sessionManager != null && sessionManager.IsSessionActive;
+            if (!running && BridgeInUse()) return;
+            var selected = running
+                ? list.FirstOrDefault(c => string.Equals(c.Key, sessionManager.ActiveControllerKey, StringComparison.Ordinal))
+                : controllerDetection.SelectedController;
             if (selected == null || !ControllerDetectionService.IsApexModel(selected.Model)) return;
             settings.SelectedControllerKey = selected.Key;
             settings.Save();
+            controllerDetection.Select(selected.Key);
         }
 
         private void OnHeaderControllerClick(object sender, RoutedEventArgs e)
@@ -1741,19 +1833,68 @@ namespace ApexSenseBridgeTray
             OpenControllerPicker();
         }
 
-        private void OpenControllerPicker()
+        private bool CanSwitchBridgeController()
         {
-            if (controllerDetection == null || settings == null) return;
+            if (controllerSwitchPending || dualBridgeTogglePending || preparedLaunchPending ||
+                manualForcedStartPending || FirmwareUpdateGuard.IsActive) return false;
+            if (sessionManager != null && sessionManager.IsSessionActive)
+                return !sessionManager.IsBusy;
+            return !BridgeInUse();
+        }
+
+        private async void OpenControllerPicker()
+        {
+            if (controllerDetection == null || settings == null || controllerSwitchPending) return;
             var list = controllerDetection.Controllers;
             if (list.Count < 2) return;
+            bool running = sessionManager != null && sessionManager.IsSessionActive;
+            var external = !running ? BridgeSession.ReadActiveSession() : null;
+            bool dual = running ? sessionManager.ActiveDualBridge : settings.DualBridgeEnabled;
             var current = controllerDetection.SelectedController;
-            string currentKey = current != null ? current.Key : null;
-            var picker = new ControllerPickerWindow(list, currentKey, !BridgeInUse()) { Owner = this };
-            if (picker.ShowDialog() != true || picker.SelectedKey == null) return;
-            if (string.Equals(picker.SelectedKey, currentKey, StringComparison.Ordinal)) return;
-            settings.SelectedControllerKey = picker.SelectedKey;
-            settings.Save();
-            controllerDetection.Select(picker.SelectedKey);
+            string currentKey = dual ? null : running ? sessionManager.ActiveControllerKey :
+                external != null ? external.ControllerKey : current != null ? current.Key : null;
+            var picker = new ControllerPickerWindow(list, currentKey, CanSwitchBridgeController(),
+                running || external != null, dual) { Owner = this };
+            if (picker.ShowDialog() != true || string.IsNullOrEmpty(picker.SelectedKey)) return;
+            if (!CanSwitchBridgeController()) return;
+
+            running = sessionManager != null && sessionManager.IsSessionActive;
+            if (!settings.DualBridgeEnabled && !(running && sessionManager.ActiveDualBridge) &&
+                string.Equals(picker.SelectedKey, running ? sessionManager.ActiveControllerKey : settings.SelectedControllerKey, StringComparison.Ordinal))
+                return;
+
+            controllerSwitchPending = true;
+            try
+            {
+                settings.SelectedControllerKey = picker.SelectedKey;
+                settings.DualBridgeEnabled = false;
+                dualBridgeImplicitManual = false;
+                settings.Save();
+                controllerDetection.Select(picker.SelectedKey);
+                UpdateDualBridgeTile();
+                if (running)
+                {
+                    string error = null;
+                    bool switched = await Task.Run(() => sessionManager.SwitchController(picker.SelectedKey, settings, out error));
+                    if (!switched) ShowSessionError(error ?? sessionManager.LastReason);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine("tray_crash.log", "[ControllerSwitch] " + ex);
+                ShowSessionError(ex.Message);
+            }
+            finally
+            {
+                controllerSwitchPending = false;
+                UpdateControllerStatus(lastControllerStatus);
+                UpdateManualBridgeTile();
+                UpdateDualBridgeTile();
+                UpdateDashboardStatus();
+                UpdateSettingsView();
+                monitorService?.ForceCheck();
+            }
+            if (!running) await TryStartForcedManualSessionWhenReadyAsync();
         }
 
         private void UpdateDashboardStatus()
@@ -1785,7 +1926,7 @@ namespace ApexSenseBridgeTray
             bool activeStyle = anyActive && phase == "Ready" && !waitingForController && !manualWaitingStyle;
             if (BadgeDashboardStatus != null)
             {
-                BadgeDashboardStatus.Background = (Brush)FindResource(activeStyle ? "BadgeActiveBg"
+                BadgeDashboardStatus.SetResourceReference(Border.BackgroundProperty, activeStyle ? "BadgeActiveBg"
                     : manualWaitingStyle ? "BadgeWaitingBg" : "BadgeStandbyBg");
             }
             if (TxtDashboardStatus != null)
@@ -1794,7 +1935,7 @@ namespace ApexSenseBridgeTray
                     : waitingForSingleManual ? "Loc_SessionControllerLost"
                     : EngineSessionManager.SessionStatusKey(phase, controllerLost, interrupted);
                 TxtDashboardStatus.Text = LocalizationManager.Get(statusKey);
-                TxtDashboardStatus.Foreground = (Brush)FindResource(activeStyle ? "BadgeActiveFg"
+                TxtDashboardStatus.SetResourceReference(TextBlock.ForegroundProperty, activeStyle ? "BadgeActiveFg"
                     : manualWaitingStyle ? "BadgeWaitingFg" : "BadgeStandbyFg");
             }
 
@@ -1981,8 +2122,8 @@ namespace ApexSenseBridgeTray
         {
             if (badge != null)
             {
-                badge.Background = isOn ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBackground");
-                badge.BorderBrush = isOn ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBorder");
+                badge.SetResourceReference(Border.BackgroundProperty, isOn ? "PlayStationBlue" : "ControlBackground");
+                badge.SetResourceReference(Border.BorderBrushProperty, isOn ? "PlayStationBlue" : "ControlBorder");
             }
             if (dot != null)
             {
@@ -2017,7 +2158,7 @@ namespace ApexSenseBridgeTray
         // was already on so turning dual off keeps explicit forced activation.
         private async void ToggleDualBridge()
         {
-            if (settings == null || dualBridgeTogglePending) return;
+            if (settings == null || dualBridgeTogglePending || controllerSwitchPending) return;
             dualBridgeTogglePending = true;
             try
             {
@@ -2174,7 +2315,7 @@ namespace ApexSenseBridgeTray
 
         private async Task<bool> StartForcedManualSessionAsync(bool showErrorDialog)
         {
-            if (settings == null || sessionManager == null || manualForcedStartPending) return false;
+            if (settings == null || sessionManager == null || manualForcedStartPending || controllerSwitchPending) return false;
             if (!IsForcedManualStandard) return false;
             if (sessionManager.IsSessionActive || sessionManager.IsBusy) return false;
             int needed = settings.DualBridgeEnabled ? 2 : 1;
@@ -2225,7 +2366,7 @@ namespace ApexSenseBridgeTray
         private async Task TryStartForcedManualSessionWhenReadyAsync()
         {
             if (settings == null || sessionManager == null || manualForcedStartPending ||
-                dualBridgeTogglePending || preparedLaunchPending) return;
+                dualBridgeTogglePending || preparedLaunchPending || controllerSwitchPending) return;
             if (!IsForcedManualStandard) return;
             if (sessionManager.IsSessionActive || sessionManager.IsBusy) return;
             int needed = settings.DualBridgeEnabled ? 2 : 1;
@@ -2253,7 +2394,7 @@ namespace ApexSenseBridgeTray
             while (DateTime.UtcNow < deadline && !windowClosed)
             {
                 if (!IsForcedManualStandard) return;
-                if (manualForcedStartPending || dualBridgeTogglePending || preparedLaunchPending)
+                if (manualForcedStartPending || dualBridgeTogglePending || preparedLaunchPending || controllerSwitchPending)
                 {
                     await Task.Delay(150);
                     continue;
@@ -2381,7 +2522,7 @@ namespace ApexSenseBridgeTray
 
         private async Task ToggleManualBridge()
         {
-            if (settings == null) return;
+            if (settings == null || controllerSwitchPending) return;
             bool manualSessionRunning = IsManualBridgeSessionActive();
             bool enable = settings.ForcedProfile != "standard" && !manualSessionRunning;
             monitorService?.CancelPreparedLaunch();
@@ -2519,6 +2660,7 @@ namespace ApexSenseBridgeTray
             pendingSelectNormalized = string.Empty;
             filterPreferredNormalized = preferredNormalized;
 
+            foreach (var oldGame in allGameViewModels) oldGame.ReleaseCover();
             allGameViewModels.Clear();
             var list = gameListService?.GetAllGames() ?? new List<SupportedGame>();
 
@@ -2539,14 +2681,41 @@ namespace ApexSenseBridgeTray
 
             // Issue #29: the home shelf leads with the latest catalogue additions.
             // The earliest "addedAt" is the initial import, so only later dates are real additions.
-            var dated = allGameViewModels.Where(g => g.AddedAt.HasValue).ToList();
-            DateTime? baseline = dated.Count > 0 ? dated.Min(g => g.AddedAt.Value) : (DateTime?)null;
+            DateTime? baseline = allGameViewModels.Min(g => g.AddedAt);
             DateTime today = DateTime.UtcNow.Date;
             foreach (var g in allGameViewModels)
             {
                 g.IsRecentlyAdded = baseline.HasValue && g.AddedAt.HasValue && g.AddedAt.Value > baseline.Value &&
                     (today - g.AddedAt.Value).TotalDays <= NewGameBadgeDays;
             }
+            RebuildDashboardShelf(baseline);
+
+            selectedLearnedGame = selectedLearnedItem != null
+                ? ResolveLearnedGame(selectedLearnedItem)
+                : null;
+            if (currentTabIndex == 2) UpdateDetailPane();
+        }
+
+        private void RebuildDashboardShelf(DateTime? baseline)
+        {
+            bool hidden = settings.HideRecentGames;
+            CompositionTarget.Rendering -= OnShelfScrollFrame;
+            shelfScrollTarget = null;
+            dashboardShelfIndex = 0;
+            dashboardNavRow = 0;
+            dashboardFeaturedGames.Clear();
+            ScrollDashboardShelf.ScrollToHorizontalOffset(0);
+            ShelfHost.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+            HeroRow.Height = hidden ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+            ShelfRow.Height = hidden ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+            SeasonArt.MaxHeight = hidden ? 246 : 190;
+            if (hidden)
+            {
+                shelfShowsAdditions = false;
+                UpdateLoadedGameCovers();
+                return;
+            }
+
             var additions = allGameViewModels
                 .Where(g => !g.IsExcluded && baseline.HasValue && g.AddedAt.HasValue && g.AddedAt.Value > baseline.Value)
                 .OrderByDescending(g => g.AddedAt.Value)
@@ -2561,22 +2730,14 @@ namespace ApexSenseBridgeTray
                 .Take(DashboardShelfSize)
                 .ToList();
 
-            dashboardFeaturedGames.Clear();
             foreach (var f in featured)
             {
                 dashboardFeaturedGames.Add(f);
                 f.EnsureCoverLoaded();
             }
-            dashboardShelfIndex = 0;
-            shelfScrollTarget = null;
-            if (ScrollDashboardShelf != null) ScrollDashboardShelf.ScrollToHorizontalOffset(0);
             UpdateShelfTitle();
             ScheduleCoverRefresh();
 
-            selectedLearnedGame = selectedLearnedItem != null
-                ? ResolveLearnedGame(selectedLearnedItem)
-                : null;
-            if (currentTabIndex == 2) UpdateDetailPane();
         }
 
         private const int DashboardShelfSize = 14;
@@ -2772,7 +2933,7 @@ namespace ApexSenseBridgeTray
             if (TxtDetailInitials != null) TxtDetailInitials.Text = game.Initials;
             if (PnlDetailMonogram != null) PnlDetailMonogram.Background = game.MonogramBackground;
 
-            game.EnsureCoverLoaded();
+            if (currentTabIndex == 1 || currentTabIndex == 2) game.EnsureCoverLoaded();
             UpdateDetailCover(game);
 
             if (BadgeDetailCustom != null) BadgeDetailCustom.Visibility = game.CustomVisibility;
@@ -2914,7 +3075,7 @@ namespace ApexSenseBridgeTray
         {
             if (item == null) return false;
             if (dashboardFeaturedGames.Contains(item)) return true;
-            if (ReferenceEquals(SelectedGame, item)) return true;
+            if ((currentTabIndex == 1 || currentTabIndex == 2) && ReferenceEquals(SelectedGame, item)) return true;
             if (sessionManager != null && sessionManager.IsSessionActive &&
                 !string.IsNullOrEmpty(sessionManager.ActiveGameTitle) &&
                 string.Equals(item.Title, sessionManager.ActiveGameTitle, StringComparison.OrdinalIgnoreCase))
@@ -4351,6 +4512,7 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingAutoDetect, DotSettingAutoDetect, settings.AutoDetectGames);
             UpdateSettingToggle(BadgeSettingAdaptive, DotSettingAdaptive, settings.TriggerOnAdaptiveTriggers);
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
+            UpdateSettingToggle(BadgeSettingRecentGames, DotSettingRecentGames, !settings.HideRecentGames);
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
             UpdateSettingToggle(BadgeSettingStartupCheck, DotSettingStartupCheck, settings.CheckUpdatesOnStartup);
             UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, settings.LaunchAtStartup);
@@ -4401,6 +4563,7 @@ namespace ApexSenseBridgeTray
 
             UpdateLanguageDisplay();
             UpdateAudioSettingsView();
+            UpdateSettingsLayout();
 
             if (updateChecker != null && TxtVersionInfo != null)
             {
@@ -4810,8 +4973,8 @@ namespace ApexSenseBridgeTray
         private void UpdateSettingToggle(Border badge, Ellipse dot, bool isChecked)
         {
             if (badge == null || dot == null) return;
-            badge.Background = isChecked ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBackground");
-            badge.BorderBrush = isChecked ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBorder");
+            badge.SetResourceReference(Border.BackgroundProperty, isChecked ? "PlayStationBlue" : "ControlBackground");
+            badge.SetResourceReference(Border.BorderBrushProperty, isChecked ? "PlayStationBlue" : "ControlBorder");
             dot.HorizontalAlignment = isChecked ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             dot.Margin = isChecked ? new Thickness(0, 0, 3, 0) : new Thickness(3, 0, 0, 0);
             dot.Fill = isChecked ? Brushes.White : (Brush)FindResource("TextMuted");
@@ -4850,6 +5013,139 @@ namespace ApexSenseBridgeTray
             settings.Save();
             UpdateSettingsView();
             monitorService?.ForceCheck();
+        }
+
+        private readonly Brush originalHalo;
+        private bool updatingSeason;
+        private int lastSeasonMonth;
+        private string appliedSeason;
+
+        private sealed class ThemeChoice
+        {
+            public string Mode { get; set; }
+            public string Label { get; set; }
+            public string Model { get; set; }
+            public ImageSource Picture { get; set; }
+            public Visibility PreviewVisibility => Picture == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void InitializeSeasonPicker()
+        {
+            if (settings == null) return;
+            updatingSeason = true;
+            try
+            {
+                var choices = new List<ThemeChoice>
+                {
+                    new ThemeChoice { Mode = "Auto", Label = LocalizationManager.Get("Loc_SeasonAuto") }
+                };
+                foreach (var edition in ControllerEdition.All)
+                    choices.Add(new ThemeChoice
+                    {
+                        Mode = edition.Mode, Label = edition.Label,
+                        Model = ControllerDetectionService.ModelName(edition.Model),
+                        Picture = LoadControllerHero(edition.Asset)
+                    });
+                foreach (string mode in new[] { "Winter", "Spring", "Summer", "Autumn", "Off" })
+                    choices.Add(new ThemeChoice { Mode = mode, Label = LocalizationManager.Get("Loc_Season" + mode) });
+                CmbSeason.ItemsSource = choices;
+                CmbSeason.SelectedValue = settings.SeasonalTheme;
+                if (CmbSeason.SelectedIndex < 0) CmbSeason.SelectedIndex = 0;
+            }
+            finally { updatingSeason = false; }
+            ApplySeason(DateTime.Now.Month);
+        }
+
+        private void OnSeasonChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (updatingSeason || settings == null || CmbSeason.SelectedValue == null) return;
+            settings.SeasonalTheme = (string)CmbSeason.SelectedValue;
+            ApplySeason(DateTime.Now.Month);
+            settings.Save();
+        }
+
+        private void ApplySeason(int month)
+        {
+            lastSeasonMonth = month;
+            string season = (string)CmbSeason.SelectedValue ?? "Auto";
+            bool automatic = season == "Auto";
+            int type = controllerDetection?.CurrentDeviceType ?? 0;
+            var detected = Array.Find(ControllerEdition.All, item => item.DeviceType == type && item.Model == lastControllerStatus);
+            var edition = automatic ? detected : Array.Find(ControllerEdition.All, item => item.Mode == season);
+            if (automatic) season = edition?.Mode ?? SeasonalArtwork.ForMonth(month);
+
+            TxtThemeAutoHint.Visibility = automatic ? Visibility.Visible : Visibility.Collapsed;
+            TxtThemeModel.Text = edition != null ? ControllerDetectionService.ModelName(edition.Model)
+                : automatic ? LocalizationManager.Get("Loc_Season" + season) : string.Empty;
+            // A manual theme can come from another model. Keep the hardware indicator accurate.
+            var pictured = edition != null && edition.Model == lastControllerStatus ? edition : detected;
+            string asset = pictured?.Asset ?? (lastControllerStatus == "apex4" ? "Resources/controller-apex4.png"
+                : lastControllerStatus == "apex5" ? "Resources/controller-apex5.png"
+                : lastControllerStatus == "apex6" ? "Resources/controller-apex6-pro.png" : null);
+            ImgDashboardController.Source = asset == null ? null : LoadControllerHero(asset);
+            ImgDashboardController.Visibility = asset == null ? Visibility.Collapsed : Visibility.Visible;
+
+            if (season == appliedSeason) return;
+            appliedSeason = season;
+            ThemePreview.Visibility = edition == null ? Visibility.Collapsed : Visibility.Visible;
+            ThemeController.Source = edition == null ? null : LoadControllerHero(edition.Asset);
+            TxtThemeName.Text = edition?.Label;
+            ApplyEditionPalette(edition);
+            bool enabled = season != "Off";
+            Backdrop.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+            SeasonArt.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            if (enabled)
+            {
+                var art = new SeasonalArtwork(season);
+                MainFrame.Background = art.Background;
+                ThemePreview.Background = art.Background;
+                SeasonArt.Source = art.Landscape;
+                ControllerHalo.Fill = art.Halo;
+                Resources["ExtendedWordmarkBrush"] = art.Accent;
+            }
+            else
+            {
+                SeasonArt.Source = null;
+                MainFrame.ClearValue(Border.BackgroundProperty);
+                ControllerHalo.Fill = originalHalo;
+                Resources.Remove("ExtendedWordmarkBrush");
+            }
+        }
+
+        private void ApplyEditionPalette(ControllerEdition edition)
+        {
+            // Window-local resources only. Controls in other dialogs keep their own theme.
+            if (edition == null)
+            {
+                foreach (string key in new[] { "PlayStationBlue", "PlayStationBluePressed", "PlayStationBlueActive",
+                    "CardBackground", "BadgeStandbyFg", "BadgeStandbyBg", "SettingsSurface", "SettingsOutline", "SettingsAccent" })
+                    Resources.Remove(key);
+                return;
+            }
+
+            var sky = (Color)ColorConverter.ConvertFromString(edition.Sky);
+            var accent = (Color)ColorConverter.ConvertFromString(edition.Accent);
+            var button = (Color)ColorConverter.ConvertFromString(edition.Button);
+            Resources["PlayStationBlue"] = new SolidColorBrush(button);
+            Color pressed = button * 0.78f, active = button * 0.59f;
+            pressed.A = active.A = 255;
+            Resources["PlayStationBluePressed"] = new SolidColorBrush(pressed);
+            Resources["PlayStationBlueActive"] = new SolidColorBrush(active);
+            Resources["SettingsSurface"] = new SolidColorBrush(Color.FromArgb(224, sky.R, sky.G, sky.B));
+            Resources["CardBackground"] = new SolidColorBrush(Color.FromArgb(186, sky.R, sky.G, sky.B));
+            Resources["SettingsOutline"] = new SolidColorBrush(Color.FromArgb(49, accent.R, accent.G, accent.B));
+            Resources["SettingsAccent"] = Resources["BadgeStandbyFg"] = new SolidColorBrush(accent);
+            Resources["BadgeStandbyBg"] = new SolidColorBrush(Color.FromArgb(33, accent.R, accent.G, accent.B));
+        }
+
+        private void OnSettingRecentGamesToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.HideRecentGames = !settings.HideRecentGames;
+            settings.Save();
+            RebuildDashboardShelf(allGameViewModels.Min(game => game.AddedAt));
+            if (settings.HideRecentGames) CoverCacheService.ClearMemoryCache();
+            UpdateSettingsView();
         }
 
         private void OnSettingNotificationsToggled(object sender, MouseButtonEventArgs e)
@@ -5394,12 +5690,9 @@ namespace ApexSenseBridgeTray
             UpdateShelfTitle();
         }
 
-        private void OnWindowDrag(object sender, MouseButtonEventArgs e)
+        private void OnMaximizeClick(object sender, RoutedEventArgs e)
         {
-            if (e.LeftButton == MouseButtonState.Pressed)
-            {
-                DragMove();
-            }
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         }
 
         private void UpdateStatusTimer()
@@ -5666,15 +5959,8 @@ namespace ApexSenseBridgeTray
             if (string.IsNullOrWhiteSpace(IconUrl)) return;
             coverRequested = true;
             string requestedUrl = IconUrl;
-            CoverImage = CoverCacheService.GetImage(requestedUrl, loadedImage =>
-            {
-                if (!coverRequested ||
-                    !string.Equals(IconUrl, requestedUrl, StringComparison.OrdinalIgnoreCase))
-                {
-                    return;
-                }
-                CoverImage = loadedImage;
-            });
+            CoverImage = CoverCacheService.GetImage(requestedUrl, image => CoverImage = image,
+                () => coverRequested && string.Equals(IconUrl, requestedUrl, StringComparison.OrdinalIgnoreCase));
         }
 
         public void ReleaseCover()
