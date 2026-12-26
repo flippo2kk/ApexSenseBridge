@@ -185,6 +185,10 @@ A recovery watchdog restores original controller visibility and releases parked 
 
 Open the **Trigger Effect Editor** to record trigger commands from a game and customize their playback. The editor supports recorded effects and manual configuration.
 
+<img width="960" alt="Trigger editor with adjustable travel ranges, custom vibration rhythm, and game profiles" src="docs/screenshots/trigger-editor.png" />
+
+*Tune trigger travel ranges, strength and frequency, draw custom vibration rhythms, and save or transfer game profiles.*
+
 - Record an action in a game, stop recording and select the captured trigger effect.
 - Drag vibration sections or effect presets onto the travel timeline. Adjust start and end, strength, frequency, effect shape and weapon firing rate where applicable.
 - Use twelve weapon presets and additional resistance, pulsation, bow and click modes. Select a card for preview, or add it to the timeline.
@@ -194,6 +198,10 @@ Open the **Trigger Effect Editor** to record trigger commands from a game and cu
 - Enable **Global** to match a full recorded trigger command across games. A matching game-specific profile takes priority.
 - Export/import game profiles in INI format, including choosing a new executable as the destination or importing all games.
 - Preview on the recorded trigger or both triggers. Save the profile and restart the bridge to apply edits in game.
+
+<img width="715" alt="Trigger presets library with weapon effects, resistance, vibration and bow tension" src="docs/screenshots/trigger-presets.png" />
+
+*Choose built-in weapon or resistance effects, adjust their strength and timing, preview them on the controller, or create reusable personal presets.*
 
 The preview stops an active bridge. Existing profiles retain their original strength interpretation until the strength is edited, and the per-game trigger limit also applies to previews. The personal library is stored in `trigger_presets.json` under the application's local data folder.
 
@@ -209,6 +217,10 @@ The bridge saves and restores original lighting, and the APEX 6 Pro recovery fil
 
 ## Audio routing
 
+<img width="539" alt="Audio routing settings with playback device, gain and microphone selection" src="docs/screenshots/audio-routing.png" />
+
+*Route DualSense speaker audio to a Windows output device, adjust volume gain, and select a microphone for the virtual controller.*
+
 The Tray can route the virtual DualSense speaker to a selected Windows playback device using WASAPI loopback, with gain from 0 to 200%. Games must use the virtual DualSense speaker endpoint for this route to carry sound.
 
 Microphone routing forwards a selected recording device to the virtual DualSense microphone and requires the integrated libVIIPER backend. The recording device is opened when an application captures from the virtual microphone.
@@ -218,6 +230,10 @@ Select devices in **Audio routing**, refresh the endpoint list when needed, and 
 ## Charging dock presets (Flydigi Charging Dock 2 Pro)
 
 Create and manage custom LED animations for the triangular charging-dock matrix. Assign a preset to APEX onboard profile slots, duplicate or unassign presets, and synchronize the dock with the active controller profile.
+
+<img width="960" alt="Charging dock preset editor with LED matrix, drawing tools, gradients, and animation timeline" src="docs/screenshots/charging-dock-presets.png" />
+
+*Draw custom LED patterns, blend colors with gradients, create frame-by-frame animations, and assign presets to controller profiles.*
 
 The editor provides brush, line, rectangle, ellipse, fill/move, color replacement, a pipette, frame duplication, blank frames, mirroring, reordering and undo/redo. Build a gradient from two to four colors, choose the order and angle, then apply it to selected LEDs, lit LEDs or an empty matrix.
 
@@ -255,6 +271,10 @@ Rear buttons M1–M4 can be assigned to standard controller buttons or keyboard/
 ### Touchpad from the sticks (APEX 5 / 6 / 6 Pro)
 
 Choose **Center**, **Sides** or **Off** in Touchpad settings. Select one or more activation buttons and choose **Hold** or **Press (toggle)** activation.
+
+<img width="538" alt="Stick touchpad settings with Center mode, toggle activation, and selectable buttons" src="docs/screenshots/touchpad-settings.png" />
+
+*Configure how the sticks emulate the DualSense touchpad and choose which controller buttons activate touch gestures and clicks.*
 
 - In Center mode, each stick drives an independent touch contact from the center. Move both outward to zoom in or toward each other to zoom out. Diagonal pinches and rotation are supported.
 - Rotate clockwise with the left stick up and right stick down, or counterclockwise with the opposite positions. Movement is smoothed and centered.
