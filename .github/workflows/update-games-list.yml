@@ -2,74 +2,49 @@ name: Update Supported Games List
 
 on:
   schedule:
-    - cron: '0 4 * * *' # Runs daily at 04:00 UTC
+    - cron: '17 4 * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: update-games-list
+  cancel-in-progress: false
+
 jobs:
   update-list:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Checkout repository
+      - name: Check out the catalogue branch
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: ApexSenseBridge-Extended
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Configure Git identity
+      - name: Test the catalogue tools
         run: |
+          python tests/test_update_pcgw_list.py
+          python tests/test_generate_games_markdown.py
+
+      - name: Refresh and validate the game catalogue
+        run: |
+          python -u scripts/update_pcgw_list.py
+          python scripts/validate_supported_games.py
+          python scripts/generate_games_markdown.py
+
+      - name: Publish catalogue changes
+        run: |
+          git add -- data/supported_games.json data/manual_fix_translations.json GAMES.md
+          if git diff --cached --quiet; then
+            echo "Catalogue is already current."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-      - name: Update stable branch
-        run: |
-          git checkout stable
-          python scripts/update_pcgw_list.py
-          python tests/test_update_pcgw_list.py
-          python scripts/validate_supported_games.py
-          python tests/test_generate_games_markdown.py
-          python scripts/generate_games_markdown.py
-          if [ -n "$(git status --porcelain data/supported_games.json data/manual_fix_translations.json GAMES.md)" ]; then
-            git add data/supported_games.json data/manual_fix_translations.json GAMES.md
-            git commit -m "chore(data): update DualSense games and Discord executables"
-            git push origin stable
-            echo "Successfully updated the game catalogue and GAMES.md on stable."
-          else
-            echo "No changes detected on stable."
-          fi
-
-      - name: Update dev branch and sync with stable
-        run: |
-          git checkout dev
-          # Integrate stable commit into dev so dev never lags behind stable
-          git merge -X theirs stable -m "chore(data): sync supported_games.json from stable into dev" || true
-
-          # Regenerate on dev to ensure dev-specific profiles (e.g. death-stranding-2) are preserved
-          python scripts/update_pcgw_list.py
-          python tests/test_update_pcgw_list.py
-          python scripts/validate_supported_games.py
-          python tests/test_generate_games_markdown.py
-          python scripts/generate_games_markdown.py
-
-          if [ -f .git/MERGE_HEAD ]; then
-            git add data/supported_games.json data/manual_fix_translations.json GAMES.md
-            git commit -m "chore(data): sync supported_games.json from stable into dev"
-            git push origin dev
-            echo "Completed merge from stable and updated dev."
-          elif [ -n "$(git status --porcelain data/supported_games.json data/manual_fix_translations.json GAMES.md)" ]; then
-            git add data/supported_games.json data/manual_fix_translations.json GAMES.md
-            git commit -m "chore(data): update DualSense games and Discord executables"
-            git push origin dev
-            echo "Committed fresh updates to dev."
-          elif [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/dev)" ]; then
-            git push origin dev
-            echo "Pushed pending sync commits to dev."
-          else
-            echo "No changes detected on dev."
-          fi
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(data): refresh supported games and GAMES.md"
+          git push origin HEAD:refs/heads/ApexSenseBridge-Extended
