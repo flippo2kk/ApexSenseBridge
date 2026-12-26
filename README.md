@@ -11,7 +11,7 @@ ApexSenseBridge Extended is a Windows controller bridge for **Flydigi APEX 4, AP
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D4)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<img width="960" alt="ApexSenseBridge Extended 1.2.8 English dashboard" src="docs/screenshots/main-menu-extended.png" />
+<img width="1135" height="713" alt="изображение" src="https://github.com/user-attachments/assets/6465cc8d-a3c7-4ef0-85c5-c8a6e0637403" />
 
 ## What's new in 1.2.8
 
